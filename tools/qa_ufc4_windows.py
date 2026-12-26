@@ -109,6 +109,8 @@ def run(game, duration):
             if not ok:
                 if mini:
                     misses += 1
+                    if misses <= 101:
+                        event('window unconfirmed')
                 time.sleep(.02)
                 continue
             if not mini:

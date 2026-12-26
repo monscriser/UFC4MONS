@@ -75,6 +75,13 @@ class Metrics(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'Different'):
                 batch.series(dirs)
 
+    def test_window_coverage(self):
+        from qa_ufc4_review import check_visibility
+        events=['87 capture requested','214 capture requested','255 window unconfirmed']
+        check_visibility(events)
+        with self.assertRaisesRegex(ValueError,'Minimized'):
+            check_visibility(events+['100 window unconfirmed'])
+
     def test_uncapped_profile(self):
         from qa_ufc4_counters import validate_runtime
         log = ('Effective settings: {"fps_limit":0,"upscaler":null,"graphics_preset":3,"crowd_quality":2,"texture_quality":2,'

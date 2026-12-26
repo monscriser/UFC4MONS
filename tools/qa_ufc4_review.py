@@ -34,7 +34,15 @@ def verify(first,last):
         raise ValueError('Clock region unchanged')
     return [list(s[:2]) for s in (a,b)]
 
+def check_visibility(events):
+    shots=[float(s.split()[0]) for s in events if 'capture requested' in s]
+    if len(shots)!=2:
+        raise ValueError('Missing capture timestamps')
+    if any(shots[0]<=float(s.split()[0])<=shots[1] for s in events if 'window unconfirmed' in s):
+        raise ValueError('Minimized state unconfirmed during combat')
+
 def review(folder):
+    check_visibility((folder/'events.txt').read_text().splitlines())
     snaps=sorted(folder.glob('*_present_1920x1080_bgra.raw'))
     if len(snaps)!=2:
         raise ValueError('Expected two unscaled HUD samples')
