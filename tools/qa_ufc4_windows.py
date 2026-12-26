@@ -129,10 +129,10 @@ def run(game, duration):
             if loaded and scene_at is None:
                 scene_at = elapsed
                 event('combat assets')
-                event('uncapped-passive: stop input')
+                event('uncapped-cross3-round1: continue cross')
 
-                next_snap = elapsed + 8
-            if not loaded and presses<42 and elapsed>=next_press and 'Frame stats:' in latest and 'pad file:' in latest:
+                next_snap = elapsed + 4.5
+            if shots<2 and (loaded or presses<42) and elapsed>=next_press and 'Frame stats:' in latest and 'pad file:' in latest:
                 event('cross')
                 try:
                     pad.write_bytes(b'cross')
@@ -140,13 +140,13 @@ def run(game, duration):
                 finally:
                     pad.write_bytes(b'')
                 presses += 1
-                next_press = elapsed + (6 if presses == 1 else 1.65)
+                next_press = (elapsed if presses == 1 or elapsed-next_press > .25 else next_press) + 3.0
             if next_snap is not None and elapsed>=next_snap and shots<2 and not trigger.exists():
                 trigger.touch()
                 event('capture requested')
                 shots += 1
-                next_snap = elapsed+127
-            time.sleep(.1)
+                next_snap = elapsed+125.25
+            time.sleep(max(.005,min(.1,next_press-(time.monotonic()-start))) if shots<2 and (loaded or presses<42) and next_press>elapsed else .1)
         event(f'exit {proc.returncode} visibility misses {misses}')
         return proc.returncode
     # The release's pump drains the child's stdout. Replace only its wait call.
@@ -179,7 +179,7 @@ def run(game, duration):
     checks = {'captures':len(captures)==2 and all(p.stat().st_size == 8294400 for p in captures),'install':True,'exit_expected':code in (0,142), 'minimized':'minimized confirmed' in trace.read_text(),
               'cross':'pad file: buttons 0x4000' in text, 'selection':'fighterloadmanager' in text,
               'combat_assets':'groundgamehud' in text, 'frames':frames.exists() and frames.stat().st_size>2000}
-    result = dict(scenario='uncapped-passive', checks=checks,code=code,profile=digest(profile),runtime=sha,log=digest(log))
+    result = dict(scenario='uncapped-cross3-round1', checks=checks,code=code,profile=digest(profile),runtime=sha,log=digest(log))
     (run_dir/'result.json').write_text(json.dumps(result,indent=2))
     print(result)
     # Ranges remain provisional until both HUD images and clock progression are reviewed.

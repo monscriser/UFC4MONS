@@ -41,6 +41,16 @@ def check_visibility(events):
     if any(shots[0]<=float(s.split()[0])<=shots[1] for s in events if 'window unconfirmed' in s):
         raise ValueError('Minimized state unconfirmed during combat')
 
+def check_cross(events,log):
+    shots=[float(s.split()[0]) for s in events if 'capture requested' in s]
+    presses=[float(s.split()[0]) for s in events if s.split()[1:]==['cross']]
+    if len(shots)!=2 or len(presses)<42 or presses[0]>shots[0] or shots[1]-presses[-1]>3.25:
+        raise ValueError('Missing Cross coverage')
+    if any(abs(y-x-3)>.25 for x,y in zip(presses,presses[1:])):
+        raise ValueError('Cross cadence drift')
+    if log.count('pad file: buttons 0x4000')<len(presses):
+        raise ValueError('Cross not acknowledged')
+
 def review(folder):
     check_visibility((folder/'events.txt').read_text().splitlines())
     snaps=sorted(folder.glob('*_present_1920x1080_bgra.raw'))
@@ -48,6 +58,9 @@ def review(folder):
         raise ValueError('Expected two unscaled HUD samples')
     evidence=verify(*snaps)
     log=(folder/'runtime.log').read_text(encoding='utf8')
+    events=(folder/'events.txt').read_text().splitlines()
+    if any('uncapped-cross3' in s for s in events):
+        check_cross(events,log)
     def times(pattern):
         return [int(m)*60+float(s) for m,s in re.findall(r'\[(\d+):([\d.]+)\] '+pattern,log)]
     shots=times('Dump: frame')

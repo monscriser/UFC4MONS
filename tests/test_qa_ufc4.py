@@ -116,6 +116,16 @@ class Metrics(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'Invalid run'):
                 sample(folder)
 
+    def test_cross_three_seconds(self):
+        from qa_ufc4_review import check_cross
+        events=['30 capture requested','157 capture requested','24.9 uncapped-cross3: continue cross']+[f'{t} cross' for t in range(0,157,3)]
+        log='pad file: buttons 0x4000\n'*53
+        check_cross(events,log)
+        with self.assertRaisesRegex(ValueError,'cadence'):
+            check_cross(events[:22]+events[23:],log)
+        with self.assertRaisesRegex(ValueError,'acknowledged'):
+            check_cross(events,'')
+
     def test_window_coverage(self):
         from qa_ufc4_review import check_visibility
         events=['87 capture requested','214 capture requested','255 window unconfirmed']
