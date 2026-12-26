@@ -141,6 +141,22 @@ class Metrics(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'Insufficient'):
             callers('',syms)
 
+    def test_readback_trace(self):
+        from qa_ufc4_readbacks import bucket
+        rows=[dict(t_s=i,wait_ms=i,ticks_since_write=2,write_done=str(int(i==1)),
+                   requester='render',readback_queue='1',is_write='1',downloaded_kb=0)
+              for i in range(4)]
+        groups=bucket(rows,1,3)
+        self.assertEqual(groups['state:pending']['count'],1)
+        self.assertEqual(groups['joint:pending:render:small']['ms'],2)
+        self.assertEqual(groups['state:done']['pct'],33.333)
+        self.assertEqual(groups['size:under1KiB']['ms'],3)
+        with self.assertRaises(ValueError):
+            bucket(rows,1,5)
+        rows[2]['wait_ms']=-1
+        with self.assertRaises(ValueError):
+            bucket(rows,1,3)
+
     def test_window_coverage(self):
         from qa_ufc4_review import check_visibility
         events=['87 capture requested','214 capture requested','255 window unconfirmed']

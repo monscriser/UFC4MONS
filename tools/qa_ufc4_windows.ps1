@@ -3,7 +3,8 @@
 param(
     [Parameter(Mandatory)][string]$GameRoot,
     [ValidateRange(1,3)][int]$Repeat = 1,
-    [switch]$WaitTrace
+    [switch]$WaitTrace,
+    [switch]$ReadbackTrace
 )
 $ErrorActionPreference='Stop'
 function Write-UfcProfileSample($target, $path) {
@@ -44,7 +45,8 @@ if($LASTEXITCODE){throw 'Metrics tests failed'}
 for($iteration=1;$iteration -le $Repeat;$iteration++){
     if(Get-Process 'ufc4-runtime*' -ErrorAction SilentlyContinue){throw 'Another UFC4 instance is active'}
     $before=Get-Date
-    $traceArg=if($WaitTrace){" --wait-trace"}else{""}
+    if($WaitTrace -and $ReadbackTrace){throw "Separate the two diagnostics"}
+    $traceArg=if($WaitTrace){" --wait-trace"}elseif($ReadbackTrace){" --readback-trace"}else{""}
     $process=Start-Process -FilePath $python -WindowStyle Hidden -WorkingDirectory $rt -ArgumentList ('-B "' + $entry + '" "' + $game + '" 255' + $traceArg) -PassThru
     $run=$null
     for($i=0;$i -lt 100 -and !$process.HasExited;$i++){

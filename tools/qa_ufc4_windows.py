@@ -36,7 +36,7 @@ def watch(pid):
     user.EnumWindows(visit, 0)
     return bool(seen) and all(seen)
 
-def run(game, duration, wait_trace=False):
+def run(game, duration, wait_trace=False, readback_trace=False):
     if qa.name != 'qa' or root.parent.name != 'ref132' or game in root.parents or root in game.parents:
         raise RuntimeError('Use isolated qa/ref132/<release> and external game')
     if shutil.disk_usage(qa).free < 2**30 or not 245 <= duration <= 300:
@@ -74,6 +74,10 @@ def run(game, duration, wait_trace=False):
     scenario = 'uncapped-cross3-round1'
     if wait_trace:
         scenario += '-wait-trace'
+    if readback_trace:
+        if wait_trace:
+            raise ValueError('Separate diagnostics')
+        scenario += '-readbacks'
     original = subprocess.Popen
     child = None
     def start_child(args, **kwargs):
@@ -89,6 +93,10 @@ def run(game, duration, wait_trace=False):
             env['BB_WAIT_TRACE']='1'
         else:
             env.pop('BB_WAIT_TRACE',None)
+        if readback_trace:
+            env['BB_READBACK_LOG']=str(run_dir/'readbacks.csv')
+        else:
+            env.pop('BB_READBACK_LOG',None)
         info = subprocess.STARTUPINFO()
         info.dwFlags |= subprocess.STARTF_USESHOWWINDOW
         info.wShowWindow = 7  # SW_SHOWMINNOACTIVE
@@ -208,4 +216,4 @@ def run(game, duration, wait_trace=False):
     return 0 if all(checks.values()) else 2
 
 if __name__ == '__main__':
-    sys.exit(run(Path(sys.argv[1]).resolve(), int(sys.argv[2]), '--wait-trace' in sys.argv[3:]))
+    sys.exit(run(Path(sys.argv[1]).resolve(), int(sys.argv[2]), '--wait-trace' in sys.argv[3:], '--readback-trace' in sys.argv[3:]))
