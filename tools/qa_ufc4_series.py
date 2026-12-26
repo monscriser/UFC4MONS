@@ -17,7 +17,10 @@ def sample(folder):
     log=folder/'runtime.log'
     if run['log']!=hashlib.sha256(log.read_bytes()).hexdigest():
         raise ValueError('Log changed')
+    from qa_ufc4_counters import validate_runtime
+    validate_runtime(log.read_text(encoding='utf8'))
     report=review(folder)
+    report['scenario']=run['scenario']
     origin=datetime.strptime(folder.name,'min-%Y%m%d-%H%M%S')
     # Host timestamps have less precision than the guest clock. Trim both edges.
     with (folder/'host.csv').open(encoding='ascii') as f:
@@ -46,7 +49,7 @@ def series(folders):
     if len(set(p.resolve() for p in folders))!=len(folders) or len(folders)<3:
         raise ValueError('Provide at least three distinct runs')
     runs=[sample(p) for p in folders]
-    if len(set((r['profile'], r['runtime']) for r in runs))!=1:
+    if len(set((r['profile'], r['runtime'], r.get('scenario')) for r in runs))!=1:
         raise ValueError('Different builds or profiles')
     summary={}
     for field in runs[0]:

@@ -52,8 +52,8 @@ def run(game, duration):
     issue = game_check.problem(game)
     if issue or game_check.data_status(game)[0]:
         raise RuntimeError(str(issue or 'Game data'))
-    profile = qa/'profile.json'
-    if digest(profile) != 'd9a58103e82908ecb6283b6878d4bd87b784de3ae1a568a32cab0c10956f484a':
+    profile = qa/'uncapped.json'
+    if digest(profile) != '00fd1bfce3f19a6e866616b6ae3af98240fab9275ce03fe75e4d43da390d67eb':
         raise RuntimeError('Profile drift')
     run_dir = qa/time.strftime('min-%Y%m%d-%H%M%S')
     run_dir.mkdir()
@@ -78,7 +78,7 @@ def run(game, duration):
         if Path(args[0]).resolve() != runtime or child is not None:
             raise RuntimeError('Unplanned child or retry')
         env = kwargs['env']
-        required = dict(BB_FPS_LIMIT='30', BB_FULLSCREEN='0', BB_INTERNAL_WIDTH='1920',
+        required = dict(BB_FPS_LIMIT='0', BB_PRESENT_MODE='Mailbox', BB_FULLSCREEN='0', BB_INTERNAL_WIDTH='1920',
                         BB_INTERNAL_HEIGHT='1080', UFC4_DLC_UNLOCK='0', UFC4_VANITY_UNLOCK='0')
         if any(env.get(k) != v for k,v in required.items()):
             raise RuntimeError('Effective settings mismatch')
@@ -127,6 +127,8 @@ def run(game, duration):
             if loaded and scene_at is None:
                 scene_at = elapsed
                 event('combat assets')
+                event('uncapped-passive: stop input')
+
                 next_snap = elapsed + 8
             if not loaded and presses<42 and elapsed>=next_press and 'Frame stats:' in latest and 'pad file:' in latest:
                 event('cross')
@@ -175,18 +177,25 @@ def run(game, duration):
     checks = {'captures':len(captures)==2 and all(p.stat().st_size == 8294400 for p in captures),'install':True,'exit_expected':code in (0,142), 'minimized':'minimized confirmed' in trace.read_text(),
               'cross':'pad file: buttons 0x4000' in text, 'selection':'fighterloadmanager' in text,
               'combat_assets':'groundgamehud' in text, 'frames':frames.exists() and frames.stat().st_size>2000}
-    result = dict(checks=checks,code=code,profile=digest(profile),runtime=sha,log=digest(log))
+    result = dict(scenario='uncapped-passive', checks=checks,code=code,profile=digest(profile),runtime=sha,log=digest(log))
     (run_dir/'result.json').write_text(json.dumps(result,indent=2))
     print(result)
     # Ranges remain provisional until both HUD images and clock progression are reviewed.
     if all(checks.values()):
         sys.path.insert(0,str(Path(__file__).resolve().parent))
         from qa_ufc4_review import review
+        from qa_ufc4_counters import validate_runtime, profile as counters
         try:
+            validate_runtime(text)
             print(review(run_dir))
+            (run_dir/'counters.json').write_text(json.dumps(counters(run_dir),indent=2))
+            result['window']='pending visual confirmation'
         except ValueError as exc:
+            result['window']='rejected: '+str(exc)
             print('Rejected:',exc)
             return 3
+        finally:
+            (run_dir/'result.json').write_text(json.dumps(result,indent=2))
     return 0 if all(checks.values()) else 2
 
 if __name__ == '__main__':

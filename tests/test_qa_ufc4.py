@@ -65,10 +65,27 @@ class Metrics(unittest.TestCase):
         results=[dict(runtime='a',profile='p',p99_ms=t) for t in [20,19,30]]
         with patch.object(batch,'sample',side_effect=results):
             self.assertEqual(batch.series(dirs)['summary']['p99_ms']['median'],20)
+        results[0]['scenario']='other'
+        with patch.object(batch,'sample',side_effect=results):
+            with self.assertRaisesRegex(ValueError,'Different'):
+                batch.series(dirs)
+        results[0].pop('scenario')
         results[0]['profile']='changed'
         with patch.object(batch,'sample',side_effect=results):
             with self.assertRaisesRegex(ValueError,'Different'):
                 batch.series(dirs)
+
+    def test_uncapped_profile(self):
+        from qa_ufc4_counters import validate_runtime
+        log = ('Effective settings: {"fps_limit":0,"upscaler":null,"graphics_preset":3,"crowd_quality":2,"texture_quality":2,'
+               '"shadow_quality":2,"motion_blur":1}\nframe limit 0 FPS\nSwapchain: present mode Mailbox\n'
+               'internal=1920x1080, window=1920x1080, mode=windowed, fps=0,\n'
+               'Starting offline runtime.\nUpscaler: FSR 3.1 available (off)')
+        validate_runtime(log)
+        for bad in [log.split('\n',1)[1], log.replace('null','1'), log.replace('limit 0','limit 30'), log.replace('(off)','(on)'),
+                    log.replace('"texture_quality":2','"texture_quality":1')]:
+            with self.assertRaises(ValueError):
+                validate_runtime(bad)
 
 if __name__=='__main__':
     unittest.main()
