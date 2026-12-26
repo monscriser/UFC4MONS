@@ -126,6 +126,21 @@ class Metrics(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'acknowledged'):
             check_cross(events,'')
 
+    def test_wait_trace(self):
+        from qa_ufc4_waits import callers
+        syms={16:'Scheduler4Wait',32:'BufferCache10ReadMemory'}
+        log='[0:00.0] Dump: frame 0\n'
+        for t in range(5,131,5):
+            log+=f'[0:{t}.1] GPU tick waits: 20.0%\n'
+            log+=f'[0:{t}.2] 15.0% 50 waits, thread : <- ufc4-runtime.exe+0x11 <- ufc4-runtime.exe+0x21\n'
+        out=callers(log,syms)
+        self.assertEqual(out['windows'],23)
+        self.assertAlmostEqual(out['share_pct']['BufferCache::ReadMemory'],75)
+        with self.assertRaisesRegex(ValueError,'Missing'):
+            callers(log.replace('50.1] GPU','50.1] omitted GPU'),syms)
+        with self.assertRaisesRegex(ValueError,'Insufficient'):
+            callers('',syms)
+
     def test_window_coverage(self):
         from qa_ufc4_review import check_visibility
         events=['87 capture requested','214 capture requested','255 window unconfirmed']

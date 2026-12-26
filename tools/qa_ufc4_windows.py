@@ -36,7 +36,7 @@ def watch(pid):
     user.EnumWindows(visit, 0)
     return bool(seen) and all(seen)
 
-def run(game, duration):
+def run(game, duration, wait_trace=False):
     if qa.name != 'qa' or root.parent.name != 'ref132' or game in root.parents or root in game.parents:
         raise RuntimeError('Use isolated qa/ref132/<release> and external game')
     if shutil.disk_usage(qa).free < 2**30 or not 245 <= duration <= 300:
@@ -71,6 +71,9 @@ def run(game, duration):
     launcher.load_tuning = lambda _: dict(frame_stats=True, runtime_env={
         'BB_PAD_FILE':str(pad), 'BB_FRAME_LOG':str(frames),
         'BB_DUMP_DIR':str(run_dir), 'BB_PRESENT_DUMP_TRIGGER':str(trigger)})
+    scenario = 'uncapped-cross3-round1'
+    if wait_trace:
+        scenario += '-wait-trace'
     original = subprocess.Popen
     child = None
     def start_child(args, **kwargs):
@@ -82,6 +85,10 @@ def run(game, duration):
                         BB_INTERNAL_HEIGHT='1080', UFC4_DLC_UNLOCK='0', UFC4_VANITY_UNLOCK='0')
         if any(env.get(k) != v for k,v in required.items()):
             raise RuntimeError('Effective settings mismatch')
+        if wait_trace:
+            env['BB_WAIT_TRACE']='1'
+        else:
+            env.pop('BB_WAIT_TRACE',None)
         info = subprocess.STARTUPINFO()
         info.dwFlags |= subprocess.STARTF_USESHOWWINDOW
         info.wShowWindow = 7  # SW_SHOWMINNOACTIVE
@@ -129,7 +136,7 @@ def run(game, duration):
             if loaded and scene_at is None:
                 scene_at = elapsed
                 event('combat assets')
-                event('uncapped-cross3-round1: continue cross')
+                event(scenario+': continue cross')
 
                 next_snap = elapsed + 4.5
             if shots<2 and (loaded or presses<42) and elapsed>=next_press and 'Frame stats:' in latest and 'pad file:' in latest:
@@ -179,7 +186,7 @@ def run(game, duration):
     checks = {'captures':len(captures)==2 and all(p.stat().st_size == 8294400 for p in captures),'install':True,'exit_expected':code in (0,142), 'minimized':'minimized confirmed' in trace.read_text(),
               'cross':'pad file: buttons 0x4000' in text, 'selection':'fighterloadmanager' in text,
               'combat_assets':'groundgamehud' in text, 'frames':frames.exists() and frames.stat().st_size>2000}
-    result = dict(scenario='uncapped-cross3-round1', checks=checks,code=code,profile=digest(profile),runtime=sha,log=digest(log))
+    result = dict(scenario=scenario, checks=checks,code=code,profile=digest(profile),runtime=sha,log=digest(log))
     (run_dir/'result.json').write_text(json.dumps(result,indent=2))
     print(result)
     # Ranges remain provisional until both HUD images and clock progression are reviewed.
@@ -201,4 +208,4 @@ def run(game, duration):
     return 0 if all(checks.values()) else 2
 
 if __name__ == '__main__':
-    sys.exit(run(Path(sys.argv[1]).resolve(), int(sys.argv[2])))
+    sys.exit(run(Path(sys.argv[1]).resolve(), int(sys.argv[2]), '--wait-trace' in sys.argv[3:]))
