@@ -5,6 +5,31 @@ param(
     [ValidateRange(1,3)][int]$Repeat = 1
 )
 $ErrorActionPreference='Stop'
+function Write-UfcProfileSample($target, $path) {
+    $time=Get-Date
+    $target.Refresh()
+    $threads=@{}
+    foreach($thread in $target.Threads){
+        try{$threads["$($thread.Id)"]=$thread.TotalProcessorTime.TotalMilliseconds}catch{continue}
+    }
+    $row=[ordered]@{stamp=$time.ToString('o');pid=$target.Id;cpu=$target.TotalProcessorTime.TotalMilliseconds;threads=$threads;ws=$target.WorkingSet64;private_bytes=$target.PrivateMemorySize64}
+    $filter="Name LIKE 'pid[_]$($target.Id)[_]%'"
+    $engines=@{}
+    try{
+        foreach($item in Get-CimInstance Win32_PerfRawData_GPUPerformanceCounters_GPUEngine -Filter $filter){
+            $engines[$item.Name]=@($item.Timestamp_Sys100NS,$item.RunningTime)
+        }
+        $mem=@(Get-CimInstance Win32_PerfRawData_GPUPerformanceCounters_GPUProcessMemory -Filter $filter)
+        if($mem.Count){
+            $row.dedicated=($mem | Measure-Object DedicatedUsage -Sum).Sum
+            $row.shared=($mem | Measure-Object SharedUsage -Sum).Sum
+            $row.committed=($mem | Measure-Object TotalCommitted -Sum).Sum
+        }
+    }catch{$row.error=$_.Exception.Message}
+    $row.engines=$engines
+    $row.sample_ms=((Get-Date)-$time).TotalMilliseconds
+    $row | ConvertTo-Json -Depth 5 -Compress | Add-Content -LiteralPath $path -Encoding ascii
+}
 $rt=(Get-Location).Path
 $qa=Split-Path (Split-Path $rt -Parent) -Parent
 $python=Join-Path $rt 'python\python.exe'
@@ -35,7 +60,7 @@ for($iteration=1;$iteration -le $Repeat;$iteration++){
     'timestamp,cpu_total_s,working_set_bytes,gpu_pct,gpu_memory_used_MiB,clock_mhz,temp_C,power_W' | Set-Content $file -Encoding ascii
     $nvidia=Get-Command nvidia-smi.exe -ErrorAction SilentlyContinue
     for($i=0;$i -lt 55 -and !$gp.HasExited -and !$process.HasExited;$i++){
-        $gp.Refresh()
+        Write-UfcProfileSample $gp (Join-Path $run.FullName "profile.jsonl")
         $cpu=$gp.TotalProcessorTime.TotalSeconds.ToString([cultureinfo]::InvariantCulture)
         $ram=$gp.WorkingSet64
         $sample=',,,,'

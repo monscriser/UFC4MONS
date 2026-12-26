@@ -75,6 +75,47 @@ class Metrics(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'Different'):
                 batch.series(dirs)
 
+    def test_gpu_delta(self):
+        from qa_ufc4_profile import engine_busy
+        self.assertEqual(engine_busy([10,5],[110,70]),65)
+        for bad in ([10,5],[11,2],[110,115]):
+            with self.assertRaises(ValueError):
+                engine_busy([10,5],bad)
+
+    def test_proc_telemetry(self):
+        from qa_ufc4_profile import summarize
+        from datetime import datetime, timedelta
+        rows=[dict(stamp=(datetime(2026,1,1)+timedelta(seconds=5*i)).isoformat(),
+                   pid=7,cpu=8000*i,threads={'12':4000*i,'13':3000*i},
+                   engines={'pid_7_0_3D':[500*i,200*i]},sample_ms=45,
+                   ws=2**20,private_bytes=1,dedicated=1,shared=1,committed=1)
+              for i in range(22)]
+        out,_,_=summarize(rows,7)
+        self.assertEqual((out['hot_pct'],out['cpu_cores'],out['gpu_3d_pct'],out['ws_peak_MiB']),(80,1.6,40,1))
+        for invalid in (rows[:17],rows[:5]+rows[6:]):
+            with self.assertRaises(ValueError):
+                summarize(invalid,7)
+        with self.assertRaises(ValueError):
+            summarize(rows,9)
+
+    def test_profile_windows(self):
+        from qa_ufc4_profile import runtime_windows
+        log='[0:00.001] Dump: frame 0\n'
+        for i in range(1,28):
+            t=i*5
+            log+=f'[{t//60}:{t%60}.1] Frame stats: 3500 write faults/s, 0 hot pages; GPU thread 8.49 us/draw, 808 draws/frame, idle 2.0%; blocked: recorder 5.1%, host copies 2.8%, GPU ticks 16.8%\n'
+        self.assertEqual(runtime_windows(log)['stats_windows'],23)
+        with self.assertRaises(ValueError):
+            runtime_windows(log.replace('GPU ticks','missing'))
+
+    def test_failed_graphics_run(self):
+        from qa_ufc4_series import sample
+        with tempfile.TemporaryDirectory() as work:
+            folder=Path(work)
+            (folder/'result.json').write_text('{"checks":{"exit_expected":false},"code":23}')
+            with self.assertRaisesRegex(ValueError,'Invalid run'):
+                sample(folder)
+
     def test_window_coverage(self):
         from qa_ufc4_review import check_visibility
         events=['87 capture requested','214 capture requested','255 window unconfirmed']
