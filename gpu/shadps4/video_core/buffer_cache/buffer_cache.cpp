@@ -325,6 +325,21 @@ u64 WriteStepMaxGpuBytes() {
     }();
     return max_bytes;
 }
+/// Optional upper bound on GPU-owned bytes in a page for BB_WRITE_WINDOW (0 = unlimited).
+/// Prevents opening write windows on loading/bulk pages full of GPU-owned data while still
+/// covering small false-sharing pages (e.g. 0x1000521000 with 128-160 GPU B).
+u64 WriteWindowMaxGpuBytes() {
+    static const u64 max_bytes = [] {
+        const char* env = std::getenv("BB_WRITE_WINDOW_MAX_BYTES");
+        const u64 val = env ? std::strtoull(env, nullptr, 10) : 0ull;
+        if (val != 0) {
+            std::printf("GPU: write windows capped to <= %llu GPU-owned bytes/page (BB_WRITE_WINDOW_MAX_BYTES)\n",
+                        (unsigned long long)val);
+        }
+        return val;
+    }();
+    return max_bytes;
+}
 std::atomic<u64> stepped_write_faults{0}, stepped_write_uploads{0}, stepped_write_conflicts{0};
 // ufc3: why GPU-page write faults were not stepped (frame stats "Stepped writes").
 std::atomic<u64> step_no_host{0}, step_no_near{0}, step_no_big{0}, step_no_burst{0}, step_no_other{0};
@@ -698,8 +713,10 @@ bool BufferCache::DecideWriteStep(VAddr device_addr, u64 size, bool assume_locks
                                            [&](VAddr, VAddr) { near = true; });
     }
     // BB_WRITE_WINDOW: past the step limit (or a host copy, which cannot be stepped) the page
-    // stays open until the next submission.
-    if (windows && !near && gpu_bytes != 0 && (!from_guest || gpu_bytes > WriteStepMaxGpuBytes())) {
+    // stays open until the next submission, subject to optional BB_WRITE_WINDOW_MAX_BYTES cap.
+    const u64 window_max = WriteWindowMaxGpuBytes();
+    const bool window_ok = windows && (window_max == 0 || gpu_bytes <= window_max);
+    if (window_ok && !near && gpu_bytes != 0 && (!from_guest || gpu_bytes > WriteStepMaxGpuBytes())) {
         window_opens.fetch_add(1, std::memory_order_relaxed);
         PageManager::RequestWindow();
         return true;
@@ -720,7 +737,7 @@ bool BufferCache::DecideWriteStep(VAddr device_addr, u64 size, bool assume_locks
         burst = {tick, 0};
     }
     if (burst.second >= 8) {
-        if (windows) {
+        if (window_ok) {
             window_opens.fetch_add(1, std::memory_order_relaxed);
             PageManager::RequestWindow();
             return true;
