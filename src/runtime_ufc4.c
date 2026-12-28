@@ -55,10 +55,10 @@ uintptr_t ufc4_offline_resolver(const char *name) { (void)name;return 0; }
 #else
 extern void original_attach(void *) __asm__("attach.llvm.350147966661975831");
 #endif
+#endif
 
 static struct { _Atomic uintptr_t context; _Atomic int ready; } ready_threads[4096];
-void ufc4_thread_attach(void *context) {
-    original_attach(context);
+void ufc4_thread_publish_id(void *context) {
     /* The first ScePthread word is the thread identifier EAThread reads. The
      * donor kept a TCB pointer there; its TCB is already held in the TEB slot. */
     atomic_store_explicit((_Atomic uintptr_t *)context, platform_thread_id(), memory_order_release);
@@ -67,6 +67,12 @@ void ufc4_thread_attach(void *context) {
             atomic_store_explicit(&ready_threads[i].ready,1,memory_order_release);break;
         }
 }
+#ifdef UFC4_DONOR_EXTENSION
+void ufc4_thread_attach(void *context) {
+    original_attach(context);
+    ufc4_thread_publish_id(context);
+}
+#endif
 
 /* EAThread reads the first ScePthread word immediately after creation as its
  * ThreadId. In the donor that word is the TCB, assigned by host_start::attach.
@@ -100,7 +106,6 @@ int ufc4_host_pthread_create(pthread_t *thread, const pthread_attr_t *attr,
         platform_sleep_ns(1000);
     }
 }
-#endif
 
 static GUEST int32_t ufc4_pft_flag(uint32_t *flag) {
     if (!flag) return (int32_t)0x80d90002;

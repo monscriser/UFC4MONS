@@ -72,6 +72,8 @@ static void attach(GuestThread *t) {
     platform_thread_publish_tcb(tcb);
     current=t;
     runtime_fp_thread_setup(); /* BB_DETERMINISTIC_FP: Orbis' MXCSR and x87 control word */
+    extern void ufc4_thread_publish_id(void *context);
+    ufc4_thread_publish_id(t);
 }
 static GuestThread *new_thread(void) {
     GuestThread *t=calloc(1,sizeof(*t));
@@ -237,7 +239,8 @@ static int32_t create(GuestThread **out,ThreadAttr **attr_slot,GuestEntry entry,
     publish(t);
     /* Publish the handle before the thread can run and inspect itself. */
     *out=t;
-    int e=pthread_create(&t->host,&host,host_start,t);
+    extern int ufc4_host_pthread_create(pthread_t *, const pthread_attr_t *, void *(*)(void *), void *);
+    int e=ufc4_host_pthread_create(&t->host,&host,host_start,t);
     pthread_attr_destroy(&host);
     if (e) { fprintf(stderr,"STOP: host pthread_create failed: %d\n",e); exit(21); }
     if (t->detached) pthread_detach(t->host);
