@@ -6,7 +6,9 @@ param(
     [switch]$WaitTrace,
     [switch]$ReadbackTrace,
     [switch]$WriteStep,
-    [switch]$WriteWindow
+    [switch]$WriteWindow,
+    [int]$WriteWindowMaxBytes = 0,
+    [string]$Runtime = ''
 )
 $ErrorActionPreference='Stop'
 function Write-UfcProfileSample($target, $path) {
@@ -50,6 +52,9 @@ for($iteration=1;$iteration -le $Repeat;$iteration++){
     if($WaitTrace -and $ReadbackTrace){throw "Separate the two diagnostics"}
     $traceArg=if($WaitTrace){" --wait-trace"}elseif($ReadbackTrace){" --readback-trace"}else{""}
     if($WriteWindow){$traceArg += " --write-window"}elseif($WriteStep){$traceArg += " --write-step"}
+    if($WriteWindowMaxBytes -gt 0){$traceArg += " --window-max-bytes $WriteWindowMaxBytes"}
+    $expectedRuntime = if($Runtime){(Resolve-Path -LiteralPath $Runtime).Path}else{"$rt\bin\ufc4-runtime.exe"}
+    if($Runtime){$traceArg += (' --runtime "' + $expectedRuntime + '"')}
     $process=Start-Process -FilePath $python -WindowStyle Hidden -WorkingDirectory $rt -ArgumentList ('-B "' + $entry + '" "' + $game + '" 255' + $traceArg) -PassThru
     $run=$null
     for($i=0;$i -lt 100 -and !$process.HasExited;$i++){
@@ -62,7 +67,7 @@ for($iteration=1;$iteration -le $Repeat;$iteration++){
     $line=Get-Content "$($run.FullName)\events.txt" -First 1
     if($line -notmatch 'pid (\d+) runtime'){throw 'Missing QA PID'}
     $gp=Get-Process -Id ([int]$Matches[1])
-    if($gp.Path -ne "$rt\bin\ufc4-runtime.exe"){throw 'Wrong QA PID'}
+    if($gp.Path -ne $expectedRuntime){throw 'Wrong QA PID'}
     $file=Join-Path $run.FullName 'host.csv'
     'timestamp,cpu_total_s,working_set_bytes,gpu_pct,gpu_memory_used_MiB,clock_mhz,temp_C,power_W' | Set-Content $file -Encoding ascii
     $nvidia=Get-Command nvidia-smi.exe -ErrorAction SilentlyContinue

@@ -36,17 +36,24 @@ def watch(pid):
     user.EnumWindows(visit, 0)
     return bool(seen) and all(seen)
 
-def run(game, duration, wait_trace=False, readback_trace=False, write_step=False, write_window=False):
+def run(game, duration, wait_trace=False, readback_trace=False, write_step=False, write_window=False,
+        runtime_override=None, window_max_bytes=None):
     if qa.name != 'qa' or root.parent.name != 'ref132' or game in root.parents or root in game.parents:
         raise RuntimeError('Use isolated qa/ref132/<release> and external game')
     if shutil.disk_usage(qa).free < 2**30 or not 245 <= duration <= 300:
         raise RuntimeError('Space or duration')
     if digest(root/'launcher.py') != 'a0d6076202dac03aa5f6ba1cefd8a9fbe31952a02da388b427a2d2744d5c625a':
         raise RuntimeError('Unexpected launcher')
-    runtime = root/'bin/ufc4-runtime.exe'
-    sha = digest(runtime)
-    if sha != 'dc80e2ef31d2a2b7ec6e96aef047ed674a581c98354f6ab00a34f8831791a867':
-        raise RuntimeError('Unexpected runtime')
+    if runtime_override is not None:
+        runtime = Path(runtime_override).resolve()
+        if not runtime.is_file():
+            raise RuntimeError('Missing custom runtime: ' + str(runtime))
+        sha = digest(runtime)
+    else:
+        runtime = root/'bin/ufc4-runtime.exe'
+        sha = digest(runtime)
+        if sha != 'dc80e2ef31d2a2b7ec6e96aef047ed674a581c98354f6ab00a34f8831791a867':
+            raise RuntimeError('Unexpected runtime')
     sys.path.insert(0, str(root))
     import launcher, game_check
     issue = game_check.problem(game)
@@ -72,8 +79,10 @@ def run(game, duration, wait_trace=False, readback_trace=False, write_step=False
         'BB_PAD_FILE':str(pad), 'BB_FRAME_LOG':str(frames),
         'BB_DUMP_DIR':str(run_dir), 'BB_PRESENT_DUMP_TRIGGER':str(trigger)})
     scenario = 'uncapped-cross3-round1'
+    if runtime_override is not None:
+        scenario += '-custom-rt'
     if write_window:
-        scenario += '-write-window'
+        scenario += f'-write-window-{window_max_bytes}' if window_max_bytes else '-write-window'
     elif write_step:
         scenario += '-write-step'
     if wait_trace:
@@ -86,6 +95,8 @@ def run(game, duration, wait_trace=False, readback_trace=False, write_step=False
     child = None
     def start_child(args, **kwargs):
         nonlocal child
+        if runtime_override is not None:
+            args = [str(runtime), *args[1:]]
         if Path(args[0]).resolve() != runtime or child is not None:
             raise RuntimeError('Unplanned child or retry')
         env = kwargs['env']
@@ -96,8 +107,13 @@ def run(game, duration, wait_trace=False, readback_trace=False, write_step=False
         if write_window:
             env['BB_WRITE_STEP']='1'
             env['BB_WRITE_WINDOW']='1'
+            if window_max_bytes:
+                env['BB_WRITE_WINDOW_MAX_BYTES']=str(window_max_bytes)
+            else:
+                env.pop('BB_WRITE_WINDOW_MAX_BYTES',None)
         elif write_step:
             env['BB_WRITE_STEP']='1'
+            env.pop('BB_WRITE_WINDOW_MAX_BYTES',None)
             if env.get('BB_WRITE_WINDOW') != '0':
                 raise RuntimeError('Unexpected BB_WRITE_WINDOW in write-step')
         elif env.get('BB_WRITE_STEP') != '0' or env.get('BB_WRITE_WINDOW') != '0':
@@ -229,6 +245,12 @@ def run(game, duration, wait_trace=False, readback_trace=False, write_step=False
     return 0 if all(checks.values()) else 2
 
 if __name__ == '__main__':
+    extra = sys.argv[3:]
+    def opt_val(flag):
+        return extra[extra.index(flag)+1] if flag in extra else None
+    rt_ovr = opt_val('--runtime')
+    wmax = opt_val('--window-max-bytes')
     sys.exit(run(Path(sys.argv[1]).resolve(), int(sys.argv[2]),
-                 '--wait-trace' in sys.argv[3:], '--readback-trace' in sys.argv[3:],
-                 '--write-step' in sys.argv[3:], '--write-window' in sys.argv[3:]))
+                 '--wait-trace' in extra, '--readback-trace' in extra,
+                 '--write-step' in extra, '--write-window' in extra,
+                 rt_ovr, int(wmax) if wmax is not None else None))
