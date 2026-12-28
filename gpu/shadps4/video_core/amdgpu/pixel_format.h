@@ -356,6 +356,11 @@ constexpr NumberConversion MapNumberConversion(const NumberFormat num_fmt,
         case DataFormat::Format16_16_16_16:
             return NumberConversion::Sint16ToSnormNz;
         default:
+            if !consteval {
+                LOG_CRITICAL(Render_Vulkan,
+                             "MapNumberConversion invalid data_fmt={} num_fmt={} caller={}",
+                             u32(data_fmt), u32(num_fmt), __builtin_return_address(0));
+            }
             UNREACHABLE_MSG("data_fmt = {}", u32(data_fmt));
         }
     }
