@@ -492,6 +492,18 @@ void PipelineCache::WarmUp() {
     }
 
     Storage::DataBase::Instance().FinishPreload();
+
+    // D1: persist the driver VkPipelineCache immediately after WarmUp so subsequent boots
+    // reuse it even if the session ends without reaching Sync().
+    if (pipeline_cache && num_pipelines > 0 && vk_cache_data.empty()) {
+        auto [res, blob] = instance.GetDevice().getPipelineCacheData(*pipeline_cache);
+        if (res == vk::Result::eSuccess && !blob.empty()) {
+            std::printf("GPU: PipelineCache WarmUp saved driver cache (%zu KiB)\n",
+                        blob.size() >> 10);
+            Storage::DataBase::Instance().Save(Storage::BlobType::ShaderProfile,
+                                               "vk_pipeline_cache", std::move(blob));
+        }
+    }
 }
 
 void PipelineCache::Sync() {
