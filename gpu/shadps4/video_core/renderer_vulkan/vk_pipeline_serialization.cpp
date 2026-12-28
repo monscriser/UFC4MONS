@@ -337,6 +337,7 @@ void PipelineCache::WarmUp() {
         return;
     }
 
+    const auto warmup_start = std::chrono::steady_clock::now();
     Storage::DataBase::Instance().Open();
 
     // Check if cache is compatible
@@ -373,7 +374,31 @@ void PipelineCache::WarmUp() {
         return;
     }
 
+    // D1: create VkPipelineCache BEFORE preloading pipelines and seed it with the persisted
+    // driver cache blob (automatically invalidated with ShaderProfile on driver/GPU/build change).
+    std::vector<u8> vk_cache_data{};
+    Storage::DataBase::Instance().Load(Storage::BlobType::ShaderProfile, "vk_pipeline_cache",
+                                       vk_cache_data);
+    const vk::PipelineCacheCreateInfo cache_ci{
+        .initialDataSize = vk_cache_data.size(),
+        .pInitialData = vk_cache_data.empty() ? nullptr : vk_cache_data.data(),
+    };
+    auto [cache_res, cache_handle] = instance.GetDevice().createPipelineCacheUnique(cache_ci);
+    if (cache_res != vk::Result::eSuccess) {
+        LOG_WARNING(Render, "Driver VkPipelineCache rejected ({}), creating empty cache",
+                    vk::to_string(cache_res));
+        vk_cache_data.clear();
+        auto [empty_res, empty_handle] = instance.GetDevice().createPipelineCacheUnique({});
+        ASSERT_MSG(empty_res == vk::Result::eSuccess, "Failed to create pipeline cache: {}",
+                   vk::to_string(empty_res));
+        pipeline_cache = std::move(empty_handle);
+    } else {
+        pipeline_cache = std::move(cache_handle);
+    }
+
     u32 num_pipelines{};
+    u32 num_graphics{};
+    u32 num_compute{};
     u32 num_total_pipelines{};
     u32 num_damaged{};
 
@@ -399,8 +424,14 @@ void PipelineCache::WarmUp() {
                 bool result{};
                 if (is_compute) {
                     result = LoadComputePipeline(ar);
+                    if (result) {
+                        ++num_compute;
+                    }
                 } else {
                     result = LoadGraphicsPipeline(ar);
+                    if (result) {
+                        ++num_graphics;
+                    }
                 }
 
                 if (result) {
@@ -446,7 +477,15 @@ void PipelineCache::WarmUp() {
         return;
     }
 
-    LOG_INFO(Render, "Preloaded {} pipelines", num_pipelines);
+    const double warmup_ms =
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - warmup_start)
+            .count();
+    std::printf("GPU: PipelineCache WarmUp preloaded %u pipelines (%u graphics, %u compute, %u "
+                "stale) in %.1f ms (driver cache %zu KiB)\n",
+                num_pipelines, num_graphics, num_compute,
+                num_total_pipelines - num_pipelines, warmup_ms, vk_cache_data.size() >> 10);
+    LOG_INFO(Render, "Preloaded {} pipelines ({} graphics, {} compute) in {:.1f} ms",
+             num_pipelines, num_graphics, num_compute, warmup_ms);
     if (num_total_pipelines > num_pipelines) {
         LOG_WARNING(Render, "{} stale pipelines were found. Consider re-generating the cache",
                     num_total_pipelines - num_pipelines);
@@ -456,6 +495,15 @@ void PipelineCache::WarmUp() {
 }
 
 void PipelineCache::Sync() {
+    if (pipeline_cache && Storage::DataBase::Instance().IsOpened()) {
+        auto [res, blob] = instance.GetDevice().getPipelineCacheData(*pipeline_cache);
+        if (res == vk::Result::eSuccess && !blob.empty()) {
+            std::printf("GPU: PipelineCache Sync saving driver cache (%zu KiB)\n",
+                        blob.size() >> 10);
+            Storage::DataBase::Instance().Save(Storage::BlobType::ShaderProfile,
+                                               "vk_pipeline_cache", std::move(blob));
+        }
+    }
     Storage::DataBase::Instance().Close();
 }
 

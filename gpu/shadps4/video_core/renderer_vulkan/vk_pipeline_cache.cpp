@@ -411,10 +411,12 @@ PipelineCache::PipelineCache(const Instance& instance_, Scheduler& scheduler_,
     };
     WarmUp();
 
-    auto [cache_result, cache] = instance.GetDevice().createPipelineCacheUnique({});
-    ASSERT_MSG(cache_result == vk::Result::eSuccess, "Failed to create pipeline cache: {}",
-               vk::to_string(cache_result));
-    pipeline_cache = std::move(cache);
+    if (!pipeline_cache) {
+        auto [cache_result, cache] = instance.GetDevice().createPipelineCacheUnique({});
+        ASSERT_MSG(cache_result == vk::Result::eSuccess, "Failed to create pipeline cache: {}",
+                   vk::to_string(cache_result));
+        pipeline_cache = std::move(cache);
+    }
 }
 
 struct PipelineCache::PendingPipeline {
