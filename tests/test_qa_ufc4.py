@@ -157,6 +157,26 @@ class Metrics(unittest.TestCase):
         with self.assertRaises(ValueError):
             bucket(rows,1,3)
 
+    def test_readback_overlap(self):
+        from qa_ufc4_readbacks import overlap_summary
+        lines=[
+            't_s,requester,address,window_kb,downloaded_kb,copies,is_write,wait_ms,ticks_since_write,write_done,readback_queue',
+            '10.0,RenderThread,0x10019fd000,4,0,1,1,2.5,1,0,1',
+            '# waited for GPU write 0x10019fd220+4 (1 ticks before), downloaded 0x10019fd220..0x10019fd224',
+            '11.0,RenderThread,0x10019fd000,4,0,1,1,1.5,0,0,1',
+            '# waited for GPU write 0x10019fd220+4 (0 ticks before), downloaded 0x10019fd220..0x10019fd224',
+            '12.0,RenderThread,0x10019fd000,4,0,1,1,3.0,0,1,1',
+        ]
+        log='[2:05.0] Readback sites (write faults, this window): 100: +0x129d127 (from +0x12875c0) [other, 0 GPU B] 100 at 0x10019fd400'
+        out=overlap_summary(lines,5,15,log)
+        self.assertEqual(out['count'],2)
+        self.assertEqual(out['write_faults'],2)
+        self.assertAlmostEqual(out['ms'],4.0)
+        self.assertEqual(out['top_pages'][0]['page'],'0x10019fd000')
+        self.assertEqual(out['top_spans'][0]['span'],'0x10019fd220..0x10019fd224')
+        self.assertFalse(out['hot_page_write_sites'][0]['overlaps_top_gpu_write'])
+        self.assertEqual(out['hot_page_write_sites'][0]['min_distance_bytes'],476)
+
     def test_window_coverage(self):
         from qa_ufc4_review import check_visibility
         events=['87 capture requested','214 capture requested','255 window unconfirmed']
