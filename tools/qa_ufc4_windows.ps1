@@ -5,7 +5,8 @@ param(
     [ValidateRange(1,3)][int]$Repeat = 1,
     [switch]$WaitTrace,
     [switch]$ReadbackTrace,
-    [switch]$WriteStep
+    [switch]$WriteStep,
+    [switch]$WriteWindow
 )
 $ErrorActionPreference='Stop'
 function Write-UfcProfileSample($target, $path) {
@@ -48,7 +49,7 @@ for($iteration=1;$iteration -le $Repeat;$iteration++){
     $before=Get-Date
     if($WaitTrace -and $ReadbackTrace){throw "Separate the two diagnostics"}
     $traceArg=if($WaitTrace){" --wait-trace"}elseif($ReadbackTrace){" --readback-trace"}else{""}
-    if($WriteStep){$traceArg += " --write-step"}
+    if($WriteWindow){$traceArg += " --write-window"}elseif($WriteStep){$traceArg += " --write-step"}
     $process=Start-Process -FilePath $python -WindowStyle Hidden -WorkingDirectory $rt -ArgumentList ('-B "' + $entry + '" "' + $game + '" 255' + $traceArg) -PassThru
     $run=$null
     for($i=0;$i -lt 100 -and !$process.HasExited;$i++){

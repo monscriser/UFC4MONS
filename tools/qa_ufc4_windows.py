@@ -36,7 +36,7 @@ def watch(pid):
     user.EnumWindows(visit, 0)
     return bool(seen) and all(seen)
 
-def run(game, duration, wait_trace=False, readback_trace=False, write_step=False):
+def run(game, duration, wait_trace=False, readback_trace=False, write_step=False, write_window=False):
     if qa.name != 'qa' or root.parent.name != 'ref132' or game in root.parents or root in game.parents:
         raise RuntimeError('Use isolated qa/ref132/<release> and external game')
     if shutil.disk_usage(qa).free < 2**30 or not 245 <= duration <= 300:
@@ -72,7 +72,9 @@ def run(game, duration, wait_trace=False, readback_trace=False, write_step=False
         'BB_PAD_FILE':str(pad), 'BB_FRAME_LOG':str(frames),
         'BB_DUMP_DIR':str(run_dir), 'BB_PRESENT_DUMP_TRIGGER':str(trigger)})
     scenario = 'uncapped-cross3-round1'
-    if write_step:
+    if write_window:
+        scenario += '-write-window'
+    elif write_step:
         scenario += '-write-step'
     if wait_trace:
         scenario += '-wait-trace'
@@ -88,13 +90,18 @@ def run(game, duration, wait_trace=False, readback_trace=False, write_step=False
             raise RuntimeError('Unplanned child or retry')
         env = kwargs['env']
         required = dict(BB_FPS_LIMIT='0', BB_PRESENT_MODE='Mailbox', BB_FULLSCREEN='0', BB_INTERNAL_WIDTH='1920',
-                        BB_INTERNAL_HEIGHT='1080', UFC4_DLC_UNLOCK='0', UFC4_VANITY_UNLOCK='0', BB_WRITE_WINDOW='0')
+                        BB_INTERNAL_HEIGHT='1080', UFC4_DLC_UNLOCK='0', UFC4_VANITY_UNLOCK='0')
         if any(env.get(k) != v for k,v in required.items()):
             raise RuntimeError('Effective settings mismatch')
-        if write_step:
+        if write_window:
             env['BB_WRITE_STEP']='1'
-        elif env.get('BB_WRITE_STEP') != '0':
-            raise RuntimeError('Unexpected BB_WRITE_STEP in control')
+            env['BB_WRITE_WINDOW']='1'
+        elif write_step:
+            env['BB_WRITE_STEP']='1'
+            if env.get('BB_WRITE_WINDOW') != '0':
+                raise RuntimeError('Unexpected BB_WRITE_WINDOW in write-step')
+        elif env.get('BB_WRITE_STEP') != '0' or env.get('BB_WRITE_WINDOW') != '0':
+            raise RuntimeError('Unexpected write step/window in control')
         if wait_trace:
             env['BB_WAIT_TRACE']='1'
         else:
@@ -224,4 +231,4 @@ def run(game, duration, wait_trace=False, readback_trace=False, write_step=False
 if __name__ == '__main__':
     sys.exit(run(Path(sys.argv[1]).resolve(), int(sys.argv[2]),
                  '--wait-trace' in sys.argv[3:], '--readback-trace' in sys.argv[3:],
-                 '--write-step' in sys.argv[3:]))
+                 '--write-step' in sys.argv[3:], '--write-window' in sys.argv[3:]))
