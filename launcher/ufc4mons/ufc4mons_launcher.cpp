@@ -515,7 +515,7 @@ int main(int argc, char** argv) {
     }
 
     if (!shots_dir.empty()) {
-        wflags = 0;
+        wflags = SDL_WINDOW_HIGH_PIXEL_DENSITY; // SDL_VIDEO_DRIVER=wayland: at the real screen's scale
         init_w = shot_w;
         init_h = shot_h;
     }
@@ -885,7 +885,7 @@ int main(int argc, char** argv) {
                 static int show_fps = ReadGameSetting("show_fps");
                 rows.push_back({
                     T(Text::FpsCounter),
-                    show_fps ? T(Text::Enabled) : T(Text::AntiAliasingOff),
+                    show_fps ? T(Text::Enabled) : T(Text::Disabled),
                     T(Text::FpsCounterDesc),
                     true, [&](int) { if (WriteGameSetting("show_fps", !show_fps)) show_fps = !show_fps; }
                 });
@@ -1419,6 +1419,8 @@ int main(int argc, char** argv) {
         ImGui::Render();
         SDL_SetRenderDrawColor(renderer, 10, 12, 16, 255);
         SDL_RenderClear(renderer);
+        // The layout is in window points; a scaled desktop has more pixels than that (1.5 on the Ally).
+        SDL_SetRenderScale(renderer, io.DisplayFramebufferScale.x, io.DisplayFramebufferScale.y);
         ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer);
         if (!shots_dir.empty()) {
             // Two frames per picture: the first one may still upload font glyphs.
