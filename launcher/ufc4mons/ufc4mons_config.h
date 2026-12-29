@@ -43,6 +43,7 @@ enum class MeasurePreset : int {
     B2_Prep0 = 4,
     C30_Timing = 5,
     D720_Diag = 6,
+    B3_EarlyZ = 7,
 };
 
 struct Config {
@@ -72,7 +73,9 @@ struct Config {
     bool guest_mxcsr = true;          // BB_GUEST_MXCSR=1 (cgodoi 96cb18d0)
     bool bp5240_first_page = true;    // BB_BP5240=1 (GNSB 321fb39d / shadPS4 #5240)
     bool depth_as_color_reuse = true; // !BB_DEPTH_COLOR_ALWAYS (cgodoi 4ee1acf1)
-    int prep_workers = -1;            // -1 = auto, 0/2/4/8
+    bool readback_linear_s = true;    // BB_READBACK_LINEAR_ONLY=s (GNSB PR #41)
+    bool early_z_5264 = false;        // BB_BP5264=1 (shadPS4 #5264 opt-in)
+    int prep_workers = 4;             // Bloodborne PC / A/B validated: 4 (0/2/4/8/-1)
 
     // Audio & Controller
     int volume = 100;
@@ -301,6 +304,7 @@ inline const char* PresetName(MeasurePreset p) {
     case MeasurePreset::B2_Prep0: return "B2_prep0";
     case MeasurePreset::C30_Timing: return "C30_timing";
     case MeasurePreset::D720_Diag: return "D720_diag";
+    case MeasurePreset::B3_EarlyZ: return "B3_earlyz";
     default: return "custom";
     }
 }
@@ -320,6 +324,9 @@ inline std::map<std::string, std::string> BuildRuntimeEnv(const Config& cfg,
     env["BB_COPY_GPU_BUFFERS"] = "1";
     env["BB_READBACKS"] = "2";
     env["BB_READBACK_LINEAR"] = "1";
+    env["BB_READBACK_LINEAR_ONLY"] = cfg.readback_linear_s ? "s" : "a";
+    env["BB_GC_STALE_SECONDS"] = "60";
+    env["BB_BP5264"] = cfg.early_z_5264 ? "1" : "0";
     env["BB_GPU_WRITE_TWINS"] = "0";
     env["BB_ALPHA_TO_MASK"] = "1";
     env["UFC4_DLC_UNLOCK"] = "0";
@@ -387,6 +394,17 @@ inline std::map<std::string, std::string> BuildRuntimeEnv(const Config& cfg,
             env["BB_FPS_LIMIT"] = "0";
             env["BB_INTERNAL_WIDTH"] = "1280";
             env["BB_INTERNAL_HEIGHT"] = "720";
+        } else if (preset == MeasurePreset::B3_EarlyZ) {
+            env["BB_FPS_LIMIT"] = "0";
+            env["BB_WRITE_STEP"] = "1";
+            env["BB_WRITE_WINDOW"] = "1";
+            env["BB_WRITE_WINDOW_MAX_BYTES"] = "256";
+            env["BB_TIMER_SLEEP"] = "1";
+            env["BB_GUEST_MXCSR"] = "1";
+            env["BB_BP5240"] = "1";
+            env["BB_READBACK_LINEAR_ONLY"] = "s";
+            env["BB_PREP_WORKERS"] = "4";
+            env["BB_BP5264"] = "1";
         }
     }
     return env;
