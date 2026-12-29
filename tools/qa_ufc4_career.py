@@ -130,7 +130,7 @@ def run_career_qa(binary: Path, rblin: str = "a", deferred: bool = True,
         "BB_DUMP_DIR": str(run_dir),
         "BB_PRESENT_DUMP_TRIGGER": str(snap_trigger),
         "BB_IME_TEXT": "Mons",
-        "BB_USER_NAME": "Player 1", "BB_LANGUAGE": "20",
+        "BB_USER_NAME": "Player 1", "BB_LANGUAGE": "17",
     })
 
     info = json.loads((CACHE_DIR / "link.json").read_text())

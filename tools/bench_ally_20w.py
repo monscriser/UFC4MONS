@@ -345,7 +345,7 @@ def run_one(name: str, binary: Path, extra_env: dict, combat_seconds: int = 40, 
         "BB_FRAME_STATS": "1",
         "BB_FRAME_LOG": str(frames_csv),
         "BB_PAD_FILE": str(pad_file),
-        "BB_USER_NAME": "Player 1", "BB_LANGUAGE": "20",
+        "BB_USER_NAME": "Player 1", "BB_LANGUAGE": "17",
     })
     env.update(extra_env)
 

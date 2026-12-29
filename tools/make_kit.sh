@@ -20,10 +20,15 @@ mkdir -p "$kit"/{app,medicoes,launcher_referencia} "$tmp/source"
 # 1. The source with its Git history. The history here starts at a commit whose parent was never
 #    copied; the copy says so in .git/shallow, which makes it a valid repository.
 cp -a .git "$tmp/source/.git"
-git rev-list HEAD 2>/dev/null | tail -1 > "$tmp/source/.git/shallow" || true
+rm -f "$tmp/source/.git/shallow"
+while broken=$(git -C "$tmp/source" rev-list ufc4mons/auditoria 2>&1 >/dev/null |
+               sed -n 's/.*parents of commit \([0-9a-f]\{40\}\).*/\1/p' | head -1); [[ -n $broken ]]; do
+    echo "$broken" >> "$tmp/source/.git/shallow"
+done
 git -C "$tmp/source" remote remove origin 2>/dev/null || true
 git -C "$tmp/source" reset -q --hard HEAD
-git -C "$tmp/source" fsck --connectivity-only >/dev/null 2>&1 || { echo 'make_kit: the Git copy is broken' >&2; exit 1; }
+git -C "$tmp/source" branch -q -D main 2>/dev/null || true
+git -C "$tmp/source" rev-list --objects ufc4mons/auditoria >/dev/null 2>&1 || { echo 'make_kit: the Git copy is broken' >&2; exit 1; }
 for d in gpu/third_party/fsr-vulkan gpu/third_party/imgui third_party/LibAtrac9; do
     mkdir -p "$tmp/source/$d"
     tar -C "$src/$d" --exclude=.git -cf - . | tar -C "$tmp/source/$d" -xf -
