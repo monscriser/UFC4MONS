@@ -29,6 +29,18 @@ MEAS_DIR = BASE_DIR / "measurements"
 SKIP_MKV = Path("/home/monscriser/UFC4MONS_WORK/source/share/skip_movie.mkv")
 
 
+def require_free_memory(need_mb: int = 4000) -> None:
+    """The game shares ~11 GB with the GPU: not next to a build, nor when little is free."""
+    build = any(subprocess.run(["pgrep", "-x", name], capture_output=True).returncode == 0
+                for name in ("ninja", "cc1plus", "lto1"))
+    with open("/proc/meminfo") as f:
+        free = next(int(l.split()[1]) // 1024 for l in f if l.startswith("MemAvailable:"))
+    if build:
+        raise SystemExit("A build is running: wait for it (the memory is shared with the GPU).")
+    if free < need_mb:
+        raise SystemExit(f"Only {free} MB free, {need_mb} MB needed: close programs or empty /tmp.")
+
+
 def read_int(path):
     try:
         return int(Path(path).read_text().strip())
@@ -160,6 +172,7 @@ def run_career_qa(binary: Path, rblin: str = "a", deferred: bool = True,
     with open(run_dir / "runtime.log", "w") as logf, open(run_dir / "telemetry.csv", "w", newline="") as tf:
         tw = csv.writer(tf)
         tw.writerow(["t_s", "stage", "gpu_busy_pct", "vram_mib", "gtt_mib", "power_w"])
+        require_free_memory()
         p = subprocess.Popen(cmd, env=env, stdout=logf, stderr=subprocess.STDOUT)
         try:
             while p.poll() is None:

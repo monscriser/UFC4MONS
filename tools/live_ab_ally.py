@@ -8,7 +8,7 @@ the same fight, in rotating order, and only frames of --draws are counted.
 
 Conditions are CPU sets of the game's own threads (taskset syntax), e.g. all=0-15 half=0-7, or
 masks for BB_TOGGLE_FILE (bbport_toggles.h: a set bit switches that feature off), e.g.
-aniso16=toggle:0 game=toggle:0x2000000000000000.
+aniso16=toggle:0 game=toggle:0x2000000000000000 (with BB_ANISO=16).
 tdp:25 sets the three firmware power limits to 25 W through SimpleDeckyTDP: that one is system-wide,
 so the value found at the start is put back on every way out (end, error, Ctrl+C, SIGTERM).
 """

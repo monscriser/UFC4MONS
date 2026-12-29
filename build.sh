@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd -- "$(dirname -- "$0")"
+# ufc4mons: with a memory ceiling, fewer cores when little is free, and not while the game is open
+# (tools/safe_run.sh; BB_SAFE_RUN=0 turns it off).
+if [[ -z ${BB_IN_SAFE_RUN:-} && ${BB_SAFE_RUN:-1} != 0 && $(uname -s) == Linux ]]; then
+    exec bash tools/safe_run.sh bash build.sh "$@"
+fi
 mkdir -p out
 if [[ -z ${CC:-} ]]; then
     CC=$(command -v cc || command -v gcc || true)

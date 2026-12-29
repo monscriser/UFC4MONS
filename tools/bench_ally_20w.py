@@ -199,9 +199,9 @@ PRESETS = {
         "BB_BP5264": "0",
         "BB_INTERNAL_WIDTH": "1920", "BB_INTERNAL_HEIGHT": "1080",
     },
-    # What the launcher starts by default: real 1080p and DCC.
+    # What the launcher starts by default: real 1080p, fused mads, the game's texture filter, DCC.
     "N2_release": {
-        "BB_NEO": "1", "BB_FUSED_MAD": "0",
+        "BB_NEO": "1", "BB_FUSED_MAD": "1",
         "BB_WRITE_WINDOW": "1", "BB_WRITE_WINDOW_MAX_BYTES": "256", "BB_WRITE_STEP": "1",
         "BB_READBACK_LINEAR_ONLY": "s", "BB_DEFERRED_READBACK": "1",
         "BB_DRIVER_PIPELINE_CACHE": "1", "BB_PARALLEL_WARMUP": "1", "BB_BACKGROUND_WARMUP": "1",
@@ -222,6 +222,18 @@ PRESETS = {
         "BB_INTERNAL_WIDTH": "1920", "BB_INTERNAL_HEIGHT": "1080",
     },
 }
+
+
+def require_free_memory(need_mb: int = 4000) -> None:
+    """The game shares ~11 GB with the GPU: not next to a build, nor when little is free."""
+    build = any(subprocess.run(["pgrep", "-x", name], capture_output=True).returncode == 0
+                for name in ("ninja", "cc1plus", "lto1"))
+    with open("/proc/meminfo") as f:
+        free = next(int(l.split()[1]) // 1024 for l in f if l.startswith("MemAvailable:"))
+    if build:
+        raise SystemExit("A build is running: wait for it (the memory is shared with the GPU).")
+    if free < need_mb:
+        raise SystemExit(f"Only {free} MB free, {need_mb} MB needed: close programs or empty /tmp.")
 
 
 def read_int(path):
@@ -361,6 +373,8 @@ def run_one(name: str, binary: Path, extra_env: dict, combat_seconds: int = 40, 
     with open(run_dir / "runtime.log", "w") as logf, open(run_dir / "telemetry.csv", "w", newline="") as tf:
         tw = csv.writer(tf)
         tw.writerow(["t_s", "gpu_busy_pct", "gpu_mhz", "vram_mib", "gtt_mib", "power_w"])
+        require_free_memory()
+        over_limit = 0
         p = subprocess.Popen(cmd, env=env, stdout=logf, stderr=subprocess.STDOUT)
         try:
             while p.poll() is None:
@@ -375,6 +389,13 @@ def run_one(name: str, binary: Path, extra_env: dict, combat_seconds: int = 40, 
                     pw = read_int("/sys/class/hwmon/hwmon4/power1_average") / 1e6
                     tw.writerow([f"{dt:.1f}", gpu, f"{gmhz:.0f}", f"{vram:.1f}", f"{gtt:.1f}", f"{pw:.2f}"])
                     tf.flush()
+                    # The firmware may drop the limit (a change of platform profile) and still report it.
+                    limit = read_int("/sys/class/firmware-attributes/asus-armoury/attributes/ppt_pl1_spl/current_value")
+                    over_limit = over_limit + 1 if limit > 0 and pw > limit + 3 else 0
+                    if over_limit >= 10:
+                        p.send_signal(signal.SIGTERM)
+                        raise SystemExit(f"[{name}] INVALID: {pw:.0f} W with a {limit} W limit. "
+                                         "Apply the TDP again (SimpleDeckyTDP needs Steam open).")
                     # Check if we entered real 3D fight (combat assets in log OR sustained draws >= 650)
                     if combat_start is None and frames_csv.exists():
                         try:
