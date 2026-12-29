@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdlib>
 
+#include "bbport_toggles.h"
 #include "video_core/renderer_vulkan/vk_gpu_profiler.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
 #include "video_core/renderer_vulkan/vk_scheduler.h"
@@ -11,10 +12,13 @@ namespace Vulkan {
 
 void GpuProfiler::Init(const Instance& instance, Scheduler& scheduler) {
     const char* env = std::getenv("BB_GPU_PROFILE");
-    if (!env || env[0] != '1' || instance_ptr) {
+    if (!env || env[0] < '1' || env[0] > '3' || instance_ptr) {
         return;
     }
+    per_shader = env[0] == '2';
     instance_ptr = new GpuProfiler(instance, scheduler);
+    instance_ptr->rotate = env[0] == '3';
+    instance_ptr->paused = instance_ptr->rotate;
 }
 
 GpuProfiler::GpuProfiler(const Instance& instance, Scheduler& scheduler_)
@@ -33,6 +37,9 @@ GpuProfiler::GpuProfiler(const Instance& instance, Scheduler& scheduler_)
 }
 
 void GpuProfiler::WriteTimestamp(u64 key) {
+    if (paused) {
+        return;
+    }
     if (used[slice] + 1 >= SliceQueries) {
         return; // the frame's slice is full: the rest of the frame goes to the last label
     }
@@ -81,6 +88,10 @@ void GpuProfiler::Collect(u32 which) {
     if (result != vk::Result::eSuccess) {
         return;
     }
+    if (stale > 0) {
+        --stale;
+        return;
+    }
     for (u32 i = 0; i + 1 < count; ++i) {
         const double ms = double(stamps[i + 1] - stamps[i]) * period_ns / 1e6;
         auto& total = totals[keys[which][i]];
@@ -92,10 +103,14 @@ void GpuProfiler::Collect(u32 which) {
 
 void GpuProfiler::Print() {
     const auto now = std::chrono::steady_clock::now();
-    if (now - window < std::chrono::seconds(5) || frames == 0) {
+    if (now - window < std::chrono::seconds(5) || (frames == 0 && !paused)) {
         return;
     }
     window = now;
+    if (paused) {
+        NextPhase();
+        return;
+    }
     std::vector<std::pair<u64, Total>> sorted(totals.begin(), totals.end());
     std::ranges::sort(sorted, [](const auto& a, const auto& b) { return a.second.ms > b.second.ms; });
     double sum = 0;
@@ -104,13 +119,33 @@ void GpuProfiler::Print() {
     }
     std::printf("GPU profile: %.2f ms/frame over %llu frames, %zu labels\n", sum / frames,
                 static_cast<unsigned long long>(frames), sorted.size());
-    for (size_t i = 0; i < std::min<size_t>(sorted.size(), 30); ++i) {
+    for (size_t i = 0; i < std::min<size_t>(sorted.size(), per_shader ? 80 : 30); ++i) {
         const auto& [key, total] = sorted[i];
         std::printf("  %6.3f ms/frame %5.1f/frame  %s\n", total.ms / frames,
                     double(total.segments) / frames, described[key].c_str());
     }
     totals.clear();
     frames = 0;
+    if (rotate) {
+        NextPhase();
+    }
+}
+
+void GpuProfiler::NextPhase() {
+    // off -> passes -> shaders -> off
+    if (paused) {
+        paused = false;
+        per_shader = false;
+    } else if (!per_shader) {
+        per_shader = true;
+    } else {
+        paused = true;
+        per_shader = false;
+    }
+    stale = u32(std::ranges::count(pending, true));
+    std::printf("GPU profile: phase %s from frame %u\n",
+                paused ? "off" : (per_shader ? "shaders" : "passes"),
+                BbStats::frame_number.load(std::memory_order_relaxed));
 }
 
 } // namespace Vulkan

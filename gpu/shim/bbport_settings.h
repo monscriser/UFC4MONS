@@ -85,8 +85,8 @@ struct Values {
     std::atomic<bool> aniso16{false};
     /// The chosen AntiAliasing (BB_AA=msaa4, msaa2, smaa, fxaa or off overrides it) and the one the
     /// scene's images were created for: the number of samples changes at the next start.
-    std::atomic<int> antialiasing{AaMsaa4};
-    int startup_antialiasing = AaMsaa4;
+    std::atomic<int> antialiasing{AaSmaa};
+    int startup_antialiasing = AaSmaa;
     /// The settings menu's position (fraction of the screen), -1 until it is moved.
     std::atomic<float> menu_x{-1.0f}, menu_y{-1.0f};
     // FSR 4 checks (menu): the provider's auto exposure, the jitter sign it is given.

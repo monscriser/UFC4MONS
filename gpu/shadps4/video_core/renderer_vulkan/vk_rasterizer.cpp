@@ -5010,7 +5010,7 @@ namespace Vulkan {
 
 void Rasterizer::MarkPass(const GraphicsPipeline* pipeline, const RenderState& state) {
     auto* profiler = GpuProfiler::Get();
-    if (!profiler || !scheduler.WillBeginRendering(state)) {
+    if (!profiler || (!GpuProfiler::PerShader() && !scheduler.WillBeginRendering(state))) {
         return;
     }
     const auto& vs = pipeline->GetStage(Shader::SwStage::Vertex);
@@ -5026,6 +5026,9 @@ void Rasterizer::MarkPass(const GraphicsPipeline* pipeline, const RenderState& s
                             : 0;
     }
     const u64 key = XXH3_64bits(parts.data(), sizeof(parts));
+    if (profiler->Current() == key && !scheduler.WillBeginRendering(state)) {
+        return; // BB_GPU_PROFILE=2: the same shaders go on
+    }
     profiler->Mark(key, [&] {
         std::string targets;
         for (u32 cb = 0; cb < state.num_color_attachments; ++cb) {

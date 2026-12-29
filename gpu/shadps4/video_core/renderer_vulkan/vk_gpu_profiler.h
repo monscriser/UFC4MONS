@@ -3,6 +3,10 @@
 // written where each of them starts (and at the frame end); the time to the next timestamp is
 // charged to its label, barriers and copies recorded in between included. Results are read four
 // frames later and printed every 5 s: GPU ms per frame by label.
+// ufc4mons: BB_GPU_PROFILE=2 also splits a pass where its shaders change. The splits cost GPU time of
+// their own: compare shaders with each other, not with the totals of mode 1.
+// BB_GPU_PROFILE=3 takes turns, 5 s each: no timestamps (the real frame rate), passes, shaders. One
+// run has it all (tools/measure_all.py); "GPU profile: phase" lines say which frames are which.
 
 #pragma once
 
@@ -28,6 +32,9 @@ public:
         return instance_ptr;
     }
     static void Init(const Instance& instance, Scheduler& scheduler);
+    [[nodiscard]] static bool PerShader() noexcept {
+        return per_shader;
+    }
 
     /// Starts a segment labelled `key`; `describe` names it the first time the key is seen.
     template <typename Describe>
@@ -60,10 +67,15 @@ private:
     void WriteTimestamp(u64 key);
     void Collect(u32 slice);
     void Print();
+    void NextPhase();
 
     static constexpr u32 NumSlices = 4;
     static constexpr u32 SliceQueries = 4096;
     static inline GpuProfiler* instance_ptr = nullptr;
+    static inline bool per_shader = false;
+    bool rotate = false;
+    bool paused = false;
+    u32 stale = 0; ///< frames of the previous phase still to be read
 
     vk::Device device;
     Scheduler& scheduler;
