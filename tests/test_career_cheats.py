@@ -37,7 +37,7 @@ class TestCareerCheatsEditor(unittest.TestCase):
         cv_raw = struct.pack("<QQQ", len(cv_payload) + 8, 0x18F49F286035BE00, cv_crc) + cv_payload
 
         db = bytearray(b"FrTk" + bytes(60))
-        for field, value in (("evo", 5), ("money", 189800)):
+        for field, value in (("evo", 5 | 3 << 14), ("money", 189800)):
             name, words, fields, index = ufc4_career_cheats.DB_FIELDS[field]
             db += name.ljust(188, b"\0")
             size = 32 + 4 * fields + 4 * words
@@ -69,18 +69,22 @@ class TestCareerCheatsEditor(unittest.TestCase):
             self.assertTrue(info.write_supported)
 
             res = ufc4_career_cheats.apply_career_cheat(
-                slot, offline_confirmed=True, set_evo_points=25000, max_ratings=True
+                slot, offline_confirmed=True, set_evo_points=9000, max_ratings=True
             )
-            self.assertEqual(res["new_evo_points"], 25000)
+            self.assertEqual(res["new_evo_points"], 9000)
             self.assertEqual(res["crc_verified"], "3/3")
 
             after = ufc4_career_cheats.inspect_slot(slot)
-            self.assertEqual(after.evo_points, 25000)
+            self.assertEqual(after.evo_points, 9000)
 
             # A second cheat must not replace the backup of the save without cheats.
             ufc4_career_cheats.apply_career_cheat(slot, offline_confirmed=True, set_money=50_000_000)
             both = ufc4_career_cheats.inspect_slot(slot)
-            self.assertEqual((both.evo_points, both.money), (25000, 50_000_000))
+            self.assertEqual((both.evo_points, both.money), (9000, 50_000_000))
+            db = next(ufc4_career_cheats._open_database(e.raw_bytes)
+                      for e in ufc4_career_cheats._parse_index_and_data(slot) if e.name == "fran_tk_active_data")
+            word = struct.unpack_from(">I", db, ufc4_career_cheats._field_offset(db, "evo"))[0]
+            self.assertEqual(word >> 14, 3)  # the field beside it is untouched
 
             ufc4_career_cheats.restore_slot(slot)
             restored = ufc4_career_cheats.inspect_slot(slot)

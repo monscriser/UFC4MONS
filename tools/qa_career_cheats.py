@@ -88,7 +88,7 @@ class Game:
         self.pad.write_bytes(b"")
         env = dict(os.environ, XDG_DATA_HOME=str(HOME), BB_PAD_FILE=str(self.pad),
                    BB_DUMP_DIR=str(out), BB_PRESENT_DUMP_TRIGGER=str(out / "snap"))
-        self.proc = subprocess.Popen([str(WORK / "release/UFC4MONS.AppImage"), "--play"], env=env,
+        self.proc = subprocess.Popen([os.environ.get("UFC4MONS_APP", str(WORK / "release/UFC4MONS.AppImage")), "--play"], env=env,
                                      stdout=open(out / "launcher.log", "w"),
                                      stderr=subprocess.STDOUT, start_new_session=True)
 

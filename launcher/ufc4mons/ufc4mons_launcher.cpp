@@ -1091,7 +1091,7 @@ int main(int argc, char** argv) {
                     T(Text::ApplyBackup),
                     T(Text::CheatSetEvoDesc),
                     false, [&](int) {
-                        status_msg = RunCareerCheatToolSync(exe_dir, {"--set-evo", "50000", "--offline"});
+                        status_msg = RunCareerCheatToolSync(exe_dir, {"--set-evo", "9999", "--offline"});
                         career_info_cache = RunCareerCheatToolSync(exe_dir, {"--inspect"});
                     }
                 });

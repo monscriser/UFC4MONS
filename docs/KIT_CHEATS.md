@@ -13,7 +13,8 @@
     python3 tools/ufc4_career_cheats.py trabalho/CUSA14209/CAREERSAVE0 --offline --set-evo 50000
 
 - Lê e regrava `INDEX` e `DATA` com EA CRC-64/WE (polinômio `0x42f0e1eba9ea3693`, início e xor final `~0`).
-- Pontos de Evolução (`AvailableRatingCash`) e atributos 100, com backup e restauração.
+- Pontos de Evolução (`FighterGrowthManager`, 14 bits) e dinheiro (`UserFighter`) no banco `fran_tk_active_data`,
+  conferidos na tela do jogo com `tools/qa_career_cheats.py`. `AvailableRatingCash` e `Rating_*` são ignorados pelo jogo.
 - Testes: `python3 -m unittest tests.test_career_cheats`.
 
 ## Falta: dinheiro

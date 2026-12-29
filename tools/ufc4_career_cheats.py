@@ -26,8 +26,9 @@ import zlib
 
 SUPPORTED_TITLES = frozenset({"CUSA14209", "CUSA14204"})
 TITLE_RE = re.compile(r"CUSA\d{5}")
-MAX_EVO_POINTS = 99_999
-MAX_MONEY = 99_999_999
+EVO_BITS = 0x3FFF  # the value's 14 bits: 50,000 showed as 848; the rest of the word is another field
+MAX_EVO_POINTS = 9_999
+MAX_MONEY = 50_000_000  # the largest values seen working in the game
 #: field -> (table with one record, words in the record, fields, word of the value), 28.00.
 DB_FIELDS = {"evo": (b"FighterGrowthManager", 15, 16, 13), "money": (b"UserFighter", 31, 59, 16)}
 CRC64_POLY = 0x42F0E1EBA9EA3693
@@ -233,7 +234,7 @@ def inspect_slot(slot_dir: Path | str) -> CareerInspection:
 
         if ent.name == "fran_tk_active_data":
             db = _open_database(ent.raw_bytes)
-            evo_points = struct.unpack_from(">I", db, _field_offset(db, "evo"))[0]
+            evo_points = struct.unpack_from(">I", db, _field_offset(db, "evo"))[0] & EVO_BITS
             money = struct.unpack_from(">I", db, _field_offset(db, "money"))[0]
 
     write_ok = has_cfd and evo_points is not None and crc_total > 0 and crc_ok == crc_total
@@ -316,12 +317,12 @@ def apply_career_cheat(
     if set_evo_points is not None:
         new_evo = set_evo_points
     elif add_evo_points is not None:
-        new_evo = info.evo_points + add_evo_points
-    if not (0 <= new_evo <= MAX_EVO_POINTS):
+        new_evo = max(info.evo_points, min(info.evo_points + add_evo_points, MAX_EVO_POINTS))
+    if new_evo != info.evo_points and not (0 <= new_evo <= MAX_EVO_POINTS):
         raise CareerSaveError(f"Evolution points out of domain [0, {MAX_EVO_POINTS}]: {new_evo}")
 
     new_money = info.money if set_money is None else set_money
-    if not (0 <= new_money <= MAX_MONEY):
+    if new_money != info.money and not (0 <= new_money <= MAX_MONEY):
         raise CareerSaveError(f"Money out of domain [0, {MAX_MONEY}]: {new_money}")
 
     bak_dir = backup_slot(info.slot_dir)
@@ -338,7 +339,9 @@ def apply_career_cheat(
             ent.raw_bytes = _rebuild_career_fighter_entry(ent.raw_bytes, jtxt_new.encode("utf-8"))
         if ent.name == "fran_tk_active_data":
             db = _open_database(ent.raw_bytes)
-            struct.pack_into(">I", db, _field_offset(db, "evo"), new_evo)
+            at = _field_offset(db, "evo")
+            word = struct.unpack_from(">I", db, at)[0]
+            struct.pack_into(">I", db, at, (word & ~EVO_BITS) | new_evo)
             struct.pack_into(">I", db, _field_offset(db, "money"), new_money)
             ent.raw_bytes = _pack_database(ent.raw_bytes, bytes(db))
             modified = True
@@ -371,9 +374,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--backup", action="store_true", help="Create atomic .bak backup")
     ap.add_argument("--restore", action="store_true", help="Restore slot from .bak backup")
     ap.add_argument("--offline", action="store_true", help="Confirm offline Career mode (required for edits)")
-    ap.add_argument("--set-evo", type=int, default=None, help="Set Evolution Points (0..99999)")
+    ap.add_argument("--set-evo", type=int, default=None, help="Set Evolution Points (0..9999)")
     ap.add_argument("--add-evo", type=int, default=None, help="Add Evolution Points")
-    ap.add_argument("--set-money", type=int, default=None, help="Set career money (0..99999999)")
+    ap.add_argument("--set-money", type=int, default=None, help="Set career money (0..50000000)")
     ap.add_argument("--max-ratings", action="store_true", help="Set the Rating_* copies to 100 (the game ignores them)")
     ap.add_argument("--json", action="store_true", help="Output JSON")
     ns = ap.parse_args(argv)
