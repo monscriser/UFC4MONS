@@ -118,8 +118,14 @@ int main(int argc, char** argv) {
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad;
     io.IniFilename = nullptr;
 
+    bool font_loaded = false;
+    const fs::path bundled_font = exe_dir / "../share/fonts/DejaVuSans.ttf";
+    if (fs::exists(bundled_font)) {
+        io.Fonts->AddFontFromFileTTF(bundled_font.string().c_str(), 18.0f);
+        font_loaded = true;
+    }
 #ifdef BB_FONT_PATH
-    if (fs::exists(BB_FONT_PATH)) {
+    if (!font_loaded && fs::exists(BB_FONT_PATH)) {
         io.Fonts->AddFontFromFileTTF(BB_FONT_PATH, 18.0f);
     }
 #endif
