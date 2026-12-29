@@ -349,3 +349,21 @@ add_executable(fsr4-bench EXCLUDE_FROM_ALL tools/fsr4_bench.cpp
     shadps4/video_core/renderer_vulkan/fsr411/fsr411.cpp)
 target_include_directories(fsr4-bench PRIVATE shadps4/video_core/renderer_vulkan/fsr411)
 target_link_libraries(fsr4-bench PRIVATE ffx-vulkan::fsr4-v07-vulkan ffx-vulkan::fsr4-v07-assets Vulkan::Vulkan)
+
+# UFC4MONS external launcher (SDL3 + SDLRenderer3 + Dear ImGui, UFC3MONS-inspired UX + Ally measurement).
+add_executable(ufc4mons-launcher EXCLUDE_FROM_ALL
+    ../launcher/ufc4mons/ufc4mons_launcher.cpp
+    third_party/imgui/imgui.cpp
+    third_party/imgui/imgui_draw.cpp
+    third_party/imgui/imgui_tables.cpp
+    third_party/imgui/imgui_widgets.cpp
+    third_party/imgui/backends/imgui_impl_sdl3.cpp
+    third_party/imgui/backends/imgui_impl_sdlrenderer3.cpp)
+target_include_directories(ufc4mons-launcher PRIVATE
+    ../launcher/ufc4mons third_party/imgui third_party/imgui/backends)
+target_compile_definitions(ufc4mons-launcher PRIVATE
+    BB_FONT_PATH="${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts/DejaVuSans.ttf")
+target_link_libraries(ufc4mons-launcher PRIVATE PkgConfig::SDL3)
+if (WIN32)
+    target_link_options(ufc4mons-launcher PRIVATE -mwindows)
+endif()

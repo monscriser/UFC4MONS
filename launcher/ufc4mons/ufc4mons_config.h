@@ -1,0 +1,570 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// UFC4MONS External Launcher — configuration, game validation, runtime launch & Ally telemetry.
+#pragma once
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <ctime>
+#include <filesystem>
+#include <fstream>
+#include <iomanip>
+#include <map>
+#include <sstream>
+#include <string>
+#include <thread>
+#include <vector>
+
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#else
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
+
+namespace ufc4mons {
+
+namespace fs = std::filesystem;
+
+enum class MeasurePreset : int {
+    Off = 0,
+    B1_Opt = 1,
+    A_Control = 2,
+    B2_Prep4 = 3,
+    B2_Prep0 = 4,
+    C30_Timing = 5,
+    D720_Diag = 6,
+};
+
+struct Config {
+    int schema_version = 1;
+    int language = 0; // 0 = PT-BR, 1 = EN, 2 = ES
+    std::string game_dir;
+    std::string runtime_path; // optional override; auto-detected beside launcher if empty
+
+    // Graphics (1080p native High, FG off by default)
+    int internal_width = 1920;
+    int internal_height = 1080;
+    bool fullscreen = true;
+    int fps_limit = 60; // 0 = uncapped, 30 = fallback, 60 = target
+    int graphics_preset = 3; // High
+    int texture_quality = 2;
+    int shadow_quality = 2;
+    int crowd_quality = 2;
+    bool motion_blur = true;
+    bool frame_gen_fsr31 = false; // Optional, never required for real 60 FPS
+
+    // Performance (validated C1.2 / C2 / D1 optimizations)
+    bool write_step = true;
+    bool write_window = true;
+    int write_window_max_bytes = 256; // Proven safe threshold (5/5 runs zero crash)
+    bool timer_sleep = true;          // BB_TIMER_SLEEP=1 (cgodoi 00ec5f26)
+    int timer_spin_us = 200;
+    bool guest_mxcsr = true;          // BB_GUEST_MXCSR=1 (cgodoi 96cb18d0)
+    bool bp5240_first_page = true;    // BB_BP5240=1 (GNSB 321fb39d / shadPS4 #5240)
+    bool depth_as_color_reuse = true; // !BB_DEPTH_COLOR_ALWAYS (cgodoi 4ee1acf1)
+    int prep_workers = -1;            // -1 = auto, 0/2/4/8
+
+    // Audio & Controller
+    int volume = 100;
+    bool vibration = true;
+
+    // Measurement Mode (ROG Ally / Steam Game Mode / QA)
+    bool measurement_mode = false;
+    int measure_preset = static_cast<int>(MeasurePreset::B1_Opt);
+    std::string tdp_label = "25W";
+};
+
+inline fs::path WritableBaseDir() {
+#ifdef _WIN32
+    if (const char* appdata = std::getenv("LOCALAPPDATA"); appdata && *appdata) {
+        return fs::path(appdata) / "UFC4MONS";
+    }
+    return fs::current_path() / "UFC4MONS_data";
+#else
+    if (const char* xdg = std::getenv("XDG_DATA_HOME"); xdg && *xdg) {
+        return fs::path(xdg) / "UFC4MONS";
+    }
+    if (const char* home = std::getenv("HOME"); home && *home) {
+        return fs::path(home) / ".local" / "share" / "UFC4MONS";
+    }
+    return fs::path("/tmp/UFC4MONS");
+#endif
+}
+
+inline fs::path ConfigFilePath() {
+    return WritableBaseDir() / "ufc4mons_config.ini";
+}
+
+inline fs::path MeasurementsDir() {
+    return WritableBaseDir() / "measurements";
+}
+
+inline std::string DetectGameStatus(const std::string& dir, std::string& title_id_out) {
+    title_id_out.clear();
+    if (dir.empty()) {
+        return "none";
+    }
+    std::error_code ec;
+    fs::path p(dir);
+    if (!fs::exists(p, ec) || !fs::is_directory(p, ec)) {
+        return "missing";
+    }
+    if (!fs::exists(p / "eboot.bin", ec)) {
+        return "no_eboot";
+    }
+    const std::string s = p.string();
+    if (s.find("CUSA14209") != std::string::npos) {
+        title_id_out = "CUSA14209 (EU)";
+    } else if (s.find("CUSA14204") != std::string::npos) {
+        title_id_out = "CUSA14204 (US)";
+    } else {
+        title_id_out = "PS4 (eboot.bin)";
+    }
+    return "ready";
+}
+
+inline fs::path ResolveRuntimeBinary(const Config& cfg, const fs::path& exe_dir) {
+    std::error_code ec;
+    if (!cfg.runtime_path.empty() && fs::is_regular_file(cfg.runtime_path, ec)) {
+        return fs::path(cfg.runtime_path);
+    }
+#ifdef _WIN32
+    const char* names[] = {"sacredfire-game.exe", "ufc4-runtime.exe", "bin/sacredfire-game.exe",
+                           "bin/ufc4-runtime.exe"};
+#else
+    const char* names[] = {"sacredfire-game", "ufc4-runtime", "bin/sacredfire-game",
+                           "../bin/sacredfire-game"};
+#endif
+    for (const char* n : names) {
+        fs::path cand = exe_dir / n;
+        if (fs::is_regular_file(cand, ec)) {
+            return cand;
+        }
+    }
+    return {};
+}
+
+inline bool SaveConfigAtomic(const Config& cfg) {
+    std::error_code ec;
+    const fs::path path = ConfigFilePath();
+    fs::create_directories(path.parent_path(), ec);
+    const fs::path tmp = path.string() + ".tmp";
+    std::ofstream f(tmp, std::ios::trunc);
+    if (!f) {
+        return false;
+    }
+    f << "schema_version=" << cfg.schema_version << "\n"
+      << "language=" << cfg.language << "\n"
+      << "game_dir=" << cfg.game_dir << "\n"
+      << "runtime_path=" << cfg.runtime_path << "\n"
+      << "internal_width=" << cfg.internal_width << "\n"
+      << "internal_height=" << cfg.internal_height << "\n"
+      << "fullscreen=" << (cfg.fullscreen ? 1 : 0) << "\n"
+      << "fps_limit=" << cfg.fps_limit << "\n"
+      << "graphics_preset=" << cfg.graphics_preset << "\n"
+      << "texture_quality=" << cfg.texture_quality << "\n"
+      << "shadow_quality=" << cfg.shadow_quality << "\n"
+      << "crowd_quality=" << cfg.crowd_quality << "\n"
+      << "motion_blur=" << (cfg.motion_blur ? 1 : 0) << "\n"
+      << "frame_gen_fsr31=" << (cfg.frame_gen_fsr31 ? 1 : 0) << "\n"
+      << "write_step=" << (cfg.write_step ? 1 : 0) << "\n"
+      << "write_window=" << (cfg.write_window ? 1 : 0) << "\n"
+      << "write_window_max_bytes=" << cfg.write_window_max_bytes << "\n"
+      << "timer_sleep=" << (cfg.timer_sleep ? 1 : 0) << "\n"
+      << "timer_spin_us=" << cfg.timer_spin_us << "\n"
+      << "guest_mxcsr=" << (cfg.guest_mxcsr ? 1 : 0) << "\n"
+      << "bp5240_first_page=" << (cfg.bp5240_first_page ? 1 : 0) << "\n"
+      << "depth_as_color_reuse=" << (cfg.depth_as_color_reuse ? 1 : 0) << "\n"
+      << "prep_workers=" << cfg.prep_workers << "\n"
+      << "volume=" << cfg.volume << "\n"
+      << "vibration=" << (cfg.vibration ? 1 : 0) << "\n"
+      << "measurement_mode=" << (cfg.measurement_mode ? 1 : 0) << "\n"
+      << "measure_preset=" << cfg.measure_preset << "\n"
+      << "tdp_label=" << cfg.tdp_label << "\n";
+    f.flush();
+    if (!f) {
+        return false;
+    }
+    f.close();
+    fs::rename(tmp, path, ec);
+    if (ec) {
+        fs::remove(path, ec);
+        fs::rename(tmp, path, ec);
+    }
+    return !ec;
+}
+
+inline Config LoadConfig() {
+    Config cfg;
+    std::ifstream f(ConfigFilePath());
+    if (!f) {
+        return cfg;
+    }
+    std::string line;
+    while (std::getline(f, line)) {
+        if (!line.empty() && line.back() == '\r') {
+            line.pop_back();
+        }
+        const auto eq = line.find('=');
+        if (eq == std::string::npos) {
+            continue;
+        }
+        const std::string k = line.substr(0, eq);
+        const std::string v = line.substr(eq + 1);
+        auto as_int = [&](int def) {
+            try { return std::stoi(v); } catch (...) { return def; }
+        };
+        if (k == "language") cfg.language = std::clamp(as_int(0), 0, 2);
+        else if (k == "game_dir") cfg.game_dir = v;
+        else if (k == "runtime_path") cfg.runtime_path = v;
+        else if (k == "internal_width") cfg.internal_width = as_int(1920);
+        else if (k == "internal_height") cfg.internal_height = as_int(1080);
+        else if (k == "fullscreen") cfg.fullscreen = as_int(1) != 0;
+        else if (k == "fps_limit") cfg.fps_limit = as_int(60);
+        else if (k == "graphics_preset") cfg.graphics_preset = as_int(3);
+        else if (k == "texture_quality") cfg.texture_quality = as_int(2);
+        else if (k == "shadow_quality") cfg.shadow_quality = as_int(2);
+        else if (k == "crowd_quality") cfg.crowd_quality = as_int(2);
+        else if (k == "motion_blur") cfg.motion_blur = as_int(1) != 0;
+        else if (k == "frame_gen_fsr31") cfg.frame_gen_fsr31 = as_int(0) != 0;
+        else if (k == "write_step") cfg.write_step = as_int(1) != 0;
+        else if (k == "write_window") cfg.write_window = as_int(1) != 0;
+        else if (k == "write_window_max_bytes") cfg.write_window_max_bytes = as_int(256);
+        else if (k == "timer_sleep") cfg.timer_sleep = as_int(1) != 0;
+        else if (k == "timer_spin_us") cfg.timer_spin_us = as_int(200);
+        else if (k == "guest_mxcsr") cfg.guest_mxcsr = as_int(1) != 0;
+        else if (k == "bp5240_first_page") cfg.bp5240_first_page = as_int(1) != 0;
+        else if (k == "depth_as_color_reuse") cfg.depth_as_color_reuse = as_int(1) != 0;
+        else if (k == "prep_workers") cfg.prep_workers = as_int(-1);
+        else if (k == "volume") cfg.volume = std::clamp(as_int(100), 0, 100);
+        else if (k == "vibration") cfg.vibration = as_int(1) != 0;
+        else if (k == "measurement_mode") cfg.measurement_mode = as_int(0) != 0;
+        else if (k == "measure_preset") cfg.measure_preset = as_int(1);
+        else if (k == "tdp_label") cfg.tdp_label = v;
+    }
+    return cfg;
+}
+
+inline const char* PresetName(MeasurePreset p) {
+    switch (p) {
+    case MeasurePreset::B1_Opt: return "B1_opt";
+    case MeasurePreset::A_Control: return "A_control";
+    case MeasurePreset::B2_Prep4: return "B2_prep4";
+    case MeasurePreset::B2_Prep0: return "B2_prep0";
+    case MeasurePreset::C30_Timing: return "C30_timing";
+    case MeasurePreset::D720_Diag: return "D720_diag";
+    default: return "custom";
+    }
+}
+
+inline std::map<std::string, std::string> BuildRuntimeEnv(const Config& cfg,
+                                                          const fs::path& run_dir) {
+    std::map<std::string, std::string> env;
+    env["BB_INTERNAL_WIDTH"] = std::to_string(cfg.internal_width);
+    env["BB_INTERNAL_HEIGHT"] = std::to_string(cfg.internal_height);
+    env["BB_FULLSCREEN"] = cfg.fullscreen ? "1" : "0";
+    env["BB_FPS_LIMIT"] = std::to_string(cfg.fps_limit);
+    env["BB_PRESENT_MODE"] = "Mailbox";
+    env["BB_VBLANK_HZ"] = "480";
+    env["BB_FLIP_RATE"] = "0";
+    env["BB_PREUPLOAD"] = "1";
+    env["BB_HONEST_LABELS"] = "1";
+    env["BB_COPY_GPU_BUFFERS"] = "1";
+    env["BB_READBACKS"] = "2";
+    env["BB_READBACK_LINEAR"] = "1";
+    env["BB_GPU_WRITE_TWINS"] = "0";
+    env["BB_ALPHA_TO_MASK"] = "1";
+    env["UFC4_DLC_UNLOCK"] = "0";
+    env["UFC4_VANITY_UNLOCK"] = "0";
+
+    env["BB_WRITE_STEP"] = cfg.write_step ? "1" : "0";
+    env["BB_WRITE_WINDOW"] = (cfg.write_step && cfg.write_window) ? "1" : "0";
+    if (cfg.write_window_max_bytes > 0) {
+        env["BB_WRITE_WINDOW_MAX_BYTES"] = std::to_string(cfg.write_window_max_bytes);
+    }
+    env["BB_TIMER_SLEEP"] = cfg.timer_sleep ? "1" : "0";
+    env["BB_TIMER_SPIN_US"] = std::to_string(cfg.timer_spin_us);
+    env["BB_GUEST_MXCSR"] = cfg.guest_mxcsr ? "1" : "0";
+    env["BB_BP5240"] = cfg.bp5240_first_page ? "1" : "0";
+    env["BB_DEPTH_COLOR_ALWAYS"] = cfg.depth_as_color_reuse ? "0" : "1";
+    if (cfg.prep_workers >= 0) {
+        env["BB_PREP_WORKERS"] = std::to_string(cfg.prep_workers);
+    }
+
+    if (cfg.measurement_mode && !run_dir.empty()) {
+        env["BB_FRAME_STATS"] = "1";
+        env["BB_FRAME_LOG"] = (run_dir / "frames.csv").string();
+        const auto preset = static_cast<MeasurePreset>(cfg.measure_preset);
+        if (preset == MeasurePreset::A_Control) {
+            env["BB_FPS_LIMIT"] = "0";
+            env["BB_WRITE_STEP"] = "0";
+            env["BB_WRITE_WINDOW"] = "0";
+            env["BB_TIMER_SLEEP"] = "0";
+            env["BB_GUEST_MXCSR"] = "0";
+            env["BB_BP5240"] = "0";
+            env["BB_DEPTH_COLOR_ALWAYS"] = "1";
+        } else if (preset == MeasurePreset::B1_Opt) {
+            env["BB_FPS_LIMIT"] = "0";
+            env["BB_WRITE_STEP"] = "1";
+            env["BB_WRITE_WINDOW"] = "1";
+            env["BB_WRITE_WINDOW_MAX_BYTES"] = "256";
+            env["BB_TIMER_SLEEP"] = "1";
+            env["BB_TIMER_SPIN_US"] = "200";
+            env["BB_GUEST_MXCSR"] = "1";
+            env["BB_BP5240"] = "1";
+            env["BB_DEPTH_COLOR_ALWAYS"] = "0";
+        } else if (preset == MeasurePreset::B2_Prep4) {
+            env["BB_FPS_LIMIT"] = "0";
+            env["BB_WRITE_STEP"] = "1";
+            env["BB_WRITE_WINDOW"] = "1";
+            env["BB_WRITE_WINDOW_MAX_BYTES"] = "256";
+            env["BB_TIMER_SLEEP"] = "1";
+            env["BB_GUEST_MXCSR"] = "1";
+            env["BB_BP5240"] = "1";
+            env["BB_DEPTH_COLOR_ALWAYS"] = "0";
+            env["BB_PREP_WORKERS"] = "4";
+        } else if (preset == MeasurePreset::B2_Prep0) {
+            env["BB_FPS_LIMIT"] = "0";
+            env["BB_WRITE_STEP"] = "1";
+            env["BB_WRITE_WINDOW"] = "1";
+            env["BB_WRITE_WINDOW_MAX_BYTES"] = "256";
+            env["BB_TIMER_SLEEP"] = "1";
+            env["BB_GUEST_MXCSR"] = "1";
+            env["BB_BP5240"] = "1";
+            env["BB_DEPTH_COLOR_ALWAYS"] = "0";
+            env["BB_PREP_WORKERS"] = "0";
+        } else if (preset == MeasurePreset::C30_Timing) {
+            env["BB_FPS_LIMIT"] = "30";
+        } else if (preset == MeasurePreset::D720_Diag) {
+            env["BB_FPS_LIMIT"] = "0";
+            env["BB_INTERNAL_WIDTH"] = "1280";
+            env["BB_INTERNAL_HEIGHT"] = "720";
+        }
+    }
+    return env;
+}
+
+inline void WriteFrameSummaryJson(const fs::path& frames_csv, const fs::path& summary_json) {
+    std::ifstream f(frames_csv);
+    if (!f) {
+        return;
+    }
+    std::string header;
+    if (!std::getline(f, header)) {
+        return;
+    }
+    std::vector<double> ms;
+    int col_frame_ms = -1;
+    int col_idx = 0;
+    std::stringstream hs(header);
+    std::string col;
+    while (std::getline(hs, col, ',')) {
+        if (!col.empty() && col.back() == '\r') col.pop_back();
+        if (col == "frame_ms") col_frame_ms = col_idx;
+        ++col_idx;
+    }
+    if (col_frame_ms < 0) {
+        return;
+    }
+    std::string line;
+    while (std::getline(f, line)) {
+        std::stringstream ls(line);
+        std::string cell;
+        int c = 0;
+        while (std::getline(ls, cell, ',')) {
+            if (c == col_frame_ms) {
+                try {
+                    const double v = std::stod(cell);
+                    if (std::isfinite(v) && v > 0.0) ms.push_back(v);
+                } catch (...) {}
+                break;
+            }
+            ++c;
+        }
+    }
+    if (ms.empty()) {
+        return;
+    }
+    std::sort(ms.begin(), ms.end());
+    const size_t n = ms.size();
+    double sum = 0.0;
+    size_t over16 = 0, over33 = 0;
+    for (double v : ms) {
+        sum += v;
+        if (v > 16.67) ++over16;
+        if (v > 33.33) ++over33;
+    }
+    const size_t w1 = std::max<size_t>(1, static_cast<size_t>(std::ceil(n * 0.01)));
+    double sum_worst = 0.0;
+    for (size_t i = n - w1; i < n; ++i) sum_worst += ms[i];
+
+    std::ofstream out(summary_json, std::ios::trunc);
+    out << std::fixed << std::setprecision(2)
+        << "{\n"
+        << "  \"flips\": " << n << ",\n"
+        << "  \"avg_fps\": " << (1000.0 / (sum / n)) << ",\n"
+        << "  \"low1_fps\": " << (1000.0 / (sum_worst / w1)) << ",\n"
+        << "  \"p50_ms\": " << ms[(n - 1) / 2] << ",\n"
+        << "  \"p95_ms\": " << ms[static_cast<size_t>(std::ceil(n * 0.95)) - 1] << ",\n"
+        << "  \"p99_ms\": " << ms[static_cast<size_t>(std::ceil(n * 0.99)) - 1] << ",\n"
+        << "  \"pct_over_16_67\": " << (100.0 * over16 / n) << ",\n"
+        << "  \"pct_over_33_33\": " << (100.0 * over33 / n) << "\n"
+        << "}\n";
+}
+
+#ifndef _WIN32
+inline std::string ReadSysfsOneLine(const fs::path& p) {
+    std::ifstream f(p);
+    std::string s;
+    if (!std::getline(f, s)) return "NA";
+    return s;
+}
+
+inline void RunLinuxTelemetryLoop(const fs::path& telem_csv, std::atomic<bool>& stop_flag) {
+    fs::path drm_dev;
+    std::error_code ec;
+    for (const auto& e : fs::directory_iterator("/sys/class/drm", ec)) {
+        const auto name = e.path().filename().string();
+        if (name.rfind("card", 0) == 0 && name.find('-') == std::string::npos) {
+            if (fs::exists(e.path() / "device" / "gpu_busy_percent", ec)) {
+                drm_dev = e.path() / "device";
+                break;
+            }
+        }
+    }
+    fs::path hwmon_dir;
+    if (!drm_dev.empty() && fs::exists(drm_dev / "hwmon", ec)) {
+        for (const auto& e : fs::directory_iterator(drm_dev / "hwmon", ec)) {
+            hwmon_dir = e.path();
+            break;
+        }
+    }
+    std::ofstream out(telem_csv, std::ios::trunc);
+    out << "t_s,gpu_busy_pct,vram_used_MiB,gtt_used_MiB,gtt_total_MiB,temp_mC,power_uW\n";
+    const auto t0 = std::chrono::steady_clock::now();
+    while (!stop_flag.load(std::memory_order_relaxed)) {
+        const auto dt = std::chrono::duration_cast<std::chrono::seconds>(
+                            std::chrono::steady_clock::now() - t0)
+                            .count();
+        auto mib = [&](const fs::path& p) -> std::string {
+            const std::string raw = ReadSysfsOneLine(p);
+            if (raw == "NA") return "NA";
+            try {
+                std::ostringstream os;
+                os << std::fixed << std::setprecision(1) << (std::stod(raw) / 1048576.0);
+                return os.str();
+            } catch (...) { return "NA"; }
+        };
+        const std::string gbusy = drm_dev.empty() ? "NA" : ReadSysfsOneLine(drm_dev / "gpu_busy_percent");
+        const std::string vram = drm_dev.empty() ? "NA" : mib(drm_dev / "mem_info_vram_used");
+        const std::string gttu = drm_dev.empty() ? "NA" : mib(drm_dev / "mem_info_gtt_used");
+        const std::string gttt = drm_dev.empty() ? "NA" : mib(drm_dev / "mem_info_gtt_total");
+        const std::string temp = hwmon_dir.empty() ? "NA" : ReadSysfsOneLine(hwmon_dir / "temp1_input");
+        const std::string pwr = hwmon_dir.empty() ? "NA" : ReadSysfsOneLine(hwmon_dir / "power1_average");
+        out << dt << "," << gbusy << "," << vram << "," << gttu << "," << gttt << "," << temp << ","
+            << pwr << "\n";
+        out.flush();
+        for (int i = 0; i < 10 && !stop_flag.load(std::memory_order_relaxed); ++i) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        }
+    }
+}
+#endif
+
+struct LaunchResult {
+    int exit_code = -1;
+    std::string run_dir;
+    std::string error;
+};
+
+inline LaunchResult LaunchRuntimeSync(const Config& cfg, const fs::path& runtime_bin) {
+    LaunchResult res;
+    std::error_code ec;
+    fs::path run_dir;
+    if (cfg.measurement_mode) {
+        const auto now = std::time(nullptr);
+        char stamp[32];
+        std::strftime(stamp, sizeof(stamp), "%Y%m%d-%H%M%S", std::localtime(&now));
+        const auto preset_name = PresetName(static_cast<MeasurePreset>(cfg.measure_preset));
+        run_dir = MeasurementsDir() / (std::string(stamp) + "_" + preset_name + "_" + cfg.tdp_label);
+        fs::create_directories(run_dir, ec);
+        res.run_dir = run_dir.string();
+    }
+    const auto env_map = BuildRuntimeEnv(cfg, run_dir);
+    if (!run_dir.empty()) {
+        std::ofstream ef(run_dir / "effective_env.txt", std::ios::trunc);
+        ef << "preset=" << PresetName(static_cast<MeasurePreset>(cfg.measure_preset)) << "\n"
+           << "tdp_label=" << cfg.tdp_label << "\n";
+        for (const auto& [k, v] : env_map) {
+            if (k == "BB_FRAME_LOG") {
+                ef << k << "=<RUN_DIR>/frames.csv\n";
+            } else {
+                ef << k << "=" << v << "\n";
+            }
+        }
+    }
+
+#ifdef _WIN32
+    for (const auto& [k, v] : env_map) {
+        SetEnvironmentVariableA(k.c_str(), v.c_str());
+    }
+    std::string cmd = "\"" + runtime_bin.string() + "\" --app0 \"" + cfg.game_dir + "\"";
+    STARTUPINFOA si{};
+    si.cb = sizeof(si);
+    PROCESS_INFORMATION pi{};
+    std::vector<char> buf(cmd.begin(), cmd.end());
+    buf.push_back('\0');
+    if (!CreateProcessA(nullptr, buf.data(), nullptr, nullptr, FALSE, 0, nullptr,
+                        runtime_bin.parent_path().string().c_str(), &si, &pi)) {
+        res.error = "CreateProcess failed (" + std::to_string(GetLastError()) + ")";
+        return res;
+    }
+    WaitForSingleObject(pi.hProcess, INFINITE);
+    DWORD code = 0;
+    GetExitCodeProcess(pi.hProcess, &code);
+    CloseHandle(pi.hProcess);
+    CloseHandle(pi.hThread);
+    res.exit_code = static_cast<int>(code);
+#else
+    std::atomic<bool> stop_telem{false};
+    std::thread telem_thread;
+    if (!run_dir.empty()) {
+        telem_thread = std::thread([&] { RunLinuxTelemetryLoop(run_dir / "telemetry.csv", stop_telem); });
+    }
+    pid_t pid = fork();
+    if (pid == 0) {
+        for (const auto& [k, v] : env_map) {
+            setenv(k.c_str(), v.c_str(), 1);
+        }
+        std::string rt = runtime_bin.string();
+        std::string gd = cfg.game_dir;
+        char* argv[] = {rt.data(), const_cast<char*>("--app0"), gd.data(), nullptr};
+        execv(rt.c_str(), argv);
+        _exit(127);
+    } else if (pid > 0) {
+        int status = 0;
+        waitpid(pid, &status, 0);
+        res.exit_code = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+    } else {
+        res.error = "fork() failed";
+    }
+    if (telem_thread.joinable()) {
+        stop_telem.store(true, std::memory_order_relaxed);
+        telem_thread.join();
+    }
+#endif
+    if (!run_dir.empty()) {
+        WriteFrameSummaryJson(run_dir / "frames.csv", run_dir / "summary.json");
+    }
+    return res;
+}
+
+} // namespace ufc4mons
