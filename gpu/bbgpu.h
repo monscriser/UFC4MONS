@@ -38,6 +38,8 @@ int bbgpu_overlay_captures_input(void);
 int bbgpu_pad_rescan_take(void);
 /* Patches the loaded image before the game runs (image still writable): libGnm entry hooks. */
 void bbgpu_patch_image(unsigned char *image, uint64_t size);
+/* UFC4MONS Module 14: non-intrusive local trophy unlock toast (zero input capture). */
+void bbgpu_notify_trophy(int32_t trophy_id);
 /* Number of symbols registered by the vendored libraries (diagnostics). */
 unsigned bbgpu_symbol_count(void);
 #ifdef __cplusplus

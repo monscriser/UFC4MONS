@@ -1,0 +1,177 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/* UFC4MONS Module 14: local idempotent trophy persistence with atomic write + .bak recovery. */
+#ifndef _POSIX_C_SOURCE
+#define _POSIX_C_SOURCE 200809L
+#endif
+#include "ufc4_trophies.h"
+#include "platform/platform.h"
+
+#include <pthread.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+typedef struct {
+    int unlocked;
+    int32_t user_id;
+    char unlocked_at[32];
+} Ufc4TrophySlot;
+
+static pthread_mutex_t g_trophy_lock = PTHREAD_MUTEX_INITIALIZER;
+static int g_trophy_inited = 0;
+static char g_trophy_path[1200];
+static char g_trophy_bak[1216];
+static char g_trophy_tmp[1216];
+static char g_trophy_title[32] = "CUSA14209";
+static Ufc4TrophySlot g_trophies[UFC4_TROPHY_MAX_ID];
+
+static void format_utc_now(char out[32]) {
+    time_t now = time(NULL);
+    struct tm t;
+#ifdef _WIN32
+    gmtime_s(&t, &now);
+#else
+    gmtime_r(&now, &t);
+#endif
+    strftime(out, 32, "%Y-%m-%dT%H:%M:%SZ", &t);
+}
+
+static int parse_trophy_json(const char *path) {
+    FILE *f = fopen(path, "rb");
+    if (!f) return -1;
+    char buf[16384];
+    size_t n = fread(buf, 1, sizeof(buf) - 1, f);
+    fclose(f);
+    buf[n] = '\0';
+    if (strstr(buf, "\"schema_version\"") == NULL || strstr(buf, "\"unlocked\"") == NULL) {
+        return -1;
+    }
+    const char *p = strstr(buf, "\"unlocked\"");
+    while (p && (p = strstr(p, "{\"id\":")) != NULL) {
+        int id = -1;
+        int uid = 0;
+        char ts[32] = "";
+        if (sscanf(p, "{\"id\":%d,\"user\":%d,\"at\":\"%31[^\"]\"", &id, &uid, ts) >= 1) {
+            if (id >= 0 && id < UFC4_TROPHY_MAX_ID) {
+                g_trophies[id].unlocked = 1;
+                g_trophies[id].user_id = uid;
+                snprintf(g_trophies[id].unlocked_at, sizeof(g_trophies[id].unlocked_at), "%s", ts);
+            }
+        }
+        p += 6;
+    }
+    return 0;
+}
+
+static int save_trophy_json_locked(void) {
+    if (!g_trophy_path[0]) return -1;
+    FILE *f = fopen(g_trophy_tmp, "wb");
+    if (!f) return -1;
+    fprintf(f, "{\n  \"schema_version\": 1,\n  \"title_id\": \"%s\",\n  \"metadata_encrypted\": true,\n  \"unlocked\": [\n",
+            g_trophy_title);
+    int first = 1;
+    for (int i = 0; i < UFC4_TROPHY_MAX_ID; ++i) {
+        if (!g_trophies[i].unlocked) continue;
+        fprintf(f, "%s    {\"id\":%d,\"user\":%d,\"at\":\"%s\"}",
+                first ? "" : ",\n", i, g_trophies[i].user_id, g_trophies[i].unlocked_at);
+        first = 0;
+    }
+    fprintf(f, "\n  ]\n}\n");
+    if (fflush(f) != 0 || ferror(f)) {
+        fclose(f);
+        remove(g_trophy_tmp);
+        return -1;
+    }
+    fclose(f);
+    /* Preserve previous valid JSON as .bak before atomic replace. */
+    FILE *prev = fopen(g_trophy_path, "rb");
+    if (prev) {
+        FILE *bak = fopen(g_trophy_bak, "wb");
+        if (bak) {
+            char cp[4096];
+            size_t r;
+            while ((r = fread(cp, 1, sizeof(cp), prev)) > 0) fwrite(cp, 1, r, bak);
+            fclose(bak);
+        }
+        fclose(prev);
+    }
+    remove(g_trophy_path);
+    return rename(g_trophy_tmp, g_trophy_path) == 0 ? 0 : -1;
+}
+
+void ufc4_trophies_init(const char *user_dir, const char *title_id) {
+    pthread_mutex_lock(&g_trophy_lock);
+    if (g_trophy_inited) {
+        pthread_mutex_unlock(&g_trophy_lock);
+        return;
+    }
+    memset(g_trophies, 0, sizeof(g_trophies));
+    if (title_id && title_id[0]) {
+        snprintf(g_trophy_title, sizeof(g_trophy_title), "%.31s", title_id);
+    }
+    if (user_dir && user_dir[0]) {
+        char dir[1152];
+        platform_mkdir(user_dir, 0755);
+        snprintf(dir, sizeof(dir), "%s/trophies", user_dir);
+        platform_mkdir(dir, 0755);
+        snprintf(g_trophy_path, sizeof(g_trophy_path), "%s/%s.json", dir, g_trophy_title);
+        snprintf(g_trophy_bak, sizeof(g_trophy_bak), "%s.bak", g_trophy_path);
+        snprintf(g_trophy_tmp, sizeof(g_trophy_tmp), "%s.tmp", g_trophy_path);
+        if (parse_trophy_json(g_trophy_path) != 0) {
+            if (parse_trophy_json(g_trophy_bak) == 0) {
+                printf("Trophies: recovered local database from backup (%s)\n", g_trophy_bak);
+                save_trophy_json_locked();
+            }
+        }
+    }
+    g_trophy_inited = 1;
+    pthread_mutex_unlock(&g_trophy_lock);
+}
+
+int32_t ufc4_trophies_unlock(int32_t user_id, int32_t trophy_id, int *newly_unlocked_out) {
+    if (newly_unlocked_out) *newly_unlocked_out = 0;
+    if (trophy_id < 0 || trophy_id >= UFC4_TROPHY_MAX_ID) {
+        return UFC4_TROPHY_ERR_INVALID;
+    }
+    pthread_mutex_lock(&g_trophy_lock);
+    if (g_trophies[trophy_id].unlocked) {
+        pthread_mutex_unlock(&g_trophy_lock);
+        return UFC4_TROPHY_ERR_ALREADY_UNLOCKED;
+    }
+    g_trophies[trophy_id].unlocked = 1;
+    g_trophies[trophy_id].user_id = user_id;
+    format_utc_now(g_trophies[trophy_id].unlocked_at);
+    save_trophy_json_locked();
+    if (newly_unlocked_out) *newly_unlocked_out = 1;
+    pthread_mutex_unlock(&g_trophy_lock);
+    return 0;
+}
+
+int ufc4_trophies_is_unlocked(int32_t trophy_id) {
+    if (trophy_id < 0 || trophy_id >= UFC4_TROPHY_MAX_ID) return 0;
+    pthread_mutex_lock(&g_trophy_lock);
+    int v = g_trophies[trophy_id].unlocked;
+    pthread_mutex_unlock(&g_trophy_lock);
+    return v;
+}
+
+uint32_t ufc4_trophies_unlocked_count(void) {
+    pthread_mutex_lock(&g_trophy_lock);
+    uint32_t count = 0;
+    for (int i = 0; i < UFC4_TROPHY_MAX_ID; ++i) {
+        if (g_trophies[i].unlocked) ++count;
+    }
+    pthread_mutex_unlock(&g_trophy_lock);
+    return count;
+}
+
+void ufc4_trophies_reset_for_test(void) {
+    pthread_mutex_lock(&g_trophy_lock);
+    g_trophy_inited = 0;
+    g_trophy_path[0] = '\0';
+    g_trophy_bak[0] = '\0';
+    g_trophy_tmp[0] = '\0';
+    memset(g_trophies, 0, sizeof(g_trophies));
+    pthread_mutex_unlock(&g_trophy_lock);
+}

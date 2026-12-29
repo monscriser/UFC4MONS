@@ -315,19 +315,30 @@ static ABI int32_t ime_result(uint32_t *result) {
 }
 static ABI int32_t ime_term(void) { memset(&ime,0,sizeof(ime)); return 0; }
 
-/* ---- Trophies: accepted locally, recorded in the log ---- */
+/* ---- Trophies: Module 14 local idempotent persistence + non-intrusive toast ---- */
+#include "ufc4_trophies.c"
+extern const char *runtime_file_user_dir(void);
+static int32_t g_trophy_active_user = 1;
 static ABI int32_t trophy_context(int32_t *ctx,int32_t user,uint32_t label,uint64_t options) {
-    (void)user; (void)label; (void)options;
+    (void)label; (void)options;
     if (!ctx) return TROPHY_INVALID;
+    g_trophy_active_user = user;
+    ufc4_trophies_init(runtime_file_user_dir(), "CUSA14209");
     *ctx=new_id(); return 0;
 }
 static ABI int32_t trophy_handle(int32_t *handle) { if (!handle) return TROPHY_INVALID; *handle=new_id(); return 0; }
 static ABI int32_t trophy_register(int32_t ctx,int32_t handle,uint64_t options) { (void)ctx; (void)handle; (void)options; return 0; }
 static ABI int32_t trophy_unlock(int32_t ctx,int32_t handle,int32_t id,int32_t *platinum) {
     (void)ctx; (void)handle;
-    printf("Runtime: trophy %d unlocked\n",id);
+    ufc4_trophies_init(runtime_file_user_dir(), "CUSA14209");
+    int newly = 0;
+    int32_t rc = ufc4_trophies_unlock(g_trophy_active_user, id, &newly);
+    if (newly) {
+        printf("Runtime: trophy %d unlocked (total local: %u)\n", id, ufc4_trophies_unlocked_count());
+        bbgpu_notify_trophy(id);
+    }
     if (platinum) *platinum=-1;
-    return 0;
+    return rc;
 }
 static ABI int32_t trophy_game_info(int32_t ctx,int32_t handle,void *details,void *data) {
     (void)ctx; (void)handle;

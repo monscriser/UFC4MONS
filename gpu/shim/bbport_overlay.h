@@ -43,4 +43,7 @@ bool MenuOpen();
 /// Window thread: the game's text dialog (ImeDialog) state, drawn as a box over the frame.
 void SetTextPrompt(bool active, const std::string& prompt, const std::string& text);
 
+/// Any thread: queues a 3.5 s non-intrusive local trophy unlock toast (zero input capture).
+void NotifyTrophy(int32_t trophy_id);
+
 } // namespace BbOverlay

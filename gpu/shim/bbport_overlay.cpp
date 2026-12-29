@@ -844,8 +844,46 @@ bool HandleEvent(const SDL_Event& event) {
     }
 }
 
+static std::mutex trophy_toast_mutex;
+static int32_t trophy_toast_id = -1;
+static std::chrono::steady_clock::time_point trophy_toast_until{};
+
+static bool TrophyToastActive() {
+    std::scoped_lock lk{trophy_toast_mutex};
+    return trophy_toast_id >= 0 && std::chrono::steady_clock::now() < trophy_toast_until;
+}
+
+static void DrawTrophyToast(vk::Extent2D extent) {
+    int32_t id = -1;
+    {
+        std::scoped_lock lk{trophy_toast_mutex};
+        if (trophy_toast_id < 0 || std::chrono::steady_clock::now() >= trophy_toast_until) {
+            return;
+        }
+        id = trophy_toast_id;
+    }
+    ImGui::SetNextWindowPos(ImVec2(float(extent.width) - 24.0f, 24.0f), ImGuiCond_Always,
+                            ImVec2(1.0f, 0.0f));
+    ImGui::SetNextWindowBgAlpha(0.88f);
+    ImGui::Begin("##ufc4_trophy_toast", nullptr,
+                 ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
+                     ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoFocusOnAppearing |
+                     ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoSavedSettings);
+    ImGui::TextColored(ImVec4(0.95f, 0.78f, 0.25f, 1.0f), "UFC4MONS");
+    ImGui::SameLine();
+    ImGui::Text("Trofeu #%d desbloqueado", id);
+    ImGui::End();
+}
+
+void NotifyTrophy(int32_t trophy_id) {
+    std::scoped_lock lk{trophy_toast_mutex};
+    trophy_toast_id = trophy_id;
+    trophy_toast_until = std::chrono::steady_clock::now() + std::chrono::milliseconds(3500);
+}
+
 bool Visible() {
-    return initialized && (menu_open || prompt_active || BbSettings::Get().show_fps);
+    return initialized &&
+           (menu_open || prompt_active || BbSettings::Get().show_fps || TrophyToastActive());
 }
 
 bool MenuOpen() {
@@ -896,6 +934,7 @@ void Render(vk::CommandBuffer cmdbuf, vk::ImageView view, vk::Extent2D extent) {
     if (prompt_active && !menu_open) {
         TextPrompt();
     }
+    DrawTrophyToast(extent);
     ImGui::Render();
 
     const vk::RenderingAttachmentInfo attachment{

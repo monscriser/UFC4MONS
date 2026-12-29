@@ -428,6 +428,10 @@ extern "C" int bbgpu_pad_rescan_take(void) {
     return BbOverlay::TakePadRescan() ? 1 : 0;
 }
 
+extern "C" void bbgpu_notify_trophy(int32_t trophy_id) {
+    BbOverlay::NotifyTrophy(trophy_id);
+}
+
 extern "C" int bbgpu_text_input_begin(const char* initial, const char* prompt) {
     if (!g_window) return 0;
     g_window->BeginTextInput(initial ? initial : "", prompt ? prompt : "Text");
