@@ -455,9 +455,13 @@ private:
         const VideoCore::Buffer* buffer;
         u64 offset;
         u32 size;
-        bool is_written;
+        vk::AccessFlags2 src_access; ///< ufc4mons (UFC-89, upstream #5262): was is_written
     };
-    boost::container::static_vector<BoundBuffer, Shader::NUM_BUFFERS> bound_buffers;
+    /// ufc4mons (UFC-89, upstream #5262): also vertex, index and indirect buffers, hence a vector.
+    std::vector<BoundBuffer> bound_buffers;
+    /// ufc4mons (UFC-89, upstream #5262): track vertex/index/indirect buffer reads for barriers.
+    void NoteInputBuffer(const VideoCore::Buffer* buffer, u64 offset, u64 size,
+                         vk::AccessFlags2 access);
 
     u32 set_write_index{};
     Pipeline::DescriptorWrites set_writes;
@@ -540,6 +544,7 @@ private:
         vk::Buffer handle;
         u64 offset;
         vk::IndexType type;
+        u64 size; ///< ufc4mons (UFC-89, #5358): bound size, 0 = to the end of the buffer
     } index_bind{};
     /// The direct draw whose vertex/index buffers BindResources may resolve early.
     struct DrawInputs {
