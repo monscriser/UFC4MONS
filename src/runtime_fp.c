@@ -49,9 +49,20 @@ int runtime_fp_deterministic(void) {
     return value;
 }
 
+/* ufc4 (cgodoi 96cb18d0): Orbis' FTZ/DAZ floating-point environment on guest threads offline too
+ * (BB_GUEST_MXCSR, default 1; 0 keeps host 0x1f80). Avoids x86 denormal microcode stalls. */
+int runtime_fp_guest_mxcsr(void) {
+    static int value = -1;
+    if (value < 0) {
+        const char *e = getenv("BB_GUEST_MXCSR");
+        value = e && *e ? e[0] == '1' : 1;
+    }
+    return value;
+}
+
 /* Orbis' floating-point environment, set on every thread that runs guest code (attach). */
 void runtime_fp_thread_setup(void) {
-    if (!runtime_fp_deterministic()) return;
+    if (!runtime_fp_deterministic() && !runtime_fp_guest_mxcsr()) return;
     uint32_t mxcsr = 0x9fc0;
     uint16_t control = 0x037f;
     __asm__ volatile("ldmxcsr %0\n\tfldcw %1" : : "m"(mxcsr), "m"(control));
