@@ -9,6 +9,10 @@ param(
     [switch]$WriteWindow,
     [int]$WriteWindowMaxBytes = 0,
     [switch]$TimerSleep,
+    [string]$ReadbackLinearOnly = '',
+    [switch]$ReadbackLinearLog,
+    [int]$PrepWorkers = -1,
+    [int]$FpsLimit = -1,
     [string]$Runtime = ''
 )
 $ErrorActionPreference='Stop'
@@ -55,6 +59,10 @@ for($iteration=1;$iteration -le $Repeat;$iteration++){
     if($WriteWindow){$traceArg += " --write-window"}elseif($WriteStep){$traceArg += " --write-step"}
     if($WriteWindowMaxBytes -gt 0){$traceArg += " --window-max-bytes $WriteWindowMaxBytes"}
     if($TimerSleep){$traceArg += " --timer-sleep"}
+    if($ReadbackLinearOnly){$traceArg += " --readback-linear-only $ReadbackLinearOnly"}
+    if($ReadbackLinearLog){$traceArg += " --readback-linear-log"}
+    if($PrepWorkers -ge 0){$traceArg += " --prep-workers $PrepWorkers"}
+    if($FpsLimit -ge 0){$traceArg += " --fps-limit $FpsLimit"}
     $expectedRuntime = if($Runtime){(Resolve-Path -LiteralPath $Runtime).Path}else{"$rt\bin\ufc4-runtime.exe"}
     if($Runtime){$traceArg += (' --runtime "' + $expectedRuntime + '"')}
     $process=Start-Process -FilePath $python -WindowStyle Hidden -WorkingDirectory $rt -ArgumentList ('-B "' + $entry + '" "' + $game + '" 255' + $traceArg) -PassThru

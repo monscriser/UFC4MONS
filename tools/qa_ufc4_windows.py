@@ -37,7 +37,8 @@ def watch(pid):
     return bool(seen) and all(seen)
 
 def run(game, duration, wait_trace=False, readback_trace=False, write_step=False, write_window=False,
-        runtime_override=None, window_max_bytes=None, timer_sleep=False):
+        runtime_override=None, window_max_bytes=None, timer_sleep=False,
+        readback_linear_only=None, readback_linear_log=False, prep_workers=None, fps_limit=None):
     if qa.name != 'qa' or root.parent.name != 'ref132' or game in root.parents or root in game.parents:
         raise RuntimeError('Use isolated qa/ref132/<release> and external game')
     if shutil.disk_usage(qa).free < 2**30 or not 245 <= duration <= 300:
@@ -87,6 +88,12 @@ def run(game, duration, wait_trace=False, readback_trace=False, write_step=False
         scenario += '-write-step'
     if timer_sleep:
         scenario += '-timer-sleep'
+    if readback_linear_only:
+        scenario += f'-rblin-{readback_linear_only}'
+    if prep_workers is not None:
+        scenario += f'-prep{prep_workers}'
+    if fps_limit is not None:
+        scenario += f'-fps{fps_limit}'
     if wait_trace:
         scenario += '-wait-trace'
     if readback_trace:
@@ -125,6 +132,20 @@ def run(game, duration, wait_trace=False, readback_trace=False, write_step=False
             env['BB_TIMER_SPIN_US']='200'
         else:
             env.pop('BB_TIMER_SLEEP',None)
+        if readback_linear_only:
+            env['BB_READBACK_LINEAR_ONLY']=str(readback_linear_only)
+        else:
+            env.pop('BB_READBACK_LINEAR_ONLY',None)
+        if readback_linear_log:
+            env['BB_READBACK_LINEAR_LOG']='1'
+        else:
+            env.pop('BB_READBACK_LINEAR_LOG',None)
+        if prep_workers is not None:
+            env['BB_PREP_WORKERS']=str(prep_workers)
+        else:
+            env.pop('BB_PREP_WORKERS',None)
+        if fps_limit is not None:
+            env['BB_FPS_LIMIT']=str(fps_limit)
         if wait_trace:
             env['BB_WAIT_TRACE']='1'
         else:
@@ -257,8 +278,14 @@ if __name__ == '__main__':
         return extra[extra.index(flag)+1] if flag in extra else None
     rt_ovr = opt_val('--runtime')
     wmax = opt_val('--window-max-bytes')
+    rblin = opt_val('--readback-linear-only')
+    pworkers = opt_val('--prep-workers')
+    fpslim = opt_val('--fps-limit')
     sys.exit(run(Path(sys.argv[1]).resolve(), int(sys.argv[2]),
                  '--wait-trace' in extra, '--readback-trace' in extra,
                  '--write-step' in extra, '--write-window' in extra,
                  rt_ovr, int(wmax) if wmax is not None else None,
-                 '--timer-sleep' in extra))
+                 '--timer-sleep' in extra, rblin,
+                 '--readback-linear-log' in extra,
+                 int(pworkers) if pworkers is not None else None,
+                 int(fpslim) if fpslim is not None else None))
