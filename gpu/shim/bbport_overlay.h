@@ -30,6 +30,6 @@ bool CapturesInput();
 void SetTextPrompt(bool active, const std::string& prompt, const std::string& text);
 
 /// Any thread: queues a 3.5 s non-intrusive local trophy unlock toast (zero input capture).
-void NotifyTrophy(int32_t trophy_id);
+void NotifyTrophy(int32_t trophy_id, const char* trophy_file);
 
 } // namespace BbOverlay

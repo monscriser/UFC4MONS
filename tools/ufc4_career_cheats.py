@@ -175,7 +175,11 @@ def _pack_database(raw: bytes, db: bytes) -> bytes:
 def _field_offset(db: bytes, field: str) -> int:
     """Where a value is, found by its table's name and shape; anything unexpected is refused."""
     name, words, fields, index = DB_FIELDS[field]
-    found = [m.start() for m in re.finditer(rb"(?<![A-Za-z0-9_.])" + name + rb"\0{60}", db)]
+    found, at = [], db.find(name + bytes(60))
+    while at >= 0:  # 34 MB: find() is 100 times faster than a regular expression with a look-behind
+        if at == 0 or not re.match(rb"[A-Za-z0-9_.]", db[at - 1 : at]):
+            found.append(at)
+        at = db.find(name + bytes(60), at + 1)
     if len(found) != 1:
         raise CareerSaveError(f"Table {name.decode()} found {len(found)} times (1 expected).")
     head = db.find(b"BSFT", found[0], found[0] + 400)

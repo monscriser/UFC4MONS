@@ -2,10 +2,13 @@
 
 Gerado em @DATA@, commit `@COMMIT@`, branch `ufc4mons/auditoria`. Leia primeiro o topo de `STATUS.md`.
 
+## Onde parou
+A primeira seção do `STATUS.md` diz o que está pronto, o que só compila e a ordem dos próximos passos; a seção "Pedidos do usuário" traz os 13 pedidos. Texto para a IA do PC: *"Leia LEIA_PRIMEIRO_NO_PC.md e o topo de STATUS.md e continue pelo primeiro item de Próximos."*
+
 ## Conteúdo
 - `source.tar.gz`: código com histórico Git, bibliotecas de terceiros e arquivos auxiliares.
 - `ufc4mons_novos_commits.bundle`: só os commits depois de `28d14e6`, para quem já tem o repositório.
-- `app/UFC4MONS.AppImage`: versão Linux pronta. `medicoes/`: medições completas feitas no ROG Ally.
+- `app/UFC4MONS.AppImage`: versão Linux pronta. `medicoes/`: medições completas e a última partida do usuário (`*_jogo`), feitas no ROG Ally.
 - `docs/`, `launcher_referencia/`: regras, matrizes de referência e as imagens do launcher.
 - `pgo_ally_gcc.tar.gz`: perfil de otimização, só para GCC no Linux e na mesma pasta `/home/monscriser/UFC4MONS_WORK/source`.
 

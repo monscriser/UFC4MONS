@@ -37,6 +37,7 @@ static void format_utc_now(char out[32]) {
     strftime(out, 32, "%Y-%m-%dT%H:%M:%SZ", &t);
 }
 
+/* -1: unreadable; 1: written by the first version of the offline equivalents; 0: current. */
 static int parse_trophy_json(const char *path) {
     FILE *f = fopen(path, "rb");
     if (!f) return -1;
@@ -61,14 +62,28 @@ static int parse_trophy_json(const char *path) {
         }
         p += 6;
     }
-    return 0;
+    return strstr(buf, "\"schema_version\": 1,") != NULL;
+}
+
+/* The first version gave #23, #24 and #25 with #12, #4 and #5, which have nothing to do with them:
+ * taken back when they came in the same second. Really earned ones have their own time. */
+static void undo_wrong_equivalents_locked(void) {
+    static const int pairs[][2] = {{12, 23}, {4, 24}, {5, 25}};
+    for (int i = 0; i < 3; ++i) {
+        const Ufc4TrophySlot *from = &g_trophies[pairs[i][0]];
+        Ufc4TrophySlot *to = &g_trophies[pairs[i][1]];
+        if (from->unlocked && to->unlocked && !strcmp(from->unlocked_at, to->unlocked_at)) {
+            memset(to, 0, sizeof(*to));
+            printf("Trophies: #%d had been given by mistake with #%d: locked again\n", pairs[i][1], pairs[i][0]);
+        }
+    }
 }
 
 static int save_trophy_json_locked(void) {
     if (!g_trophy_path[0]) return -1;
     FILE *f = fopen(g_trophy_tmp, "wb");
     if (!f) return -1;
-    fprintf(f, "{\n  \"schema_version\": 1,\n  \"title_id\": \"%s\",\n  \"metadata_encrypted\": true,\n  \"unlocked\": [\n",
+    fprintf(f, "{\n  \"schema_version\": 2,\n  \"title_id\": \"%s\",\n  \"metadata_encrypted\": true,\n  \"unlocked\": [\n",
             g_trophy_title);
     int first = 1;
     for (int i = 0; i < UFC4_TROPHY_MAX_ID; ++i) {
@@ -118,8 +133,13 @@ void ufc4_trophies_init(const char *user_dir, const char *title_id) {
         snprintf(g_trophy_path, sizeof(g_trophy_path), "%s/%s.json", dir, g_trophy_title);
         snprintf(g_trophy_bak, sizeof(g_trophy_bak), "%s.bak", g_trophy_path);
         snprintf(g_trophy_tmp, sizeof(g_trophy_tmp), "%s.tmp", g_trophy_path);
-        if (parse_trophy_json(g_trophy_path) != 0) {
-            if (parse_trophy_json(g_trophy_bak) == 0) {
+        int loaded = parse_trophy_json(g_trophy_path);
+        if (loaded == 1) {
+            undo_wrong_equivalents_locked();
+            save_trophy_json_locked();
+        }
+        if (loaded < 0) {
+            if (parse_trophy_json(g_trophy_bak) >= 0) {
                 printf("Trophies: recovered local database from backup (%s)\n", g_trophy_bak);
                 save_trophy_json_locked();
             }
@@ -139,14 +159,13 @@ static void unlock_slot_locked(int32_t user_id, int32_t id) {
 static void apply_offline_equivalents_locked(int32_t user_id, int32_t triggered_id) {
     const char *env = getenv("UFC4_OFFLINE_TROPHIES");
     if (env && env[0] == '0') return;
-    /* Offline equivalents for UFC 4's 3 PSN-only trophies (Module 14 offline mode):
-     * - #23 (Blitz Battle win)        <- offline tournament/win milestone (#12)
-     * - #24 (OWC Champion)            <- offline Career Champion (#4)
-     * - #25 (OWC Title Defense)       <- offline Career Title Defense (#5)
-     * - #0  (Platinum)                <- auto-awarded once #1..#27 are all unlocked */
-    if (triggered_id == 12) unlock_slot_locked(user_id, 23);
-    if (triggered_id == 4)  unlock_slot_locked(user_id, 24);
-    if (triggered_id == 5)  unlock_slot_locked(user_id, 25);
+    /* Offline equivalents of the two trophies that need EA's servers (ids of the game's own list,
+     * src/ufc4_trophy_list.hpp):
+     * - #26 (Undisputed: online champion)        <- #11 (12 title defences in Career)
+     * - #27 (There Can Be Only One: Blitz)       <- #15 (GOAT in Career)
+     * - #0  (Platinum)                           <- once #1..#27 are all unlocked */
+    if (triggered_id == 11) unlock_slot_locked(user_id, 26);
+    if (triggered_id == 15) unlock_slot_locked(user_id, 27);
     int all27 = 1;
     for (int i = 1; i <= 27; ++i) {
         if (!g_trophies[i].unlocked) { all27 = 0; break; }

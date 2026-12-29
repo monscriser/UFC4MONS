@@ -217,7 +217,7 @@ inline std::string AddToSteamLinux(const fs::path& exe_dir,
         entry.strings["StartDir"] = start_dir;
         entry.strings["icon"] = icon.string();
         entry.strings["ShortcutPath"] = "";
-        entry.strings["LaunchOptions"] = "";
+        entry.strings["LaunchOptions"] = "--play"; // straight into the game
         entry.strings["DevkitGameID"] = "";
         entry.tags["0"] = "UFC4MONS";
 

@@ -51,7 +51,7 @@ enum class MeasurePreset : int {
 };
 
 struct Config {
-    int schema_version = 2;
+    int schema_version = 3;
     int language = kLangAuto; // Language in ufc4mons_i18n.h
     std::string game_dir;
     std::string runtime_path; // optional override; auto-detected beside launcher if empty
@@ -334,7 +334,7 @@ inline Config LoadConfig() {
         cfg.game_dir = AutoDetectGameDir();
         return cfg;
     }
-    int schema = 1;
+    int schema = 1, saved_language = kLangAuto;
     std::string line;
     while (std::getline(f, line)) {
         if (!line.empty() && line.back() == '\r') {
@@ -349,7 +349,10 @@ inline Config LoadConfig() {
         auto as_int = [&](int def) {
             try { return std::stoi(v); } catch (...) { return def; }
         };
-        if (k == "language") cfg.language = std::clamp(as_int(kLangAuto), static_cast<int>(kLangAuto), kLangCount - 1);
+        if (k == "language") {
+            saved_language = as_int(kLangAuto);
+            cfg.language = std::clamp(saved_language, static_cast<int>(kLangAuto), kLangCount - 1);
+        }
         else if (k == "game_dir") cfg.game_dir = v;
         else if (k == "runtime_path") cfg.runtime_path = v;
         else if (k == "internal_width") cfg.internal_width = as_int(1920);
@@ -398,7 +401,11 @@ inline Config LoadConfig() {
         if (cfg.fps_limit == 60) cfg.fps_limit = 0;
         if (cfg.timer_spin_us == 200) cfg.timer_spin_us = 0;
     }
-    cfg.schema_version = 2;
+    if (schema < 3) { // French, Italian and German left; Spanish (Spain) was 6
+        cfg.language = saved_language == 6 ? static_cast<int>(kLangEsSpain)
+                                           : (saved_language > 2 ? static_cast<int>(kLangAuto) : saved_language);
+    }
+    cfg.schema_version = 3;
     return cfg;
 }
 

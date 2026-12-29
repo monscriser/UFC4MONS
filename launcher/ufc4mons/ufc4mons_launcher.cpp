@@ -4,6 +4,7 @@
 // Full-bleed fight.png art, Barlow fonts, slanted lime #CEFA0A + purple #8B5CF6 JOGAR button,
 // bottom slanted tab bar, in-app controller/touch folder browser, Steam shortcut + cover art.
 // Zero references to F1 or START+SELECT in-game overlays.
+#include "../../src/ufc4_trophy_list.hpp"
 #include "ufc4mons_config.h"
 #include "ufc4mons_steam.h"
 
@@ -40,8 +41,8 @@ enum class Tab : int {
     Home = 0,
     Graphics = 1,
     Performance = 2,
-    Measurement = 3,
-    Trophies = 4,
+    Trophies = 3,
+    SaveEditor = 4,
     Controls = 5,
     System = 6,
     Count = 7,
@@ -172,7 +173,7 @@ struct IconPen {
     }
 };
 
-enum class Icon { Cage, Screen, Bolt, Gauge, Belt, Pad, Gear, Folder, Minimize, Close, Up, Down, Left, Right, Keyboard };
+enum class Icon { Cage, Screen, Bolt, Cup, Belt, Pad, Gear, Folder, Minimize, Close, Up, Down, Left, Right, Keyboard };
 
 void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 pos, float size, ImU32 col, ImU32 accent) {
     const IconPen p{dl, pos, size / 24.0f, col, accent, std::max(1.2f, size * 0.078f)};
@@ -190,12 +191,12 @@ void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 pos, float size, ImU32 col, ImU3
     case Icon::Bolt:
         p.Fill({{14.5f, 1.5f}, {4.5f, 13.5f}, {11, 13.5f}, {9, 22.5f}, {19.5f, 9.8f}, {12.8f, 9.8f}}, accent);
         break;
-    case Icon::Gauge:
-        dl->PathArcTo(p.At(12, 14), 10 * p.k, 3.14159265f * 0.92f, 3.14159265f * 2.08f, 24);
-        dl->PathStroke(col, 0, p.w);
-        p.Line({{12, 14}, {17, 8}}, accent);
-        p.Dot(12, 14, 2.1f, accent);
-        p.Line({{6.5f, 20}, {17.5f, 20}}, col);
+    case Icon::Cup: // a trophy
+        p.Fill({{7, 3}, {17, 3}, {16.2f, 11}, {13.2f, 14.6f}, {10.8f, 14.6f}, {7.8f, 11}}, col);
+        p.Line({{7, 5}, {3, 5}, {4, 10}, {8, 11.5f}}, col);
+        p.Line({{17, 5}, {21, 5}, {20, 10}, {16, 11.5f}}, col);
+        p.Line({{12, 14}, {12, 18}}, col);
+        p.Fill({{8, 18}, {16, 18}, {17, 21}, {7, 21}}, accent);
         break;
     case Icon::Belt: // a championship belt
         p.Line({{1.5f, 8.5f}, {6, 7.2f}, {6, 16.8f}, {1.5f, 15.5f}}, col, true);
@@ -358,13 +359,13 @@ void DrawBottomTabBar(ImDrawList* dl, float vp_w, float vp_h, float bot_h, float
         T(Text::TabHome),
         T(Text::TabGraphics),
         T(Text::TabPerformance),
-        T(Text::TabMeasurement),
         T(Text::TabTrophies),
+        T(Text::TabSaveEditor),
         T(Text::TabControls),
         T(Text::TabSystem),
     };
     const int n = static_cast<int>(Tab::Count);
-    constexpr Icon icons[] = {Icon::Cage, Icon::Screen, Icon::Bolt, Icon::Gauge, Icon::Belt, Icon::Pad, Icon::Gear};
+    constexpr Icon icons[] = {Icon::Cage, Icon::Screen, Icon::Bolt, Icon::Cup, Icon::Belt, Icon::Pad, Icon::Gear};
     const float tab_w = (vp_w - 56.0f * sc) / n;
     const float skew = 18.0f * sc;
     ImVec2 mp = ImGui::GetMousePos();
@@ -393,6 +394,243 @@ void DrawBottomTabBar(ImDrawList* dl, float vp_w, float vp_h, float bot_h, float
         }
     }
 }
+
+/// 50000000 -> "50.000.000" (Portuguese and Spanish) or "50,000,000".
+std::string Grouped(int64_t v) {
+    std::string s = std::to_string(v);
+    for (int i = static_cast<int>(s.size()) - 3; i > 0; i -= 3)
+        s.insert(static_cast<size_t>(i), 1, ActiveTextColumn() == 1 ? ',' : '.');
+    return s;
+}
+
+/// The career save's values: changed here, written only by Apply (with the tool's backup).
+struct SaveEditor {
+    struct Field {
+        const char* json;
+        const char* option;
+        int64_t max;
+        int64_t saved = 0, value = 0;
+    };
+    Field fields[2] = {{"\"evo_points\"", "--set-evo", 9999}, {"\"money\"", "--set-money", 50000000}};
+    std::string fighter;
+    bool loaded = false, found = false;
+    int typing = -1;
+    bool typed = false;       // a digit or Backspace arrived: until then the old number stays
+    int held_dir = 0;
+    int mouse_dir = 0;        // an arrow held with the mouse or a finger
+    uint64_t held_since = 0, held_last = 0;
+
+    void Load(const fs::path& exe_dir) {
+        loaded = true;
+        found = false;
+        std::error_code ec;
+        if (!fs::is_directory(CareerSaveSlotPath(), ec)) return;
+        const std::string json = RunCareerCheatToolSync(exe_dir, {"--inspect", "--json"});
+        const auto after = [&](const char* key) {
+            const size_t at = json.find(key);
+            return at == std::string::npos ? std::string() : json.substr(json.find(':', at) + 1, 80);
+        };
+        for (Field& f : fields) {
+            const std::string text = after(f.json);
+            if (text.empty() || text.find("null") < 8) return;
+            f.saved = f.value = std::atoll(text.c_str());
+        }
+        if (after("\"write_supported\"").find("true") > 3) return;
+        const std::string name = after("\"fighter_name\"");
+        const size_t a = name.find('"'), b = name.find('"', a + 1);
+        fighter = a != std::string::npos && b != std::string::npos ? name.substr(a + 1, b - a - 1) : "?";
+        fighter += "  ·  " + std::to_string(std::atoi(after("\"wins\"").c_str())) + "-" +
+                   std::to_string(std::atoi(after("\"losses\"").c_str()));
+        found = true;
+    }
+    bool Changed() const { return fields[0].value != fields[0].saved || fields[1].value != fields[1].saved; }
+    void Step(int i, int dir) {
+        Field& f = fields[i];
+        // One by one at first; held, the step doubles about twice a second.
+        const uint64_t held = held_dir ? SDL_GetTicks() - held_since : 0;
+        const int64_t step = std::min(int64_t{1} << std::min<uint64_t>(held / 450, 30), std::max<int64_t>(f.max / 100, 1));
+        f.value = std::clamp(f.value + dir * step, int64_t{0}, std::max(f.max, f.saved));
+    }
+    /// True when a held direction must act again.
+    bool Held(int dir) {
+        const uint64_t now = SDL_GetTicks();
+        if (dir != held_dir) {
+            held_dir = dir;
+            held_since = held_last = now;
+            return false;
+        }
+        if (dir == 0 || now - held_since < 400 || now - held_last < 60) return false;
+        held_last = now;
+        return true;
+    }
+    void StartTyping(SDL_Window* window, int i) {
+        typing = i;
+        typed = false;
+        SDL_StartTextInput(window); // Game Mode opens Steam's keyboard
+    }
+    void StopTyping(SDL_Window* window) {
+        if (typing < 0) return;
+        typing = -1;
+        SDL_StopTextInput(window);
+    }
+    void Type(const char* text) {
+        Field& f = fields[typing];
+        for (; *text; ++text) {
+            if (*text < '0' || *text > '9') continue;
+            if (!typed) f.value = 0; // the first digit replaces the number
+            typed = true;
+            f.value = std::min(f.value * 10 + (*text - '0'), f.max);
+        }
+    }
+    void Backspace() {
+        typed = true;
+        fields[typing].value /= 10;
+    }
+    std::string Apply(const fs::path& exe_dir) {
+        std::vector<std::string> args = {"--offline"};
+        for (const Field& f : fields) {
+            if (f.value == f.saved) continue;
+            args.push_back(f.option);
+            args.push_back(std::to_string(f.value));
+        }
+        const std::string res = RunCareerCheatToolSync(exe_dir, args);
+        loaded = false;
+        return res;
+    }
+};
+
+struct TrophyFonts {
+    ImFont *title, *semi, *reg;
+};
+
+/// The trophy list of the PS4: progress and cups at the top, then picture, name, how to earn it,
+/// grade and date. The pictures come from the player's copy of the game.
+struct TrophyView {
+    SDL_Texture* icons[ufc4::kTrophyCount] = {};
+    std::string icons_of;
+    std::string dates[ufc4::kTrophyCount];
+    uint64_t read_at = 0;
+    int scroll = 0;
+
+    static ImU32 GradeColor(char g) {
+        return g == 'P' ? IM_COL32(150, 190, 235, 255) : g == 'G' ? IM_COL32(236, 190, 60, 255)
+             : g == 'S' ? IM_COL32(196, 204, 214, 255) : IM_COL32(200, 122, 72, 255);
+    }
+    void Load(SDL_Renderer* renderer, const std::string& game_dir) {
+        const uint64_t now = SDL_GetTicks();
+        if (read_at == 0 || now - read_at > 2000) {
+            read_at = now + 1;
+            for (auto& d : dates) d.clear();
+            fs::path file;
+            for (const auto& t : LoadUnlockedTrophies(file)) {
+                if (t.id < 0 || t.id >= ufc4::kTrophyCount) continue;
+                std::string d = t.unlocked_at; // 2026-12-29T21:03:11Z, UTC
+                std::tm tm{};
+                if (std::sscanf(d.c_str(), "%d-%d-%dT%d:%d:%d", &tm.tm_year, &tm.tm_mon, &tm.tm_mday, &tm.tm_hour,
+                                &tm.tm_min, &tm.tm_sec) == 6) {
+                    tm.tm_year -= 1900;
+                    tm.tm_mon -= 1;
+#ifdef _WIN32
+                    const std::time_t at = _mkgmtime(&tm);
+#else
+                    const std::time_t at = timegm(&tm);
+#endif
+                    char buf[32];
+                    std::strftime(buf, sizeof buf, ActiveTextColumn() == 1 ? "%Y-%m-%d  %H:%M" : "%d/%m/%Y  %H:%M",
+                                  std::localtime(&at));
+                    d = buf;
+                }
+                dates[t.id] = d.empty() ? "-" : d;
+            }
+        }
+        if (icons_of == game_dir) return;
+        icons_of = game_dir;
+        for (int i = 0; i < ufc4::kTrophyCount; ++i) {
+            if (icons[i]) SDL_DestroyTexture(icons[i]);
+            icons[i] = nullptr;
+            const auto png = ufc4::ReadTrophyIcon((fs::path(game_dir) / "sce_sys/trophy/trophy00.trp").string(), i);
+            if (png.empty()) continue;
+            if (SDL_Surface* surf = SDL_LoadPNG_IO(SDL_IOFromConstMem(png.data(), png.size()), true)) {
+                icons[i] = SDL_CreateTextureFromSurface(renderer, surf);
+                SDL_DestroySurface(surf);
+            }
+        }
+    }
+    void Draw(ImDrawList* dl, SDL_Renderer* renderer, const std::string& game_dir, const TrophyFonts& font, float sc,
+              float vp_w, float top, float bottom, int nav_v, ImVec2 mp, bool click, int& selected) {
+        Load(renderer, game_dir);
+        const int lang = ActiveTextColumn();
+        const float x0 = 61.0f * sc, x1 = vp_w - 69.0f * sc;
+        // Header: title, percentage bar and the four cups.
+        int have = 0, by_grade[4] = {};
+        const auto slot = [](char g) { return g == 'P' ? 0 : g == 'G' ? 1 : g == 'S' ? 2 : 3; };
+        for (int i = 0; i < ufc4::kTrophyCount; ++i) {
+            if (dates[i].empty()) continue;
+            ++have;
+            ++by_grade[slot(ufc4::kTrophies[i].grade)];
+        }
+        dl->AddText(font.title, 58.0f * sc, ImVec2(x0 + 3.0f * sc, top + 8.0f * sc), kColWhite, T(Text::TrophiesTitle));
+        const char grades[] = "PGSB";
+        float cx = x1;
+        for (int g = 3; g >= 0; --g) {
+            const std::string n = std::to_string(by_grade[g]);
+            const float w = font.semi->CalcTextSizeA(24.0f * sc, FLT_MAX, 0.0f, n.c_str()).x;
+            cx -= w;
+            dl->AddText(font.semi, 24.0f * sc, ImVec2(cx, top + 25.0f * sc), kColWhite, n.c_str());
+            cx -= 36.0f * sc;
+            DrawIcon(dl, Icon::Cup, ImVec2(cx, top + 24.0f * sc), 28.0f * sc, GradeColor(grades[g]), GradeColor(grades[g]));
+            cx -= 24.0f * sc;
+        }
+        const int percent = have * 100 / ufc4::kTrophyCount;
+        const ImVec2 bar(x0 + 3.0f * sc, top + 78.0f * sc);
+        const float bar_w = x1 - bar.x - 160.0f * sc;
+        dl->AddRectFilled(bar, ImVec2(bar.x + bar_w, bar.y + 8.0f * sc), IM_COL32(255, 255, 255, 38), 4.0f * sc);
+        if (have) dl->AddRectFilled(bar, ImVec2(bar.x + bar_w * have / ufc4::kTrophyCount, bar.y + 8.0f * sc), kColLime, 4.0f * sc);
+        const std::string total = std::to_string(percent) + "%   " + std::to_string(have) + " / " + std::to_string(ufc4::kTrophyCount);
+        const float tw = font.semi->CalcTextSizeA(20.0f * sc, FLT_MAX, 0.0f, total.c_str()).x;
+        dl->AddText(font.semi, 20.0f * sc, ImVec2(x1 - tw, bar.y - 8.0f * sc), kColWhite, total.c_str());
+
+        const float list_y = top + 104.0f * sc, row_h = 88.0f * sc, gap = 5.0f * sc;
+        const int visible = std::max(1, static_cast<int>((bottom - 12.0f * sc - list_y + gap) / (row_h + gap)));
+        const float wheel = ImGui::GetIO().MouseWheel;
+        selected = std::clamp(selected + nav_v + (wheel > 0.0f ? -1 : wheel < 0.0f ? 1 : 0), 0, ufc4::kTrophyCount - 1);
+        scroll = std::clamp(scroll, std::max(0, selected - visible + 1), std::min(selected, ufc4::kTrophyCount - visible));
+        for (int v = 0; v < visible; ++v) {
+            const int i = scroll + v;
+            const ufc4::TrophyInfo& t = ufc4::kTrophies[i];
+            const bool got = !dates[i].empty();
+            const ImVec2 a(x0, list_y + v * (row_h + gap)), b(x1, a.y + row_h);
+            if (click && mp.x >= a.x && mp.x <= b.x && mp.y >= a.y && mp.y <= b.y) selected = i;
+            dl->AddRectFilled(a, b, i == selected ? IM_COL32(48, 51, 78, 240) : kColRowBg);
+            if (i == selected) dl->AddRectFilled(a, ImVec2(a.x + 4.0f * sc, b.y), kColLime);
+            const float isz = row_h - 12.0f * sc;
+            const ImVec2 ia(a.x + 14.0f * sc, a.y + 6.0f * sc), ib(ia.x + isz, ia.y + isz);
+            if (icons[i]) {
+                dl->AddImage((ImTextureID)(intptr_t)icons[i], ia, ib, ImVec2(0, 0), ImVec2(1, 1),
+                             got ? IM_COL32_WHITE : IM_COL32(255, 255, 255, 60));
+            }
+            if (!got) { // a padlock over the picture
+                const ImVec2 c((ia.x + ib.x) * 0.5f, (ia.y + ib.y) * 0.5f + 3.0f * sc);
+                dl->AddCircle(ImVec2(c.x, c.y - 6.0f * sc), 7.0f * sc, kColWhite, 0, 2.6f * sc);
+                dl->AddRectFilled(ImVec2(c.x - 11.0f * sc, c.y - 4.0f * sc), ImVec2(c.x + 11.0f * sc, c.y + 13.0f * sc), kColWhite, 2.0f * sc);
+            }
+            const float tx = ib.x + 20.0f * sc, right = b.x - 200.0f * sc;
+            dl->AddText(font.semi, 23.0f * sc, ImVec2(tx, a.y + 15.0f * sc), got ? kColWhite : kColMuted,
+                        FitText(font.semi, 23.0f * sc, t.name[lang], right - tx).c_str());
+            dl->AddText(font.reg, 18.0f * sc, ImVec2(tx, a.y + 47.0f * sc), kColMuted,
+                        FitText(font.reg, 18.0f * sc, t.desc[lang], right - tx).c_str());
+            const ImU32 cup = got ? GradeColor(t.grade) : (GradeColor(t.grade) & 0x00FFFFFFu) | 0x60000000u;
+            DrawIcon(dl, Icon::Cup, ImVec2(b.x - 50.0f * sc, a.y + (got ? 14.0f : 28.0f) * sc), 32.0f * sc, cup, cup);
+            if (got) {
+                const float dw = font.reg->CalcTextSizeA(16.0f * sc, FLT_MAX, 0.0f, dates[i].c_str()).x;
+                dl->AddText(font.reg, 16.0f * sc, ImVec2(b.x - 20.0f * sc - dw, a.y + 56.0f * sc), kColMuted, dates[i].c_str());
+            }
+        }
+        const float track = visible * (row_h + gap) - gap, thumb = track * visible / ufc4::kTrophyCount;
+        const float y = list_y + (track - thumb) * scroll / std::max(1, ufc4::kTrophyCount - visible);
+        dl->AddRectFilled(ImVec2(x1 + 8.0f * sc, y), ImVec2(x1 + 12.0f * sc, y + thumb), kColLime);
+    }
+};
 
 int RunSelfTest(const Config& cfg, const fs::path& exe_dir) {
     const int ndrv = SDL_GetNumVideoDrivers();
@@ -460,8 +698,8 @@ int main(int argc, char** argv) {
     DetectSystemLanguage();
     // --shots DIR [--size WxH] [--lang CODE]: draws every tab to DIR/<n>.png without a window (layout
     // checks), the end of the lists that scroll to <n>_end.png and the folder browser to browser*.png.
-    // Texts that do not fit are named in the output. --lang (pt_BR, en, es_419, es_ES, fr, it, de or
-    // auto) is not saved.
+    // Texts that do not fit are named in the output. --lang (pt_BR, en, es_419, es_ES or auto) is
+    // not saved.
     fs::path shots_dir;
     int shot_w = 1280, shot_h = 720;
     std::string shot_lang;
@@ -487,10 +725,17 @@ int main(int argc, char** argv) {
     if (!shot_lang.empty() && (self_test || !shots_dir.empty())) cfg.language = LanguageFromTag(shot_lang);
     ActiveTextColumn() = ResolveLanguage(cfg.language).column;
     if (self_test) return RunSelfTest(cfg, exe_dir);
-    if (play) { // straight into the game, recorded as from the PLAY button
-        const LaunchResult lr = LaunchRuntimeSync(cfg, ResolveRuntimeBinary(cfg, exe_dir));
-        std::printf("UFC4MONS: exit code %d %s\nrecording: %s\n", lr.exit_code, lr.error.c_str(), lr.run_dir.c_str());
-        return lr.error.empty() ? lr.exit_code : 1;
+    std::string play_error;
+    if (play) { // straight into the game (the Steam shortcut); the launcher only when it cannot start
+        std::string id;
+        if (DetectGameStatus(cfg.game_dir, id) == "ready") {
+            const LaunchResult lr = LaunchRuntimeSync(cfg, ResolveRuntimeBinary(cfg, exe_dir));
+            std::printf("UFC4MONS: exit code %d %s\nrecording: %s\n", lr.exit_code, lr.error.c_str(), lr.run_dir.c_str());
+            if (lr.error.empty()) return lr.exit_code;
+            play_error = lr.error;
+        } else {
+            play_error = T(Text::SelectBeforePlay);
+        }
     }
 
     if (!shots_dir.empty()) {
@@ -600,12 +845,17 @@ int main(int argc, char** argv) {
     Tab active_tab = Tab::Home;
     int selected_row[static_cast<int>(Tab::Count)] = {};
     InAppFolderBrowser browser;
-    std::string status_msg;
+    std::string status_msg = play_error;
+    SaveEditor editor;
+    bool nav_reload = false;
+    std::function<void()> busy; // takes a second or more: runs once its message is on the screen
+    int busy_frames = 0;
     bool running = true;
     bool trigger_launch = false;
 
     auto switch_tab = [&](int delta) {
         int next = (static_cast<int>(active_tab) + delta + static_cast<int>(Tab::Count)) % static_cast<int>(Tab::Count);
+        editor.StopTyping(window);
         active_tab = static_cast<Tab>(next);
     };
 
@@ -618,6 +868,11 @@ int main(int argc, char** argv) {
             ImGui_ImplSDL3_ProcessEvent(&ev);
             if (ev.type == SDL_EVENT_QUIT) running = false;
             else if (ev.type == SDL_EVENT_GAMEPAD_ADDED || ev.type == SDL_EVENT_GAMEPAD_REMOVED) scan_pads();
+            else if (ev.type == SDL_EVENT_TEXT_INPUT && editor.typing >= 0) editor.Type(ev.text.text);
+            else if (ev.type == SDL_EVENT_KEY_DOWN && editor.typing >= 0 && ev.key.key == SDLK_BACKSPACE) editor.Backspace();
+            else if (ev.type == SDL_EVENT_KEY_DOWN && editor.typing >= 0 &&
+                     (ev.key.key == SDLK_ESCAPE || ev.key.key == SDLK_RETURN || ev.key.key == SDLK_KP_ENTER))
+                editor.StopTyping(window);
             else if (ev.type == SDL_EVENT_KEY_DOWN && !ev.key.repeat) {
                 switch (ev.key.key) {
                 case SDLK_TAB: case SDLK_PAGEDOWN: if (!browser.open) switch_tab(1); break;
@@ -645,6 +900,19 @@ int main(int argc, char** argv) {
                 default: break;
                 }
             }
+        }
+
+        if (active_tab == Tab::SaveEditor && !browser.open) {
+            // Holding left or right keeps changing the number, faster and faster.
+            const bool* keys = SDL_GetKeyboardState(nullptr);
+            int dir = keys[SDL_SCANCODE_RIGHT] - keys[SDL_SCANCODE_LEFT];
+            for (SDL_Gamepad* g : pads) {
+                dir += SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_DPAD_RIGHT) - SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_DPAD_LEFT);
+            }
+            dir += editor.mouse_dir;
+            editor.mouse_dir = 0;
+            if (editor.Held(std::clamp(dir, -1, 1)) && nav_h == 0) nav_h = std::clamp(dir, -1, 1);
+            if (nav_v != 0) editor.StopTyping(window);
         }
 
         if (browser.open && nav_back) {
@@ -834,6 +1102,10 @@ int main(int argc, char** argv) {
                                kColLime,
                                FitTextEnd(font_semi, 16.0f * sc, status_msg, vp_w - hx * 2.0f).c_str());
             }
+        } else if (active_tab == Tab::Trophies) {
+            static TrophyView trophies;
+            trophies.Draw(bg_dl, renderer, cfg.game_dir, {font_bold_it, font_semi, font_reg}, sc, vp_w, top_h,
+                          vp_h - bot_h, nav_v, mp, mouse_click, selected_row[static_cast<int>(Tab::Trophies)]);
         } else {
             // Secondary tabs: Abas.jpg faithful full-width crisp list with #CEFA0A selected row
             std::vector<RowItem> rows;
@@ -1010,118 +1282,48 @@ int main(int argc, char** argv) {
                     T(Text::EarlyZDesc),
                     true, [&](int) { cfg.early_z_5264 = !cfg.early_z_5264; SaveConfigAtomic(cfg); }
                 });
-            } else if (active_tab == Tab::Measurement) {
-                tab_title = T(Text::MeasurementTitle);
-                rows.push_back({
-                    T(Text::MeasureMode),
-                    cfg.measurement_mode ? T(Text::Enabled)
-                                         : T(Text::Disabled),
-                    T(Text::MeasureModeDesc),
-                    true, [&](int) { cfg.measurement_mode = !cfg.measurement_mode; SaveConfigAtomic(cfg); }
-                });
-                rows.push_back({
-                    T(Text::AbPreset),
-                    PresetName(static_cast<MeasurePreset>(cfg.measure_preset)),
-                    T(Text::AbPresetDesc),
-                    true, [&](int d) {
-                        int p = cfg.measure_preset + (d < 0 ? -1 : 1);
-                        if (p < 1) p = 8;
-                        if (p > 8) p = 1;
-                        cfg.measure_preset = p; SaveConfigAtomic(cfg);
-                    }
-                });
-                rows.push_back({
-                    T(Text::TdpLabel),
-                    cfg.tdp_label,
-                    T(Text::TdpLabelDesc),
-                    true, [&](int d) {
-                        const char* tdps[] = {"20W", "25W", "15W"};
-                        int idx = cfg.tdp_label == "25W" ? 1 : (cfg.tdp_label == "15W" ? 2 : 0);
-                        idx = (idx + (d < 0 ? 2 : 1)) % 3;
-                        cfg.tdp_label = tdps[idx]; SaveConfigAtomic(cfg);
-                    }
-                });
-                rows.push_back({
-                    T(Text::MeasureFolder),
-                    MeasurementsDir().string(),
-                    T(Text::MeasureFolderDesc),
-                    false, [&](int) {}
-                });
-            } else if (active_tab == Tab::Trophies) {
-                tab_title = T(Text::TrophiesTitle);
-                fs::path tfile;
-                const auto unlocked = LoadUnlockedTrophies(tfile);
-                rows.push_back({
-                    T(Text::LocalTrophies),
-                    std::to_string(unlocked.size()) + " / 28",
-                    T(Text::LocalTrophiesDesc),
-                    false, [&](int) {}
-                });
-                static std::string career_info_cache;
-                static int career_info_column = 0;
-                if (career_info_cache.empty() || career_info_column != ActiveTextColumn()) {
-                    career_info_column = ActiveTextColumn();
-                    std::error_code ec_c;
-                    if (fs::is_directory(CareerSaveSlotPath(), ec_c)) {
-                        career_info_cache = RunCareerCheatToolSync(exe_dir, {"--inspect"});
-                    } else {
-                        career_info_cache = T(Text::NoCareerSave);
-                    }
-                }
-                rows.push_back({
-                    T(Text::CareerSave),
-                    career_info_cache,
-                    T(Text::CareerSaveDesc),
-                    false, [&](int) {
-                        career_info_cache = RunCareerCheatToolSync(exe_dir, {"--inspect"});
-                        status_msg = career_info_cache;
-                    }
-                });
-                rows.push_back({
-                    T(Text::CheatAddEvo),
-                    T(Text::ApplyBackup),
-                    T(Text::CheatAddEvoDesc),
-                    false, [&](int) {
-                        status_msg = RunCareerCheatToolSync(exe_dir, {"--add-evo", "5000", "--offline"});
-                        career_info_cache = RunCareerCheatToolSync(exe_dir, {"--inspect"});
-                    }
-                });
-                rows.push_back({
-                    T(Text::CheatSetEvo),
-                    T(Text::ApplyBackup),
-                    T(Text::CheatSetEvoDesc),
-                    false, [&](int) {
-                        status_msg = RunCareerCheatToolSync(exe_dir, {"--set-evo", "9999", "--offline"});
-                        career_info_cache = RunCareerCheatToolSync(exe_dir, {"--inspect"});
-                    }
-                });
-                rows.push_back({
-                    T(Text::CheatMoney),
-                    T(Text::ApplyBackup),
-                    T(Text::CheatMoneyDesc),
-                    false, [&](int) {
-                        status_msg = RunCareerCheatToolSync(exe_dir, {"--set-money", "50000000", "--offline"});
-                        career_info_cache = RunCareerCheatToolSync(exe_dir, {"--inspect"});
-                    }
-                });
-                rows.push_back({
-                    T(Text::RestoreCareer),
-                    T(Text::Restore),
-                    T(Text::RestoreCareerDesc),
-                    false, [&](int) {
-                        status_msg = RunCareerCheatToolSync(exe_dir, {"--restore"});
-                        career_info_cache = RunCareerCheatToolSync(exe_dir, {"--inspect"});
-                    }
-                });
-                for (const auto& t : unlocked) {
-                    std::string ts = t.unlocked_at.empty() ? "offline" : t.unlocked_at;
+            } else if (active_tab == Tab::SaveEditor) {
+                tab_title = T(Text::SaveEditorTitle);
+                if (nav_reload) editor.loaded = false;
+                nav_reload = false;
+                if (!editor.loaded && !shots_dir.empty()) editor.Load(exe_dir);
+                if (!editor.loaded && !busy) busy = [&] { editor.Load(exe_dir); };
+                rows.push_back({T(Text::CareerSave), !editor.loaded ? "..." : editor.found ? editor.fighter : T(Text::NoCareerSave),
+                                T(Text::CareerSaveDesc), false, [&](int) { editor.loaded = false; }});
+                for (int i = 0; i < 2 && editor.found; ++i) {
+                    SaveEditor::Field& field = editor.fields[i];
+                    const bool typing = editor.typing == i;
                     rows.push_back({
-                        std::string(T(Text::TrophyNumber)) + std::to_string(t.id),
-                        ts,
-                        T(Text::TrophyDesc),
-                        false, [&](int) {}
-                    });
+                        T(i == 0 ? Text::EvoPoints : Text::CareerMoney),
+                        (field.value != field.saved ? Grouped(field.saved) + "  >  " : std::string()) +
+                            Grouped(field.value) + (typing ? "_" : ""),
+                        std::string(T(i == 0 ? Text::EvoPointsDesc : Text::CareerMoneyDesc)) + " " +
+                            T(Text::EditorHelp) + Grouped(field.max) + ".",
+                        true, [&editor, window, i](int d) {
+                            if (d == 0) editor.typing == i ? editor.StopTyping(window) : editor.StartTyping(window, i);
+                            else editor.Step(i, d);
+                        }});
                 }
+                if (editor.found) {
+                    rows.push_back({T(Text::ApplyChanges),
+                                    editor.Changed() ? T(Text::ApplyBackup) : T(Text::NothingToApply),
+                                    T(Text::ApplyChangesDesc), false, [&](int) {
+                                        editor.StopTyping(window);
+                                        if (busy || !editor.Changed()) return;
+                                        status_msg = T(Text::Writing);
+                                        busy = [&] { status_msg = editor.Apply(exe_dir); };
+                                    }});
+                }
+                rows.push_back({T(Text::RestoreCareer), T(Text::Restore), T(Text::RestoreCareerDesc), false,
+                                [&](int) {
+                                    editor.StopTyping(window);
+                                    if (busy) return;
+                                    status_msg = T(Text::Writing);
+                                    busy = [&] {
+                                        status_msg = RunCareerCheatToolSync(exe_dir, {"--restore"});
+                                        editor.loaded = false;
+                                    };
+                                }});
             } else if (active_tab == Tab::Controls) {
                 tab_title = T(Text::ControlsTitle);
                 rows.push_back({
@@ -1349,7 +1551,15 @@ int main(int argc, char** argv) {
                     const ImVec2 vsz = font_semi->CalcTextSizeA(fsz, FLT_MAX, 0.0f, value.c_str());
                     bg_dl->AddText(font_semi, fsz, ImVec2(rb.x - 28.0f * sc - vsz.x, ty), value_col, value.c_str());
                 }
-                if (hov && mouse_click && row.adjust) {
+                if (active_tab == Tab::SaveEditor && row.has_arrows && hov) {
+                    const float reach = 34.0f * sc; // arrows: hold to change; the number: type
+                    const int dir = std::abs(mp.x - arrow_l) < reach ? -1 : std::abs(mp.x - arrow_r) < reach ? 1 : 0;
+                    if (ImGui::GetIO().MouseDown[0]) editor.mouse_dir = dir;
+                    if (mouse_click) {
+                        const auto adjust = row.adjust;
+                        adjust(dir);
+                    }
+                } else if (hov && mouse_click && row.adjust) {
                     const auto adjust = row.adjust;
                     adjust(row.has_arrows ? (mp.x < (arrow_l + arrow_r) * 0.5f && mp.x > arrow_l - 30.0f * sc ? -1 : 1) : 0);
                 }
@@ -1402,6 +1612,7 @@ int main(int argc, char** argv) {
                 SaveConfigAtomic(cfg);
                 SDL_HideWindow(window);
                 LaunchResult lr = LaunchRuntimeSync(cfg, rt_bin);
+                nav_reload = true; // the game may have saved
                 SDL_ShowWindow(window);
                 SDL_RaiseWindow(window);
                 if (!lr.error.empty()) {
@@ -1450,6 +1661,12 @@ int main(int argc, char** argv) {
             ++shot_frame;
         }
         SDL_RenderPresent(renderer);
+        if (busy && ++busy_frames >= 2) {
+            const auto work = std::move(busy);
+            busy = nullptr;
+            busy_frames = 0;
+            work();
+        }
     }
 
     if (shots_dir.empty()) SaveConfigAtomic(cfg);

@@ -50,6 +50,10 @@ handoff=$HOME/Projetos/UFC4MONS_handoff
 [[ -d $handoff/launcher_referencia ]] && cp -r "$handoff/launcher_referencia/." "$kit/launcher_referencia/"
 cp "$work/release/UFC4MONS.AppImage" "$kit/app/"
 for d in $(ls -dt "$data"/measurements/ally20w_all_*/ 2>/dev/null | head -4); do cp "${d%/}.tar.gz" "$kit/medicoes/"; done
+# The player's latest session and the latest 30 minute fight.
+for d in $(ls -dt "$data"/measurements/*_jogo/ 2>/dev/null | head -1) $(ls -dt "$data"/measurements/ally20w_long30_*/ 2>/dev/null | head -1); do
+    tar -C "$data/measurements" -czf "$kit/medicoes/$(basename "$d").tar.gz" "$(basename "$d")"
+done
 
 commit=$(git rev-parse --short HEAD)
 sed "s/@COMMIT@/$commit/g; s/@DATA@/$(date +%d\\/%m\\/%Y)/g" docs/KIT_PC.md > "$kit/LEIA_PRIMEIRO_NO_PC.md"

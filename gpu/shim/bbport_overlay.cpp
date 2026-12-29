@@ -7,12 +7,16 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <deque>
 #include <mutex>
 #include <string>
 
 #include <cstring>
 #include "bbport_settings.h"
 #include "imgui.h"
+#include "imgui_internal.h"
+#include <SDL3/SDL.h>
+#include "../../src/ufc4_trophy_list.hpp"
 #include "imgui_impl_vulkan.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
 #include "video_core/renderer_vulkan/vk_scheduler.h"
@@ -27,6 +31,12 @@ asm(".section .rdata,\"dr\"\n"
     ".incbin \"" BB_FONT_PATH "\"\n"
     ".global bb_font_ttf_end\n"
     "bb_font_ttf_end:\n"
+    ".balign 16\n"
+    ".global bb_toast_ttf\n"
+    "bb_toast_ttf:\n"
+    ".incbin \"" BB_TOAST_FONT_PATH "\"\n"
+    ".global bb_toast_ttf_end\n"
+    "bb_toast_ttf_end:\n"
     ".text\n");
 #else
 asm(".section .rodata\n"
@@ -38,10 +48,20 @@ asm(".section .rodata\n"
     ".hidden bb_font_ttf_end\n"
     ".global bb_font_ttf_end\n"
     "bb_font_ttf_end:\n"
+    ".balign 16\n"
+    ".hidden bb_toast_ttf\n"
+    ".global bb_toast_ttf\n"
+    "bb_toast_ttf:\n" // Barlow (OFL), the launcher's
+    ".incbin \"" BB_TOAST_FONT_PATH "\"\n"
+    ".hidden bb_toast_ttf_end\n"
+    ".global bb_toast_ttf_end\n"
+    "bb_toast_ttf_end:\n"
     ".previous\n");
 #endif
 extern "C" const unsigned char bb_font_ttf[];
 extern "C" const unsigned char bb_font_ttf_end[];
+extern "C" const unsigned char bb_toast_ttf[];
+extern "C" const unsigned char bb_toast_ttf_end[];
 
 namespace BbOverlay {
 
@@ -50,6 +70,7 @@ namespace {
 std::mutex imgui_mutex; // the ImGui context (present thread)
 bool initialized = false;
 float base_scale = 1.0f;
+ImFont* toast_font = nullptr;
 
 // The game's text dialog (ImeDialog, the character name), typed on the keyboard: drawn while it
 // is open. In fullscreen the window title that showed it is not visible (issues #17, #19).
@@ -143,6 +164,8 @@ void Init(const Vulkan::Instance& instance, vk::Format format, u32 image_count) 
     font_config.FontDataOwnedByAtlas = false;
     io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(bb_font_ttf),
                                    int(bb_font_ttf_end - bb_font_ttf), 18.0f, &font_config);
+    toast_font = io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(bb_toast_ttf),
+                                                int(bb_toast_ttf_end - bb_toast_ttf), 25.0f, &font_config);
 
     const vk::Instance vk_instance = instance.GetInstance();
     ImGui_ImplVulkan_LoadFunctions(
@@ -179,41 +202,122 @@ void Init(const Vulkan::Instance& instance, vk::Format format, u32 image_count) 
     std::printf("Overlay: ready\n");
 }
 
+// Trophy notifications as on the PS4: top left, the trophy's picture, "You have earned a trophy."
+// and the cup with the name; one after the other.
+struct TrophyToast {
+    int32_t id;
+    SDL_Surface* picture; // RGBA32, from the player's copy of the game; may be missing
+};
 static std::mutex trophy_toast_mutex;
-static int32_t trophy_toast_id = -1;
-static std::chrono::steady_clock::time_point trophy_toast_until{};
+static std::deque<TrophyToast> trophy_toasts;
 
 static bool TrophyToastActive() {
     std::scoped_lock lk{trophy_toast_mutex};
-    return trophy_toast_id >= 0 && std::chrono::steady_clock::now() < trophy_toast_until;
+    return !trophy_toasts.empty();
+}
+
+static void DrawCup(ImDrawList* dl, ImVec2 p, float size, ImU32 color) {
+    const float u = size / 24.0f;
+    const auto at = [&](float x, float y) { return ImVec2(p.x + x * u, p.y + y * u); };
+    const ImVec2 bowl[] = {at(7, 3), at(17, 3), at(16.2f, 11), at(13.2f, 14.6f), at(10.8f, 14.6f), at(7.8f, 11)};
+    const ImVec2 left[] = {at(7, 5), at(3, 5), at(4, 10), at(8, 11.5f)};
+    const ImVec2 right[] = {at(17, 5), at(21, 5), at(20, 10), at(16, 11.5f)};
+    dl->AddConvexPolyFilled(bowl, 6, color);
+    dl->AddPolyline(left, 4, color, 0, 1.9f * u);
+    dl->AddPolyline(right, 4, color, 0, 1.9f * u);
+    dl->AddRectFilled(at(11, 14), at(13, 18), color);
+    dl->AddRectFilled(at(7.5f, 18), at(16.5f, 21), color);
 }
 
 static void DrawTrophyToast(vk::Extent2D extent) {
-    int32_t id = -1;
-    {
-        std::scoped_lock lk{trophy_toast_mutex};
-        if (trophy_toast_id < 0 || std::chrono::steady_clock::now() >= trophy_toast_until) {
-            return;
-        }
-        id = trophy_toast_id;
+    using clock = std::chrono::steady_clock;
+    static clock::time_point begin{};
+    static ImTextureData* texture = nullptr; // one for all the notifications (same size)
+    static bool showing = false, has_picture = false;
+    std::scoped_lock lk{trophy_toast_mutex};
+    if (trophy_toasts.empty()) {
+        return;
     }
-    ImGui::SetNextWindowPos(ImVec2(float(extent.width) - 24.0f, 24.0f), ImGuiCond_Always,
-                            ImVec2(1.0f, 0.0f));
-    ImGui::SetNextWindowBgAlpha(0.88f);
-    ImGui::Begin("##ufc4_trophy_toast", nullptr,
-                 ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
-                     ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoFocusOnAppearing |
-                     ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoSavedSettings);
-    ImGui::TextColored(ImVec4(0.95f, 0.78f, 0.25f, 1.0f), "UFC4MONS");
-    ImGui::SameLine();
-    ImGui::Text(BbSettings::MenuText("Trophy #%d unlocked", "Трофей №%d получен"), id);
-    ImGui::End();
+    const TrophyToast toast = trophy_toasts.front();
+    if (!showing) {
+        showing = true;
+        begin = clock::now();
+        has_picture = false;
+        if (SDL_Surface* pic = toast.picture; pic && pic->w == 240 && pic->h == 240) {
+            if (!texture) {
+                texture = IM_NEW(ImTextureData)();
+                texture->Create(ImTextureFormat_RGBA32, pic->w, pic->h);
+                texture->RefCount = 1;
+                ImGui::RegisterUserTexture(texture);
+            } else {
+                texture->UpdateRect = {0, 0, u16(pic->w), u16(pic->h)};
+                texture->Updates.resize(0);
+                texture->Updates.push_back(texture->UpdateRect);
+                texture->SetStatus(ImTextureStatus_WantUpdates);
+            }
+            texture->UseColors = true;
+            for (int y = 0; y < pic->h; ++y) {
+                std::memcpy(texture->GetPixelsAt(0, y), static_cast<u8*>(pic->pixels) + y * pic->pitch,
+                            size_t(pic->w) * 4);
+            }
+            has_picture = true;
+        }
+    }
+    constexpr float kIn = 0.35f, kStay = 5.0f, kOut = 0.35f;
+    const float t = std::chrono::duration<float>(clock::now() - begin).count();
+    if (t > kIn + kStay + kOut) {
+        if (toast.picture) SDL_DestroySurface(toast.picture);
+        trophy_toasts.pop_front();
+        showing = false;
+        return;
+    }
+    const float shown = std::clamp(t < kIn + kStay ? t / kIn : (kIn + kStay + kOut - t) / kOut, 0.0f, 1.0f);
+    const float ease = 1.0f - (1.0f - shown) * (1.0f - shown);
+    const char* env = std::getenv("BB_LANGUAGE");
+    const int code = env ? std::atoi(env) : 1; // SCE_SYSTEM_PARAM_LANG
+    const int lang = code == 7 || code == 17 ? 0 : code == 3 || code == 20 ? 2 : 1;
+    static constexpr const char* kEarned[] = {"Você conquistou um troféu.", "You have earned a trophy.",
+                                              "Has ganado un trofeo."};
+    const bool known = toast.id >= 0 && toast.id < ufc4::kTrophyCount;
+    const char* name = known ? ufc4::kTrophies[toast.id].name[lang] : "UFC 4";
+    const char grade = known ? ufc4::kTrophies[toast.id].grade : 'B';
+    const auto alpha = [&](int r, int g, int b, float a) { return IM_COL32(r, g, b, int(a * ease * 255.0f)); };
+    const ImU32 cup = grade == 'P'   ? alpha(150, 190, 235, 1)
+                      : grade == 'G' ? alpha(236, 190, 60, 1)
+                      : grade == 'S' ? alpha(205, 212, 222, 1)
+                                     : alpha(205, 127, 78, 1);
+    const float sc = float(extent.height) / 1080.0f;
+    ImFont* font = toast_font ? toast_font : ImGui::GetFont();
+    const float line = 25.0f * sc, height = 112.0f * sc, picture = 88.0f * sc, text_x = 118.0f * sc;
+    const float name_w = 40.0f * sc + font->CalcTextSizeA(line, FLT_MAX, 0.0f, name).x;
+    const float earned_w = font->CalcTextSizeA(line, FLT_MAX, 0.0f, kEarned[lang]).x;
+    const float width = std::max(480.0f * sc, text_x + std::max(name_w, earned_w) + 30.0f * sc);
+    // Below the FPS counter, which has the corner.
+    const ImVec2 a((48.0f - (1.0f - ease) * 90.0f) * sc, 54.0f * sc), b(a.x + width, a.y + height);
+    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    dl->AddRectFilled(a, b, alpha(16, 20, 30, 0.88f), 5.0f * sc);
+    const ImVec2 pa(a.x + 12.0f * sc, a.y + 12.0f * sc), pb(pa.x + picture, pa.y + picture);
+    if (has_picture) {
+        dl->AddImage(texture->GetTexRef(), pa, pb, ImVec2(0, 0), ImVec2(1, 1), alpha(255, 255, 255, 1));
+    } else {
+        DrawCup(dl, pa, picture, cup);
+    }
+    dl->AddText(font, line, ImVec2(a.x + text_x, a.y + 21.0f * sc), alpha(255, 255, 255, 1), kEarned[lang]);
+    DrawCup(dl, ImVec2(a.x + text_x - 2.0f * sc, a.y + 59.0f * sc), 30.0f * sc, cup);
+    dl->AddText(font, line, ImVec2(a.x + text_x + 38.0f * sc, a.y + 60.0f * sc), alpha(255, 255, 255, 1), name);
 }
 
-void NotifyTrophy(int32_t trophy_id) {
+void NotifyTrophy(int32_t trophy_id, const char* trophy_file) {
+    TrophyToast toast{trophy_id, nullptr};
+    const auto png = ufc4::ReadTrophyIcon(trophy_file ? trophy_file : "", trophy_id);
+    if (!png.empty()) {
+        if (SDL_Surface* raw = SDL_LoadPNG_IO(SDL_IOFromConstMem(png.data(), png.size()), true)) {
+            toast.picture = SDL_ConvertSurface(raw, SDL_PIXELFORMAT_RGBA32);
+            SDL_DestroySurface(raw);
+        }
+    }
     std::scoped_lock lk{trophy_toast_mutex};
-    trophy_toast_id = trophy_id;
-    trophy_toast_until = std::chrono::steady_clock::now() + std::chrono::milliseconds(3500);
+    trophy_toasts.push_back(toast);
 }
 
 bool Visible() {

@@ -425,8 +425,8 @@ extern "C" int bbgpu_overlay_captures_input(void) {
     return BbOverlay::CapturesInput() ? 1 : 0;
 }
 
-extern "C" void bbgpu_notify_trophy(int32_t trophy_id) {
-    BbOverlay::NotifyTrophy(trophy_id);
+extern "C" void bbgpu_notify_trophy(int32_t trophy_id, const char* trophy_file) {
+    BbOverlay::NotifyTrophy(trophy_id, trophy_file);
 }
 
 extern "C" int bbgpu_text_input_begin(const char* initial, const char* prompt) {

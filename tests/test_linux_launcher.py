@@ -206,8 +206,8 @@ class Ufc4LanguageTests(unittest.TestCase):
 
     def test_new_install_follows_the_system(self):
         for lang, code, game in (('pt_BR', 'pt_BR', 17), ('pt_PT', 'pt_BR', 17), ('en_US', 'en', 1),
-                                 ('es_MX', 'es_419', 20), ('es_ES', 'es_ES', 3), ('fr_FR', 'fr', 2),
-                                 ('de_DE', 'de', 4), ('it_IT', 'it', 5), ('ja_JP', 'en', 1)):
+                                 ('es_MX', 'es_419', 20), ('es_ES', 'es_ES', 3), ('fr_FR', 'en', 1),
+                                 ('de_DE', 'en', 1), ('it_IT', 'en', 1), ('ja_JP', 'en', 1)):
             with self.subTest(lang=lang):
                 line = self.self_test_line(lang + '.UTF-8')
                 self.assertIn(f'language=-1 system={lang} -> {code} ', line)
@@ -219,6 +219,10 @@ class Ufc4LanguageTests(unittest.TestCase):
                 line = self.self_test_line('de_DE.UTF-8', saved)
                 self.assertIn(f'language={saved} system=de_DE -> {code} ', line)
                 self.assertTrue(line.endswith(f'BB_LANGUAGE={game}'), line)
+
+    def test_languages_that_left_follow_the_system(self):
+        for saved in (3, 4, 5):  # French, Italian and German of the first versions
+            self.assertIn('language=-1 system=pt_BR -> pt_BR ', self.self_test_line('pt_BR.UTF-8', saved))
 
 
 if __name__ == '__main__':
