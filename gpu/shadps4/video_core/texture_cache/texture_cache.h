@@ -335,6 +335,22 @@ public:
         }
     }
 
+    /// ufc4 (GNSB 321fb39d / shadPS4 #5240): images starting exactly at cpu_addr are all in its
+    /// first page's list, avoiding full multi-page scans in FindImageFromRange.
+    template <typename Func>
+    void ForEachImageWithAddress(VAddr cpu_addr, Func&& func) {
+        const auto it = page_table.find(cpu_addr >> Traits::PageBits);
+        if (it == nullptr) {
+            return;
+        }
+        for (const ImageId image_id : *it) {
+            Image& image = slot_images[image_id];
+            if (image.info.guest_address == cpu_addr && !(image.flags & ImageFlagBits::Picked)) {
+                func(image_id, image);
+            }
+        }
+    }
+
 private:
     /// Iterate over all page indices in a range
     template <typename Func>
