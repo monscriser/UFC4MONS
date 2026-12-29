@@ -4332,6 +4332,7 @@ bool Rasterizer::InvalidateMemory(VAddr addr, u64 size, bool assume_locks, bool*
         // Not GPU mapped memory, can skip invalidation logic entirely.
         return false;
     }
+    texture_cache.ResolveReadbacks(addr, size, true); // UFC-91: pending readbacks land first
     buffer_cache.InvalidateMemory(addr, size, assume_locks, step);
     texture_cache.InvalidateMemory(addr, size);
     return true;
@@ -4405,8 +4406,13 @@ bool Rasterizer::ReadMemory(VAddr addr, u64 size, bool assume_locks) {
         // Not GPU mapped memory, can skip invalidation logic entirely.
         return false;
     }
+    texture_cache.ResolveReadbacks(addr, size, false); // UFC-91
     buffer_cache.ReadMemory(addr, size, false, assume_locks);
     return true;
+}
+
+bool Rasterizer::ResolveReadbackFault(VAddr addr, bool write) {
+    return texture_cache.ResolveReadbacks(addr, 1, write);
 }
 
 void Rasterizer::ProcessDownloadImages() {
