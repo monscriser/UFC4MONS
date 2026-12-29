@@ -2,6 +2,8 @@
 // UFC4MONS Linux/Ally Steam Non-Steam Shortcut (shortcuts.vdf) + SteamGridDB artwork helper.
 #pragma once
 
+#include "ufc4mons_i18n.h"
+
 #include <algorithm>
 #include <cstdint>
 #include <cstdlib>
@@ -176,7 +178,7 @@ inline std::string AddToSteamLinux(const fs::path& exe_dir,
                                    const fs::path& override_userdata = {}) {
     const auto user_dirs = FindLinuxSteamUserDirs(override_userdata);
     if (user_dirs.empty()) {
-        return "Steam não encontrada em ~/.local/share/Steam/userdata.";
+        return T(Text::SteamNotFound);
     }
     const char* appimg = std::getenv("APPIMAGE");
     fs::path target_exe = (appimg && *appimg) ? fs::path(appimg) : (exe_dir / "ufc4mons-launcher");
@@ -229,7 +231,7 @@ inline std::string AddToSteamLinux(const fs::path& exe_dir,
         }
         if (!replaced) entries.push_back(entry);
         if (!WriteShortcutsVdf(vdf_path, entries)) {
-            return "Falha ao gravar " + vdf_path.string();
+            return T(Text::WriteFailed) + vdf_path.string();
         }
 
         // Copy bundled UFC4MONS cover art into Steam grid slots (portrait, wide, hero).
@@ -245,8 +247,7 @@ inline std::string AddToSteamLinux(const fs::path& exe_dir,
         copy_art("cover_hero.png", std::to_string(app_id) + "_hero.png");
         ++profiles;
     }
-    return "Adicionado à Steam (" + std::to_string(profiles) +
-           " perfil) com capas UFC 4. Reinicie a Steam para aparecer no Game Mode.";
+    return T(Text::SteamAdded) + std::to_string(profiles) + ".";
 }
 
 } // namespace steam

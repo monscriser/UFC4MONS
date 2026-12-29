@@ -47,8 +47,31 @@ enum class Tab : int {
     Count = 7,
 };
 
-const char* L(int lang, const char* pt, const char* en, const char* es) {
-    return lang == 1 ? en : (lang == 2 ? es : pt);
+/// Asks SDL for the languages of the system, best first; the environment is the fallback.
+void DetectSystemLanguage() {
+    std::vector<std::string> tags;
+    int count = 0;
+    if (SDL_Locale** locales = SDL_GetPreferredLocales(&count)) {
+        for (int i = 0; i < count; ++i) {
+            tags.push_back(std::string(locales[i]->language) +
+                           (locales[i]->country ? std::string("_") + locales[i]->country : ""));
+        }
+        SDL_free(locales);
+    }
+    DetectedLanguage() = PickSystemLanguage(tags.empty() ? LanguageTagsFromEnv() : tags);
+}
+
+std::string LanguageOptionName(int language) {
+    const std::string name = ResolveLanguage(language).name;
+    return language == kLangAuto ? std::string(T(Text::Automatic)) + "  ·  " + name : name;
+}
+
+/// "pt_BR · Português (BR)", or "ja_JP (no translation, uses English)".
+std::string DescribeDetectedLanguage() {
+    const SystemLanguage& sys = DetectedLanguage();
+    if (!sys.tag.empty() && !sys.translated) return sys.tag + " (" + T(Text::LanguageNotTranslated) + ").";
+    return (sys.tag.empty() ? std::string(T(Text::LanguageUnknown)) : sys.tag) + "  ·  " +
+           kLanguages[sys.language].name + ".";
 }
 
 fs::path ResolveAssetFile(const fs::path& exe_dir, const char* filename) {
@@ -246,6 +269,19 @@ std::string FitText(ImFont* font, float size, const std::string& text, float wid
     return "\u2026";
 }
 
+/// `text`, cut at its end to fit `width` (status messages keep their first words).
+std::string FitTextEnd(ImFont* font, float size, std::string text, float width) {
+    const auto wide = [&](const std::string& t) {
+        return font->CalcTextSizeA(size, FLT_MAX, 0.0f, t.c_str()).x > width;
+    };
+    if (!wide(text)) return text;
+    while (!text.empty() && wide(text + "\u2026")) {
+        while (text.size() > 1 && (static_cast<unsigned char>(text.back()) & 0xC0) == 0x80) text.pop_back();
+        text.pop_back();
+    }
+    return text + "\u2026";
+}
+
 void DrawBackgroundCover(ImDrawList* dl, SDL_Texture* bg_tex, float bg_w, float bg_h,
                          float vp_w, float vp_h, float top_h, bool is_home) {
     dl->AddRectFilled(ImVec2(0, 0), ImVec2(vp_w, vp_h), kColBlack);
@@ -267,7 +303,7 @@ void DrawBackgroundCover(ImDrawList* dl, SDL_Texture* bg_tex, float bg_w, float 
 }
 
 void DrawTopBar(ImDrawList* dl, float vp_w, float top_h, float sc, ImFont* font_brand,
-                ImFont* font_ui, bool has_gamepad, int lang, SDL_Window* window, bool& quit_req) {
+                ImFont* font_ui, bool has_gamepad, SDL_Window* window, bool& quit_req) {
     dl->AddRectFilled(ImVec2(0, 0), ImVec2(vp_w, top_h), kColTopBar);
     // 3 slanted lime bars (/// MONSCRISER)
     const float bx = 57.0f * sc, bh = 24.0f * sc, by = (top_h - bh) * 0.5f;
@@ -279,8 +315,8 @@ void DrawTopBar(ImDrawList* dl, float vp_w, float top_h, float sc, ImFont* font_
                 kColWhite, "MONSCRISER");
 
     // Right side: input mode badge + minimize + close
-    const char* inp = has_gamepad ? L(lang, "Controle conectado", "Controller active", "Mando conectado")
-                                  : L(lang, "Teclado e mouse", "Keyboard & mouse", "Teclado y ratón");
+    const char* inp = has_gamepad ? T(Text::InputPad)
+                                  : T(Text::InputKeyboard);
     const float ui_sz = 18.0f * sc;
     ImVec2 isz = font_ui->CalcTextSizeA(ui_sz, FLT_MAX, 0.0f, inp);
     float btn_w = 48.0f * sc;
@@ -313,19 +349,19 @@ void DrawTopBar(ImDrawList* dl, float vp_w, float top_h, float sc, ImFont* font_
 }
 
 void DrawBottomTabBar(ImDrawList* dl, float vp_w, float vp_h, float bot_h, float sc,
-                      ImFont* font_semi, int lang, Tab& active_tab) {
+                      ImFont* font_semi, Tab& active_tab) {
     const float y0 = vp_h - bot_h;
     dl->AddRectFilled(ImVec2(0, y0), ImVec2(vp_w, vp_h), kColBotBar);
     dl->AddLine(ImVec2(0, y0), ImVec2(vp_w, y0), IM_COL32(255, 255, 255, 22), 1.0f);
 
     const char* names[static_cast<int>(Tab::Count)] = {
-        L(lang, "Início", "Home", "Início"),
-        L(lang, "Gráficos", "Graphics", "Gráficos"),
-        L(lang, "Desempenho", "Performance", "Rendimiento"),
-        L(lang, "Medição", "Benchmark", "Medición"),
-        L(lang, "Troféus", "Trophies", "Trofeos"),
-        L(lang, "Controles", "Controls", "Controles"),
-        L(lang, "Sistema", "System", "Sistema"),
+        T(Text::TabHome),
+        T(Text::TabGraphics),
+        T(Text::TabPerformance),
+        T(Text::TabMeasurement),
+        T(Text::TabTrophies),
+        T(Text::TabControls),
+        T(Text::TabSystem),
     };
     const int n = static_cast<int>(Tab::Count);
     constexpr Icon icons[] = {Icon::Cage, Icon::Screen, Icon::Bolt, Icon::Gauge, Icon::Belt, Icon::Pad, Icon::Gear};
@@ -377,6 +413,11 @@ int RunSelfTest(const Config& cfg, const fs::path& exe_dir) {
                 bg.empty() ? "(MISSING)" : bg.string().c_str(),
                 fnt.empty() ? "(MISSING)" : fnt.string().c_str());
 
+    const LanguageInfo& lang = ResolveLanguage(cfg.language);
+    std::printf("UFC4MONS SelfTest: language=%d system=%s -> %s (%s), BB_LANGUAGE=%s\n", cfg.language,
+                DetectedLanguage().tag.empty() ? "(none)" : DetectedLanguage().tag.c_str(), lang.code, lang.name,
+                BuildRuntimeEnv(cfg, {}).at("BB_LANGUAGE").c_str());
+
     std::error_code ec;
     const fs::path tmp_ud = fs::temp_directory_path() / "ufc4mons_steam_selftest";
     fs::remove_all(tmp_ud, ec);
@@ -415,19 +456,34 @@ int main(int argc, char** argv) {
 
     Config cfg = LoadConfig();
     bool self_test = false;
-    // --shots DIR [--size WxH]: draws every tab to DIR/<n>.png without a window (layout checks).
+    DetectSystemLanguage();
+    // --shots DIR [--size WxH] [--lang CODE]: draws every tab to DIR/<n>.png without a window (layout
+    // checks), the end of the lists that scroll to <n>_end.png and the folder browser to browser*.png.
+    // Texts that do not fit are named in the output. --lang (pt_BR, en, es_419, es_ES, fr, it, de or
+    // auto) is not saved.
     fs::path shots_dir;
     int shot_w = 1280, shot_h = 720;
+    std::string shot_lang;
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--shots") == 0 && i + 1 < argc) shots_dir = argv[i + 1];
         if (std::strcmp(argv[i], "--size") == 0 && i + 1 < argc)
             std::sscanf(argv[i + 1], "%dx%d", &shot_w, &shot_h);
+        if (std::strcmp(argv[i], "--lang") == 0 && i + 1 < argc) {
+            shot_lang = argv[i + 1];
+            const int language = LanguageFromTag(shot_lang);
+            if (language == kLangAuto && shot_lang != "auto") {
+                std::fprintf(stderr, "UFC4MONS: unknown language: %s\n", argv[i + 1]);
+                return 2;
+            }
+        }
         if (std::strcmp(argv[i], "--version") == 0) {
             std::printf("UFC4MONS Launcher 2.0 (%s)\n", ResolveRuntimeBinary(cfg, exe_dir).string().c_str());
             return 0;
         }
         if (std::strcmp(argv[i], "--self-test") == 0) self_test = true;
     }
+    if (!shot_lang.empty() && (self_test || !shots_dir.empty())) cfg.language = LanguageFromTag(shot_lang);
+    ActiveTextColumn() = ResolveLanguage(cfg.language).column;
     if (self_test) return RunSelfTest(cfg, exe_dir);
 
     if (!shots_dir.empty()) {
@@ -597,6 +653,8 @@ int main(int argc, char** argv) {
         const float top_h = 68.0f * sc;
         const float bot_h = 82.0f * sc;
 
+        ActiveTextColumn() = ResolveLanguage(cfg.language).column;
+
         ImGui_ImplSDLRenderer3_NewFrame();
         ImGui_ImplSDL3_NewFrame();
         ImGui::NewFrame();
@@ -606,9 +664,9 @@ int main(int argc, char** argv) {
 
         ImDrawList* fg_dl = ImGui::GetForegroundDrawList();
         bool quit_req = false;
-        DrawTopBar(fg_dl, vp_w, top_h, sc, font_bold_it, font_reg, !pads.empty(), cfg.language, window, quit_req);
+        DrawTopBar(fg_dl, vp_w, top_h, sc, font_bold_it, font_reg, !pads.empty(), window, quit_req);
         if (quit_req) running = false;
-        DrawBottomTabBar(fg_dl, vp_w, vp_h, bot_h, sc, font_semi, cfg.language, active_tab);
+        DrawBottomTabBar(fg_dl, vp_w, vp_h, bot_h, sc, font_semi, active_tab);
 
         std::string title_id;
         const std::string gstatus = DetectGameStatus(cfg.game_dir, title_id);
@@ -626,19 +684,19 @@ int main(int argc, char** argv) {
             ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.055f, 0.065f, 0.095f, 0.97f));
             ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.808f, 0.980f, 0.039f, 0.85f));
             ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 2.0f);
-            ImGui::PushFont(font_semi);
-            if (ImGui::Begin(L(cfg.language, "Selecionar pasta do UFC 4 (CUSA14209)", "Select UFC 4 Folder",
-                               "Seleccionar carpeta de UFC 4"),
+            ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(10.0f * sc, 7.0f * sc)); // room for a finger
+            ImGui::PushFont(font_semi, 20.0f * sc);
+            if (ImGui::Begin((std::string(T(Text::BrowserTitle)) + "###browser").c_str(),
                              &browser.open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize)) {
                 ImGui::TextWrapped("%s", browser.current.string().c_str());
-                if (ImGui::Button(".. (Subir)")) {
+                if (ImGui::Button(T(Text::BrowserUp))) {
                     if (browser.current.has_parent_path()) {
                         browser.current = browser.current.parent_path();
                         browser.Refresh();
                     }
                 }
                 ImGui::SameLine();
-                if (const char* home = std::getenv("HOME"); home && ImGui::Button("Home")) {
+                if (const char* home = std::getenv("HOME"); home && ImGui::Button(T(Text::BrowserHome))) {
                     browser.current = fs::path(home);
                     browser.Refresh();
                 }
@@ -652,21 +710,12 @@ int main(int argc, char** argv) {
                     browser.current = "/run/media";
                     browser.Refresh();
                 }
-                ImGui::SameLine();
                 std::error_code ec;
-                const bool here_ready = fs::is_regular_file(browser.current / "eboot.bin", ec);
-                if (here_ready) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.45f, 0.62f, 0.05f, 1.0f));
-                if (ImGui::Button(here_ready ? L(cfg.language, "USAR ESTA PASTA [UFC 4 PRONTO]",
-                                                 "USE THIS FOLDER [UFC 4 READY]", "USAR ESTA CARPETA [LISTO]")
-                                             : L(cfg.language, "Usar esta pasta", "Use this folder", "Usar carpeta"))) {
-                    cfg.game_dir = browser.current.string();
-                    SaveConfigAtomic(cfg);
-                    browser.open = false;
-                }
-                if (here_ready) ImGui::PopStyleColor();
-
                 ImGui::Separator();
-                ImGui::BeginChild("dir_list", ImVec2(0, -40.0f * sc), true);
+                ImGui::BeginChild("dir_list", ImVec2(0, -ImGui::GetFrameHeightWithSpacing()), true);
+                if (!browser.error.empty()) {
+                    ImGui::TextWrapped("%s%s", T(Text::BrowserError), browser.error.c_str());
+                }
                 if (nav_v != 0 && !browser.subdirs.empty()) {
                     browser.selected = (browser.selected + nav_v + static_cast<int>(browser.subdirs.size())) %
                                        static_cast<int>(browser.subdirs.size());
@@ -674,7 +723,7 @@ int main(int argc, char** argv) {
                 for (int i = 0; i < static_cast<int>(browser.subdirs.size()); ++i) {
                     const auto& d = browser.subdirs[i];
                     const bool is_game = fs::is_regular_file(d / "eboot.bin", ec);
-                    std::string lbl = d.filename().string() + (is_game ? "  [UFC 4 PRONTO]" : "/");
+                    std::string lbl = d.filename().string() + (is_game ? std::string("  ") + T(Text::BrowserReadyTag) : "/");
                     bool sel = (i == browser.selected);
                     if (ImGui::Selectable(lbl.c_str(), sel) || (sel && nav_ok)) {
                         browser.current = d;
@@ -684,13 +733,23 @@ int main(int argc, char** argv) {
                     }
                 }
                 ImGui::EndChild();
-                if (ImGui::Button(L(cfg.language, "Fechar (B / Esc)", "Close (B / Esc)", "Cerrar (B / Esc)"))) {
+                const bool here_ready = fs::is_regular_file(browser.current / "eboot.bin", ec);
+                if (here_ready) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.45f, 0.62f, 0.05f, 1.0f));
+                if (ImGui::Button(here_ready ? T(Text::BrowserUseReady)
+                                             : T(Text::BrowserUse))) {
+                    cfg.game_dir = browser.current.string();
+                    SaveConfigAtomic(cfg);
+                    browser.open = false;
+                }
+                if (here_ready) ImGui::PopStyleColor();
+                ImGui::SameLine();
+                if (ImGui::Button(T(Text::BrowserClose))) {
                     browser.open = false;
                 }
             }
             ImGui::End();
             ImGui::PopFont();
-            ImGui::PopStyleVar();
+            ImGui::PopStyleVar(2);
             ImGui::PopStyleColor(2);
         } else if (active_tab == Tab::Home) {
             // Faithful Inicio.png hero layout on left side
@@ -714,10 +773,9 @@ int main(int argc, char** argv) {
             bg_dl->AddRectFilled(ba, bb, box_hov ? IM_COL32(30, 34, 52, 240) : IM_COL32(20, 21, 36, 225));
             bg_dl->AddLine(ImVec2(ba.x, bb.y), ImVec2(bb.x, bb.y), kColLime, 2.5f * sc);
             bg_dl->AddText(font_reg, 15.0f * sc, ImVec2(ba.x + 19.0f * sc, ba.y + 7.0f * sc), kColMuted,
-                           L(cfg.language, "PASTA DO JOGO (PS4)", "GAME FOLDER (PS4)", "CARPETA DEL JUEGO (PS4)"));
+                           T(Text::GameFolderCaption));
             std::string gline = game_ok ? ("EA SPORTS UFC 4  ·  " + title_id)
-                                        : L(cfg.language, "Selecionar pasta CUSA14209...",
-                                            "Select CUSA14209 folder...", "Seleccionar carpeta CUSA14209...");
+                                        : T(Text::SelectGameFolder);
             bg_dl->AddText(font_semi, 23.0f * sc, ImVec2(ba.x + 19.0f * sc, ba.y + 30.0f * sc),
                            game_ok ? kColWhite : kColLime, gline.c_str());
             DrawIcon(bg_dl, Icon::Folder, ImVec2(bb.x - 54.0f * sc, ba.y + 18.0f * sc), 34.0f * sc, kColWhite, kColLime);
@@ -740,7 +798,7 @@ int main(int argc, char** argv) {
                             game_ok ? (btn_hov ? kColLimeHover : kColLime) : IM_COL32(95, 105, 85, 220));
 
             // Play triangle + JOGAR label
-            const char* play_txt = L(cfg.language, "JOGAR", "PLAY", "JUGAR");
+            const char* play_txt = T(Text::Play);
             const float play_fsz = 54.0f * sc;
             ImVec2 ptsz = font_bold_it->CalcTextSizeA(play_fsz, FLT_MAX, 0.0f, play_txt);
             float tri_s = 28.0f * sc;
@@ -760,17 +818,14 @@ int main(int argc, char** argv) {
 
             // Hint bar under JOGAR (ZERO F1 / START+SELECT!)
             const char* hints = !pads.empty()
-                ? L(cfg.language, "LB/RB  Trocar aba      A  Jogar / Selecionar      Y  Jogar",
-                    "LB/RB  Switch tab      A  Play / Select      Y  Play",
-                    "LB/RB  Cambiar pestaña      A  Jugar / Seleccionar      Y  Jugar")
-                : L(cfg.language, "Tab  Trocar aba      Enter  Jogar      F5  Iniciar",
-                    "Tab  Switch tab      Enter  Play      F5  Launch",
-                    "Tab  Cambiar pestaña      Enter  Jugar      F5  Iniciar");
+                ? T(Text::HintsPad)
+                : T(Text::HintsKeyboard);
             bg_dl->AddText(font_semi, 16.0f * sc, ImVec2(hx - 3.0f * sc, btn_y + btn_h + 23.0f * sc), kColWhite, hints);
 
             if (!status_msg.empty()) {
                 bg_dl->AddText(font_semi, 16.0f * sc, ImVec2(hx - 3.0f * sc, btn_y + btn_h + 43.0f * sc),
-                               kColLime, status_msg.c_str());
+                               kColLime,
+                               FitTextEnd(font_semi, 16.0f * sc, status_msg, vp_w - hx * 2.0f).c_str());
             }
         } else {
             // Secondary tabs: Abas.jpg faithful full-width crisp list with #CEFA0A selected row
@@ -778,62 +833,53 @@ int main(int argc, char** argv) {
             std::string tab_title;
 
             if (active_tab == Tab::Graphics) {
-                tab_title = L(cfg.language, "GRÁFICOS", "GRAPHICS", "GRÁFICOS");
+                tab_title = T(Text::GraphicsTitle);
                 rows.push_back({
-                    L(cfg.language, "Modo de exibição", "Display mode", "Modo de pantalla"),
-                    cfg.fullscreen ? L(cfg.language, "Tela cheia", "Fullscreen", "Pantalla completa")
-                                   : L(cfg.language, "Janela", "Windowed", "Ventana"),
-                    L(cfg.language, "Como o jogo ocupa a tela (recomendado Tela cheia no Game Mode).",
-                      "How the game fills the display.", "Cómo el juego ocupa la pantalla."),
+                    T(Text::DisplayMode),
+                    cfg.fullscreen ? T(Text::Fullscreen)
+                                   : T(Text::Windowed),
+                    T(Text::DisplayModeDesc),
                     true, [&](int) { cfg.fullscreen = !cfg.fullscreen; SaveConfigAtomic(cfg); }
                 });
                 rows.push_back({
-                    L(cfg.language, "Resolução da cena 3D", "3D scene resolution", "Resolución de la escena 3D"),
-                    cfg.scene_1080p ? L(cfg.language, "1920x1080 (PS4 Pro)", "1920x1080 (PS4 Pro)", "1920x1080 (PS4 Pro)")
-                                    : L(cfg.language, "1600x900 (PS4 base)", "1600x900 (base PS4)", "1600x900 (PS4 base)"),
-                    L(cfg.language, "1080p nativo real, ou 900p como no PS4 base (mais FPS, menos nitidez).",
-                      "Real native 1080p, or 900p as on a base PS4 (more FPS, less sharp).",
-                      "1080p nativo real, o 900p como en PS4 base (más FPS, menos nitidez)."),
+                    T(Text::SceneResolution),
+                    cfg.scene_1080p ? T(Text::Scene1080)
+                                    : T(Text::Scene900),
+                    T(Text::SceneResolutionDesc),
                     true, [&](int) { cfg.scene_1080p = !cfg.scene_1080p; SaveConfigAtomic(cfg); }
                 });
                 // Read again twice a second: the in-game menu may have changed it.
                 static int aniso16 = ReadGameSetting("aniso16");
-                static int antialiasing = ReadGameSetting("antialiasing");
+                static int antialiasing = ReadGameSetting("antialiasing", kAntiAliasingDefault);
                 static Uint64 settings_read = 0;
                 if (const Uint64 now = SDL_GetTicks(); now - settings_read > 500) {
                     aniso16 = ReadGameSetting("aniso16");
-                    antialiasing = std::clamp(ReadGameSetting("antialiasing"), 0, kAntiAliasingCount - 1);
+                    antialiasing = std::clamp(ReadGameSetting("antialiasing", kAntiAliasingDefault), 0, kAntiAliasingCount - 1);
                     settings_read = now;
                 }
                 const char* aa_names[kAntiAliasingCount] = {
-                    L(cfg.language, "MSAA 4x (original)", "MSAA 4x (original)", "MSAA 4x (original)"),
-                    "MSAA 2x", "SMAA", "FXAA", L(cfg.language, "Desligada", "Off", "Desactivado")};
+                    T(Text::MsaaOriginal),
+                    "MSAA 2x", "SMAA", "FXAA", T(Text::AntiAliasingOff)};
                 rows.push_back({
-                    L(cfg.language, "Suavização (anti-aliasing)", "Anti-aliasing", "Suavizado (anti-aliasing)"),
+                    T(Text::AntiAliasing),
                     aa_names[antialiasing],
-                    L(cfg.language, "MSAA 4x é o mais nítido e pesado; MSAA 2x, SMAA e FXAA aliviam a placa de vídeo.",
-                      "MSAA 4x is the sharpest and heaviest; MSAA 2x, SMAA and FXAA lighten the GPU load.",
-                      "MSAA 4x es el más nítido y pesado; MSAA 2x, SMAA y FXAA alivian la GPU."),
+                    T(Text::AntiAliasingDesc),
                     true, [&](int d) {
                         const int next = (antialiasing + (d < 0 ? kAntiAliasingCount - 1 : 1)) % kAntiAliasingCount;
                         if (WriteGameSetting("antialiasing", next)) antialiasing = next;
                     }
                 });
                 rows.push_back({
-                    L(cfg.language, "Filtro de textura", "Texture filtering", "Filtro de texturas"),
-                    aniso16 ? L(cfg.language, "Anisotrópico 16x", "Anisotropic 16x", "Anisotrópico 16x")
-                                      : L(cfg.language, "Original do jogo", "Game's own", "Original del juego"),
-                    L(cfg.language, "Original do jogo rende mais FPS; 16x deixa superfícies inclinadas mais nítidas.",
-                      "The game's own gives more FPS; 16x makes slanted surfaces sharper.",
-                      "El original da más FPS; 16x hace más nítidas las superfícies inclinadas."),
+                    T(Text::TextureFilter),
+                    aniso16 ? T(Text::Aniso16)
+                                      : T(Text::GameOwn),
+                    T(Text::TextureFilterDesc),
                     true, [&](int) { if (WriteGameSetting("aniso16", !aniso16)) aniso16 = !aniso16; }
                 });
                 rows.push_back({
-                    L(cfg.language, "Resolução de saída", "Output resolution", "Resolución de salida"),
+                    T(Text::OutputResolution),
                     std::to_string(cfg.internal_width) + "x" + std::to_string(cfg.internal_height),
-                    L(cfg.language, "Tamanho da janela e da interface; a cena 3D tem a opção acima.",
-                      "Size of the window and the interface; the 3D scene has the option above.",
-                      "Tamaño de la ventana y la interfaz; la escena 3D tiene la opción de arriba."),
+                    T(Text::OutputResolutionDesc),
                     true, [&](int d) {
                         if (cfg.internal_height == 1080) { cfg.internal_width = 1280; cfg.internal_height = 720; }
                         else { cfg.internal_width = 1920; cfg.internal_height = 1080; }
@@ -841,11 +887,10 @@ int main(int argc, char** argv) {
                     }
                 });
                 rows.push_back({
-                    L(cfg.language, "Limite de quadros", "Frame rate limit", "Limite de cuadros"),
-                    cfg.fps_limit == 0 ? L(cfg.language, "Desbloqueado", "Uncapped", "Desbloqueado")
+                    T(Text::FrameLimit),
+                    cfg.fps_limit == 0 ? T(Text::Uncapped)
                                        : (std::to_string(cfg.fps_limit) + " FPS"),
-                    L(cfg.language, "60 FPS real ou Desbloqueado; 30 FPS preservado como fallback.",
-                      "60 FPS real or Uncapped; 30 FPS fallback preserved.", "60 FPS real o Desbloqueado."),
+                    T(Text::FrameLimitDesc),
                     true, [&](int d) {
                         const int vals[] = {0, 60, 30};
                         int idx = cfg.fps_limit == 60 ? 1 : (cfg.fps_limit == 30 ? 2 : 0);
@@ -854,56 +899,48 @@ int main(int argc, char** argv) {
                     }
                 });
                 rows.push_back({
-                    L(cfg.language, "Frame Generation (FSR 3.1)", "Frame Generation (FSR 3.1)", "Generación de cuadros"),
-                    L(cfg.language, "Em breve", "Unavailable (presenter pending)", "No disponible"),
-                    L(cfg.language, "Ainda não disponível. O desempenho mostrado é sempre de quadros reais.",
-                      "Module 26: fsr-vulkan present, swapchain FG presenter not wired yet (real FPS target without FG).",
-                      "Modulo 26: integracion swapchain FG pendiente."),
+                    T(Text::FrameGen),
+                    T(Text::ComingSoon),
+                    T(Text::FrameGenDesc),
                     false, [&](int) {
                         cfg.frame_gen_fsr31 = false;
                         SaveConfigAtomic(cfg);
                     }
                 });
                 rows.push_back({
-                    L(cfg.language, "Qualidade gráfica", "Graphics preset", "Calidad gráfica"),
-                    L(cfg.language, "Alto (original PS4)", "High (PS4 native)", "Alto (PS4 nativo)"),
-                    L(cfg.language, "Preserva a integridade visual completa (pele, sangue, suor, sombras).",
-                      "Preserves full visual fidelity.", "Preserva la calidad visual completa."),
+                    T(Text::GraphicsPreset),
+                    T(Text::PresetHigh),
+                    T(Text::GraphicsPresetDesc),
                     false, [&](int) {}
                 });
             } else if (active_tab == Tab::Performance) {
-                tab_title = L(cfg.language, "DESEMPENHO", "PERFORMANCE", "RENDIMIENTO");
+                tab_title = T(Text::PerformanceTitle);
                 rows.push_back({
-                    L(cfg.language, "Leitura adiada de imagens", "Deferred image readback", "Lectura diferida de imágenes"),
-                    cfg.deferred_readback ? L(cfg.language, "Ativado (+5% FPS)", "Enabled (+5% FPS)", "Activado")
-                                          : L(cfg.language, "Desativado", "Disabled", "Desactivado"),
-                    L(cfg.language, "Adia readbacks de imagem até leitura real pela CPU (validado 240s no Ally).",
-                      "Defers image readbacks until CPU reads page.", "Difiere readbacks hasta lectura de CPU."),
+                    T(Text::DeferredReadback),
+                    cfg.deferred_readback ? T(Text::EnabledFps5)
+                                          : T(Text::Disabled),
+                    T(Text::DeferredReadbackDesc),
                     true, [&](int) { cfg.deferred_readback = !cfg.deferred_readback; SaveConfigAtomic(cfg); }
                 });
                 rows.push_back({
-                    L(cfg.language, "Leitura linear de imagens", "Linear readback (PR #41)", "Readback lineal"),
-                    cfg.readback_linear_s ? L(cfg.language, "Storage-only (Max FPS)", "Storage-only (Max FPS)", "Max FPS")
-                                          : L(cfg.language, "Todos (Compat. Carreira)", "All (Career Compat)", "Todos (Carrera)"),
-                    L(cfg.language, "Storage-only maximiza FPS em combate; 'Todos' + UFC-91 melhora compatibilidade no Carreira.",
-                      "Storage-only maximizes combat FPS; 'All' + UFC-91 improves Career compatibility.",
-                      "Storage-only maximiza FPS; 'Todos' mejora compatibilidad en Carrera."),
+                    T(Text::LinearReadback),
+                    cfg.readback_linear_s ? T(Text::LinearStorage)
+                                          : T(Text::LinearAll),
+                    T(Text::LinearReadbackDesc),
                     true, [&](int) { cfg.readback_linear_s = !cfg.readback_linear_s; SaveConfigAtomic(cfg); }
                 });
                 rows.push_back({
-                    L(cfg.language, "Escrita rápida na memória", "WriteStep + WriteWindow 256 B", "WriteWindow 256 B"),
-                    cfg.write_window ? L(cfg.language, "Ativado (256 B seguro)", "Enabled (256 B safe)", "Activado")
-                                     : L(cfg.language, "Desativado", "Disabled", "Desactivado"),
-                    L(cfg.language, "Elimina falso compartilhamento de 4 KiB sem risco de crash.",
-                      "Eliminates 4 KiB false sharing safely.", "Elimina falso compartimiento de 4 KiB."),
+                    T(Text::WriteWindow),
+                    cfg.write_window ? T(Text::Enabled256)
+                                     : T(Text::Disabled),
+                    T(Text::WriteWindowDesc),
                     true, [&](int) { cfg.write_window = !cfg.write_window; cfg.write_step = cfg.write_window; SaveConfigAtomic(cfg); }
                 });
                 rows.push_back({
-                    L(cfg.language, "Núcleos auxiliares da CPU", "Draw prep workers", "Workers de preparacion"),
-                    (cfg.prep_workers < 0 ? std::string(L(cfg.language, "Automático", "Automatic", "Automático"))
+                    T(Text::PrepWorkers),
+                    (cfg.prep_workers < 0 ? std::string(T(Text::Automatic))
                                              : std::to_string(cfg.prep_workers)),
-                    L(cfg.language, "4 workers venceu em 240s no Z1 Extreme (69-71 FPS vs 66 FPS com 0).",
-                      "4 workers won 240s benchmark on Z1 Extreme.", "4 workers gano el benchmark de 240s."),
+                    T(Text::PrepWorkersDesc),
                     true, [&](int d) {
                         const int vals[] = {4, 2, 0, 8};
                         int idx = 0;
@@ -913,13 +950,11 @@ int main(int argc, char** argv) {
                     }
                 });
                 rows.push_back({
-                    L(cfg.language, "Preparar shaders ao abrir", "Prepare shaders at start", "Preparar shaders al abrir"),
+                    T(Text::WarmShaders),
                     (cfg.driver_pipeline_cache && cfg.parallel_warmup)
-                        ? L(cfg.language, "Ativado (boot rápido)", "Enabled (fast boot)", "Activado")
-                        : L(cfg.language, "Desativado", "Disabled", "Desactivado"),
-                    L(cfg.language, "Salva VkPipelineCache por driver/GPU e aquece pipelines em paralelo/background.",
-                      "Saves per-driver VkPipelineCache and warms pipelines in parallel/background.",
-                      "Guarda VkPipelineCache y precalienta pipelines en paralelo."),
+                        ? T(Text::EnabledFastBoot)
+                        : T(Text::Disabled),
+                    T(Text::WarmShadersDesc),
                     true, [&](int) {
                         bool on = !(cfg.driver_pipeline_cache && cfg.parallel_warmup);
                         cfg.driver_pipeline_cache = on;
@@ -928,62 +963,53 @@ int main(int argc, char** argv) {
                     }
                 });
                 rows.push_back({
-                    L(cfg.language, "Economia de energia da CPU", "Timer Sleep (TDP saving)", "Timer Sleep"),
-                    cfg.timer_sleep ? L(cfg.language, "Ativado (0 us spin)", "Enabled (0 us spin)", "Activado")
-                                    : L(cfg.language, "Desativado", "Disabled", "Desactivado"),
-                    L(cfg.language, "Zero-spin UMA: libera energia termica para a GPU RDNA3 em 20W/15W.",
-                      "UMA zero-spin: frees APU power budget for RDNA3 GPU.", "Libera potência para la GPU RDNA3."),
+                    T(Text::TimerSleep),
+                    cfg.timer_sleep ? T(Text::EnabledNoSpin)
+                                    : T(Text::Disabled),
+                    T(Text::TimerSleepDesc),
                     true, [&](int) { cfg.timer_sleep = !cfg.timer_sleep; SaveConfigAtomic(cfg); }
                 });
                 rows.push_back({
-                    L(cfg.language, "Compressão de cor da GPU (DCC)", "GPU colour compression (DCC)", "Compresión de color de la GPU (DCC)"),
-                    cfg.radv_dcc_opt ? L(cfg.language, "Ativado (+6.3% 1% low)", "Enabled (+6.3% 1% low)", "Activado")
-                                     : L(cfg.language, "Desativado", "Disabled", "Desactivado"),
-                    L(cfg.language, "Ativa compressao DCC em hardware nos alvos 4x MSAA (reduz P99 em 1.3 ms no Ally).",
-                      "Enables hardware DCC on 4x MSAA render targets (-1.3 ms P99 on Ally).",
-                      "Activa compresion DCC en hardware en 4x MSAA."),
+                    T(Text::Dcc),
+                    cfg.radv_dcc_opt ? T(Text::EnabledLow63)
+                                     : T(Text::Disabled),
+                    T(Text::DccDesc),
                     true, [&](int) { cfg.radv_dcc_opt = !cfg.radv_dcc_opt; SaveConfigAtomic(cfg); }
                 });
                 rows.push_back({
-                    L(cfg.language, "Shaders com MAD fundido", "Fused MAD shaders", "Shaders con MAD fusionado"),
-                    cfg.fused_mad ? L(cfg.language, "Ativado", "Enabled", "Activado")
-                                  : L(cfg.language, "Desativado", "Disabled", "Desactivado"),
-                    L(cfg.language, "Uma instrucao por MAD do PS4 (~1% de FPS). Trocar refaz o cache de shaders.",
-                      "One instruction per PS4 mad (~1% FPS). Changing it rebuilds the shader cache.",
-                      "Una instruccion por MAD de PS4 (~1% FPS). Cambiarlo rehace la cache de shaders."),
+                    T(Text::FusedMad),
+                    cfg.fused_mad ? T(Text::Enabled)
+                                  : T(Text::Disabled),
+                    T(Text::FusedMadDesc),
                     true, [&](int) { cfg.fused_mad = !cfg.fused_mad; SaveConfigAtomic(cfg); }
                 });
                 rows.push_back({
-                    L(cfg.language, "Shaders Wave32 (RDNA3)", "Wave32 shaders (RDNA3)", "Shaders Wave32 (RDNA3)"),
-                    cfg.wave32_gfx ? L(cfg.language, "Ativado (menor P99)", "Enabled (lower P99)", "Activado")
-                                   : L(cfg.language, "Desativado (padrão)", "Disabled (default)", "Desactivado"),
-                    L(cfg.language, "Opt-in RDNA3 Wave32 para shaders sem subgroup ops (reduz P99 para 21.2 ms).",
-                      "Opt-in RDNA3 Wave32 for non-subgroup shaders.", "Opt-in RDNA3 Wave32."),
+                    T(Text::Wave32),
+                    cfg.wave32_gfx ? T(Text::EnabledP99)
+                                   : T(Text::DisabledDefault),
+                    T(Text::Wave32Desc),
                     true, [&](int) { cfg.wave32_gfx = !cfg.wave32_gfx; SaveConfigAtomic(cfg); }
                 });
                 rows.push_back({
-                    L(cfg.language, "Teste de profundidade antecipado", "Early depth test", "Prueba de profundidad anticipada"),
-                    cfg.early_z_5264 ? L(cfg.language, "Ativado (experimental)", "Enabled (experimental)", "Activado")
-                                     : L(cfg.language, "Desativado (padrão)", "Disabled (default)", "Desactivado"),
-                    L(cfg.language, "Opt-in experimental; desligado por padrão apos A/B no Z1 Extreme.",
-                      "Experimental opt-in; off by default after Ally A/B.", "Opt-in experimental."),
+                    T(Text::EarlyZ),
+                    cfg.early_z_5264 ? T(Text::EnabledExperimental)
+                                     : T(Text::DisabledDefault),
+                    T(Text::EarlyZDesc),
                     true, [&](int) { cfg.early_z_5264 = !cfg.early_z_5264; SaveConfigAtomic(cfg); }
                 });
             } else if (active_tab == Tab::Measurement) {
-                tab_title = L(cfg.language, "MEDIÇÃO", "BENCHMARK", "MEDICIÓN");
+                tab_title = T(Text::MeasurementTitle);
                 rows.push_back({
-                    L(cfg.language, "Modo Medição (telemetria 1 Hz)", "Measurement Mode (1 Hz)", "Modo Medición"),
-                    cfg.measurement_mode ? L(cfg.language, "Ativado", "Enabled", "Activado")
-                                         : L(cfg.language, "Desativado", "Disabled", "Desactivado"),
-                    L(cfg.language, "Grava frames.csv, telemetry.csv (GPU%/VRAM/GTT/W) e summary.json.",
-                      "Records frames.csv, telemetry.csv and summary.json.", "Graba telemetria completa."),
+                    T(Text::MeasureMode),
+                    cfg.measurement_mode ? T(Text::Enabled)
+                                         : T(Text::Disabled),
+                    T(Text::MeasureModeDesc),
                     true, [&](int) { cfg.measurement_mode = !cfg.measurement_mode; SaveConfigAtomic(cfg); }
                 });
                 rows.push_back({
-                    L(cfg.language, "Cenário A/B", "A/B Preset", "Escenario A/B"),
+                    T(Text::AbPreset),
                     PresetName(static_cast<MeasurePreset>(cfg.measure_preset)),
-                    L(cfg.language, "Alterna entre B1_opt, A_control, B2_prep0, B3_earlyz, C30_timing e D720_diag.",
-                      "Switch A/B benchmark presets.", "Cambiar escenario A/B."),
+                    T(Text::AbPresetDesc),
                     true, [&](int d) {
                         int p = cfg.measure_preset + (d < 0 ? -1 : 1);
                         if (p < 1) p = 7;
@@ -992,10 +1018,9 @@ int main(int argc, char** argv) {
                     }
                 });
                 rows.push_back({
-                    L(cfg.language, "Rótulo TDP do Ally", "Ally TDP label", "Etiqueta TDP"),
+                    T(Text::TdpLabel),
                     cfg.tdp_label,
-                    L(cfg.language, "Identifica o perfil de potência usado na pasta da medição (20W / 25W / 15W).",
-                      "Tags the power profile in measurement folders.", "Etiqueta el perfil TDP."),
+                    T(Text::TdpLabelDesc),
                     true, [&](int d) {
                         const char* tdps[] = {"20W", "25W", "15W"};
                         int idx = cfg.tdp_label == "25W" ? 1 : (cfg.tdp_label == "15W" ? 2 : 0);
@@ -1004,78 +1029,72 @@ int main(int argc, char** argv) {
                     }
                 });
                 rows.push_back({
-                    L(cfg.language, "Pasta de medições", "Measurements folder", "Carpeta de mediciones"),
+                    T(Text::MeasureFolder),
                     MeasurementsDir().string(),
-                    L(cfg.language, "Apenas dados técnicos sanitizados, sem saves ou arquivos do jogo.",
-                      "Sanitized technical telemetry only.", "Solo telemetria tecnica."),
+                    T(Text::MeasureFolderDesc),
                     false, [&](int) {}
                 });
             } else if (active_tab == Tab::Trophies) {
-                tab_title = L(cfg.language, "TROFÉUS E CHEATS", "TROPHIES & CHEATS", "TROFEOS Y TRUCOS");
+                tab_title = T(Text::TrophiesTitle);
                 fs::path tfile;
                 const auto unlocked = LoadUnlockedTrophies(tfile);
                 rows.push_back({
-                    L(cfg.language, "Conquistas locais", "Local achievements (Offline mode ON)", "Trofeos locales (Offline)"),
+                    T(Text::LocalTrophies),
                     std::to_string(unlocked.size()) + " / 28",
-                    L(cfg.language, "Conquistas online desbloqueiam por metas offline equivalentes + Platina automática.",
-                      "Online trophies unlock via offline equivalents + automatic Platinum.", "Trofeos offline con equivalentes."),
+                    T(Text::LocalTrophiesDesc),
                     false, [&](int) {}
                 });
                 static std::string career_info_cache;
-                if (career_info_cache.empty()) {
+                static int career_info_column = 0;
+                if (career_info_cache.empty() || career_info_column != ActiveTextColumn()) {
+                    career_info_column = ActiveTextColumn();
                     std::error_code ec_c;
                     if (fs::is_directory(CareerSaveSlotPath(), ec_c)) {
                         career_info_cache = RunCareerCheatToolSync(exe_dir, {"--inspect"});
                     } else {
-                        career_info_cache = L(cfg.language, "Nenhum CAREERSAVE0 encontrado", "No CAREERSAVE0 found", "Sin CAREERSAVE0");
+                        career_info_cache = T(Text::NoCareerSave);
                     }
                 }
                 rows.push_back({
-                    L(cfg.language, "Save do modo Carreira", "Career Save (Module 15 • CRC-64)", "Partida Carrera"),
+                    T(Text::CareerSave),
                     career_info_cache,
-                    L(cfg.language, "Pressione Confirmar para recarregar o status do save CAREERSAVE0.",
-                      "Press Confirm to refresh CAREERSAVE0 status.", "Pulsa Confirmar para actualizar."),
+                    T(Text::CareerSaveDesc),
                     false, [&](int) {
                         career_info_cache = RunCareerCheatToolSync(exe_dir, {"--inspect"});
                         status_msg = career_info_cache;
                     }
                 });
                 rows.push_back({
-                    L(cfg.language, "Cheat Carreira: +5.000 Pontos de Evolução", "Career Cheat: +5,000 Evolution Points", "Truco: +5.000 Puntos Evo"),
-                    L(cfg.language, "Aplicar (backup .bak)", "Apply (.bak backup)", "Aplicar"),
-                    L(cfg.language, "Adiciona 5.000 Pontos de Evolução no CAREERSAVE0 offline com CRC-64 e backup .bak.",
-                      "Adds 5,000 Evolution Points to offline CAREERSAVE0 with CRC-64 and .bak backup.",
-                      "Anade 5.000 puntos de evolucion con respaldo .bak."),
+                    T(Text::CheatAddEvo),
+                    T(Text::ApplyBackup),
+                    T(Text::CheatAddEvoDesc),
                     false, [&](int) {
                         status_msg = RunCareerCheatToolSync(exe_dir, {"--add-evo", "5000", "--offline"});
                         career_info_cache = RunCareerCheatToolSync(exe_dir, {"--inspect"});
                     }
                 });
                 rows.push_back({
-                    L(cfg.language, "Cheat Carreira: Definir 50.000 Pontos de Evolução", "Career Cheat: Set 50,000 Evolution Points", "Truco: 50.000 Puntos Evo"),
-                    L(cfg.language, "Aplicar (backup .bak)", "Apply (.bak backup)", "Aplicar"),
-                    L(cfg.language, "Define 50.000 Pontos de Evolução no CAREERSAVE0 offline (backup .bak automático).",
-                      "Sets 50,000 Evolution Points in offline CAREERSAVE0.", "Fija 50.000 puntos de evolucion."),
+                    T(Text::CheatSetEvo),
+                    T(Text::ApplyBackup),
+                    T(Text::CheatSetEvoDesc),
                     false, [&](int) {
                         status_msg = RunCareerCheatToolSync(exe_dir, {"--set-evo", "50000", "--offline"});
                         career_info_cache = RunCareerCheatToolSync(exe_dir, {"--inspect"});
                     }
                 });
                 rows.push_back({
-                    L(cfg.language, "Cheat Carreira: Atributos 100 (opcional)", "Career Cheat: Max 100 Ratings (optional)", "Truco: Atributos 100"),
-                    L(cfg.language, "Aplicar (backup .bak)", "Apply (.bak backup)", "Aplicar"),
-                    L(cfg.language, "Eleva os atributos de combate do lutador para 100 no CAREERSAVE0 offline.",
-                      "Sets fighter combat ratings to 100 in offline CAREERSAVE0.", "Atributos al 100."),
+                    T(Text::CheatRatings),
+                    T(Text::ApplyBackup),
+                    T(Text::CheatRatingsDesc),
                     false, [&](int) {
                         status_msg = RunCareerCheatToolSync(exe_dir, {"--max-ratings", "--offline"});
                         career_info_cache = RunCareerCheatToolSync(exe_dir, {"--inspect"});
                     }
                 });
                 rows.push_back({
-                    L(cfg.language, "Restaurar backup .bak do Carreira", "Restore Career .bak backup", "Restaurar respaldo .bak"),
-                    L(cfg.language, "Restaurar", "Restore", "Restaurar"),
-                    L(cfg.language, "Desfaz alterações de cheats restaurando o CAREERSAVE0.bak intacto.",
-                      "Restores CAREERSAVE0 from its .bak backup.", "Restaura CAREERSAVE0.bak."),
+                    T(Text::RestoreCareer),
+                    T(Text::Restore),
+                    T(Text::RestoreCareerDesc),
                     false, [&](int) {
                         status_msg = RunCareerCheatToolSync(exe_dir, {"--restore"});
                         career_info_cache = RunCareerCheatToolSync(exe_dir, {"--inspect"});
@@ -1084,90 +1103,83 @@ int main(int argc, char** argv) {
                 for (const auto& t : unlocked) {
                     std::string ts = t.unlocked_at.empty() ? "offline" : t.unlocked_at;
                     rows.push_back({
-                        std::string(L(cfg.language, "Troféu #", "Trophy #", "Trofeo #")) + std::to_string(t.id),
+                        std::string(T(Text::TrophyNumber)) + std::to_string(t.id),
                         ts,
-                        L(cfg.language, "Desbloqueado em gameplay local (CUSA14209).",
-                          "Unlocked in local gameplay (CUSA14209).", "Desbloqueado en partida local."),
+                        T(Text::TrophyDesc),
                         false, [&](int) {}
                     });
                 }
             } else if (active_tab == Tab::Controls) {
-                tab_title = L(cfg.language, "CONTROLES", "CONTROLS", "CONTROLES");
+                tab_title = T(Text::ControlsTitle);
                 rows.push_back({
-                    L(cfg.language, "Controles detectados (SDL3)", "Detected gamepads", "Mandos detectados"),
-                    pads.empty() ? L(cfg.language, "Nenhum (Teclado/Mouse)", "None (KB/Mouse)", "Ninguno")
+                    T(Text::Gamepads),
+                    pads.empty() ? T(Text::NoGamepads)
                                  : (std::to_string(pads.size()) + " (" +
                                     (SDL_GetGamepadName(pads[0]) ? SDL_GetGamepadName(pads[0]) : "Gamepad") + ")"),
-                    L(cfg.language, "Suporte nativo a ROG Ally, Xbox, DualSense e DualShock 4 via SDL3.",
-                      "Native ROG Ally, Xbox, DualSense and DualShock 4 support.", "Soporte nativo SDL3."),
+                    T(Text::GamepadsDesc),
                     false, [&](int) { scan_pads(); }
                 });
                 rows.push_back({
-                    L(cfg.language, "Vibração do controle", "Controller rumble", "Vibración"),
-                    cfg.vibration ? L(cfg.language, "Ativada", "Enabled", "Activada")
-                                  : L(cfg.language, "Desativada", "Disabled", "Desactivada"),
-                    L(cfg.language, "Feedback tatil durante golpes e quedas.",
-                      "Haptic feedback during strikes and takedowns.", "Vibración durante el combate."),
+                    T(Text::Rumble),
+                    cfg.vibration ? T(Text::RumbleOn)
+                                  : T(Text::RumbleOff),
+                    T(Text::RumbleDesc),
                     true, [&](int) { cfg.vibration = !cfg.vibration; SaveConfigAtomic(cfg); }
                 });
                 rows.push_back({
-                    L(cfg.language, "Volume geral", "Master volume", "Volumen general"),
+                    T(Text::Volume),
                     std::to_string(cfg.volume) + "%",
-                    L(cfg.language, "Ajusta o volume padrão de saída.", "Adjusts master volume.", "Ajusta el volumen."),
+                    T(Text::VolumeDesc),
                     true, [&](int d) {
                         cfg.volume = std::clamp(cfg.volume + (d < 0 ? -10 : 10), 0, 100);
                         SaveConfigAtomic(cfg);
                     }
                 });
             } else if (active_tab == Tab::System) {
-                tab_title = L(cfg.language, "SISTEMA", "SYSTEM", "SISTEMA");
+                tab_title = T(Text::SystemTitle);
                 rows.push_back({
-                    L(cfg.language, "Pasta do jogo de PS4 (CUSA14209)", "PS4 game folder", "Carpeta del juego"),
-                    cfg.game_dir.empty() ? L(cfg.language, "Selecionar...", "Select...", "Seleccionar...")
+                    T(Text::GameFolder),
+                    cfg.game_dir.empty() ? T(Text::SelectEllipsis)
                                          : cfg.game_dir,
-                    L(cfg.language, "Abre o seletor interno de pastas operável por controle, touch ou mouse.",
-                      "Opens the in-app controller/touch folder browser.", "Abre el selector de carpetas."),
+                    T(Text::GameFolderDesc),
                     false, [&](int) { browser.Open(cfg.game_dir); }
                 });
                 rows.push_back({
-                    L(cfg.language, "Adicionar à Steam (com capas UFC 4)", "Add to Steam (with cover art)", "Anadir a Steam"),
-                    L(cfg.language, "Executar", "Run", "Ejecutar"),
-                    L(cfg.language, "Cria atalho Non-Steam em shortcuts.vdf (com backup .bak) e instala capas.",
-                      "Adds Non-Steam shortcut with .bak backup and installs cover art.",
-                      "Crea acceso directo Non-Steam con portadas."),
+                    T(Text::AddToSteam),
+                    T(Text::Run),
+                    T(Text::AddToSteamDesc),
                     false, [&](int) {
                         status_msg = steam::AddToSteamLinux(exe_dir, WritableBaseDir());
                     }
                 });
                 rows.push_back({
-                    L(cfg.language, "Idioma", "Language", "Idioma"),
-                    cfg.language == 1 ? "English" : (cfg.language == 2 ? "Español" : "Português (BR)"),
-                    L(cfg.language, "Idioma da interface do launcher e do jogo.",
-                      "Launcher and game interface language.", "Idioma de la interfaz."),
+                    T(Text::LanguageRow),
+                    LanguageOptionName(cfg.language),
+                    T(Text::LanguageDesc) + DescribeDetectedLanguage(),
                     true, [&](int d) {
-                        cfg.language = (cfg.language + (d < 0 ? 2 : 1)) % 3;
+                        const int n = static_cast<int>(std::size(kLanguageOrder));
+                        const int at = static_cast<int>(std::find(kLanguageOrder, kLanguageOrder + n, cfg.language) - kLanguageOrder);
+                        cfg.language = kLanguageOrder[(at + (d < 0 ? n - 1 : 1)) % n];
+                        status_msg.clear();
                         SaveConfigAtomic(cfg);
                     }
                 });
                 rows.push_back({
-                    L(cfg.language, "Validar pasta extraída (sem duplicar)", "Validate game folder (in-place)", "Validar carpeta"),
-                    L(cfg.language, "Verificar", "Verify", "Verificar"),
-                    L(cfg.language, "Valida eboot.bin e sce_sys/param.sfo via Modulo 13 com zero copias extras.",
-                      "Validates eboot.bin and sce_sys/param.sfo in-place via Module 13.", "Valida la carpeta in-place."),
+                    T(Text::ValidateFolder),
+                    T(Text::Verify),
+                    T(Text::ValidateFolderDesc),
                     false, [&](int) {
                         if (cfg.game_dir.empty()) {
-                            status_msg = L(cfg.language, "Selecione a pasta do jogo primeiro.", "Select game folder first.", "Selecciona la carpeta.");
+                            status_msg = T(Text::SelectFolderFirst);
                         } else {
                             status_msg = RunPkgToolSync(exe_dir, {"--import-folder", cfg.game_dir});
                         }
                     }
                 });
                 rows.push_back({
-                    L(cfg.language, "Validar arquivos .pkg (Downloads)", "Validate .pkg files (Downloads)", "Validar archivos .pkg"),
-                    L(cfg.language, "Planejar", "Plan", "Planificar"),
-                    L(cfg.language, "Verifica cabecalho PS4 PKG, Title ID e espaco em disco; NUNCA apaga PKGs.",
-                      "Validates PS4 PKG header, Title ID and free space; NEVER deletes PKGs.",
-                      "Valida PKG PS4 y espacio; NUNCA borra los PKG."),
+                    T(Text::ValidatePkg),
+                    T(Text::Plan),
+                    T(Text::ValidatePkgDesc),
                     false, [&](int) {
                         std::vector<std::string> pkgs;
                         std::error_code ec;
@@ -1181,8 +1193,7 @@ int main(int argc, char** argv) {
                             }
                         }
                         if (pkgs.empty()) {
-                            status_msg = L(cfg.language, "Nenhum arquivo .pkg encontrado em ~/Downloads.",
-                                           "No .pkg files found in ~/Downloads.", "No se encontraron .pkg.");
+                            status_msg = T(Text::NoPkg);
                         } else {
                             std::vector<std::string> args = {"--validate"};
                             for (const auto& p : pkgs) args.push_back(p);
@@ -1193,10 +1204,9 @@ int main(int argc, char** argv) {
                     }
                 });
                 rows.push_back({
-                    L(cfg.language, "Runtime detectado", "Detected runtime", "Runtime detectado"),
-                    rt_bin.empty() ? L(cfg.language, "Ausente", "Missing", "Faltante") : rt_bin.filename().string(),
-                    L(cfg.language, "Binario nativo Linux com PGO + LTO + x86-64-v3 + UFC-89/90/91.",
-                      "Native Linux binary with PGO + LTO + x86-64-v3 + UFC-89/90/91.", "Binario nativo Linux."),
+                    T(Text::RuntimeRow),
+                    rt_bin.empty() ? T(Text::Missing) : rt_bin.filename().string(),
+                    T(Text::RuntimeDesc),
                     false, [&](int) {}
                 });
                 static bool confirm_clear_cache = false;
@@ -1204,18 +1214,15 @@ int main(int argc, char** argv) {
                 char cache_buf[64];
                 std::snprintf(cache_buf, sizeof(cache_buf), "%.1f MiB", cache_mib);
                 rows.push_back({
-                    L(cfg.language, "Limpar cache de shaders", "Clear shader/driver cache (Module 11)", "Limpiar cache de shaders"),
+                    T(Text::ClearCache),
                     confirm_clear_cache
-                        ? L(cfg.language, "Confirmar limpeza?", "Confirm clear?", "Confirmar?")
-                        : (std::string(cache_buf) + L(cfg.language, " (Limpar)", " (Clear)", " (Limpiar)")),
-                    L(cfg.language, "Remove apenas user/cache (SPIR-V + VkPipelineCache). Nunca altera saves ou trofeus.",
-                      "Removes user/cache only. Never touches saves or trophies.",
-                      "Elimina solo user/cache. Nunca toca partidas ni trofeos."),
+                        ? T(Text::ConfirmClear)
+                        : (std::string(cache_buf) + T(Text::ClearSuffix)),
+                    T(Text::ClearCacheDesc),
                     false, [&](int) {
                         if (!confirm_clear_cache) {
                             confirm_clear_cache = true;
-                            status_msg = L(cfg.language, "Pressione novamente para confirmar a limpeza do cache.",
-                                           "Press again to confirm shader cache cleanup.", "Pulsa de nuevo para confirmar.");
+                            status_msg = T(Text::PressAgainClear);
                         } else {
                             confirm_clear_cache = false;
                             status_msg = ClearShaderCacheSafe();
@@ -1223,10 +1230,9 @@ int main(int argc, char** argv) {
                     }
                 });
                 rows.push_back({
-                    L(cfg.language, "Pasta de saves e cache", "Saves & cache folder", "Carpeta de datos"),
+                    T(Text::DataFolder),
                     WritableBaseDir().string(),
-                    L(cfg.language, "Seus saves ficam isolados em ~/.local/share/UFC4MONS/user/savedata.",
-                      "Saves are stored safely in ~/.local/share/UFC4MONS/user/savedata.", "Tus partidas guardadas."),
+                    T(Text::DataFolderDesc),
                     false, [&](int) {}
                 });
             }
@@ -1322,28 +1328,43 @@ int main(int argc, char** argv) {
                 bg_dl->AddRectFilled(ImVec2(right + 8.0f * sc, y), ImVec2(right + 12.0f * sc, y + thumb), kColLime);
             }
 
+            if (!shots_dir.empty() && selected_row[ti] == 0) {
+                const auto width = [&](ImFont* font, float size, const std::string& t) {
+                    return font->CalcTextSizeA(size * sc, FLT_MAX, 0.0f, t.c_str()).x;
+                };
+                const auto report = [&](const char* what, const std::string& text) {
+                    std::printf("UFC4MONS shots: %s does not fit: %s\n", what, text.c_str());
+                };
+                if (pad_x + width(font_bold_it, 58.0f, tab_title) > counter_x - csz.x - 20.0f * sc) report("title", tab_title);
+                for (const RowItem& row : rows) {
+                    const float label = pad_x + 22.0f * sc + width(font_semi, 21.0f, row.label);
+                    if (row.has_arrows && label > arrow_l - 16.0f * sc) report("label", row.label);
+                    if (width(font_semi, 21.0f, row.value) >
+                        (row.has_arrows ? arrow_r - arrow_l - 48.0f * sc : right - 60.0f * sc - label)) report("value", row.value);
+                    if (font_semi->CalcTextSizeA(18.0f * sc, FLT_MAX, right - pad_x, row.desc.c_str()).y > 50.0f * sc)
+                        report("help", row.desc);
+                }
+            }
+
             // Help of the selected row, then a status or navigation line
             const float desc_y = vp_h - bot_h - 86.0f * sc;
             if (count > 0) {
                 bg_dl->AddText(font_semi, 18.0f * sc, ImVec2(pad_x + 2.0f * sc, desc_y), kColWhite,
                                rows[selected_row[ti]].desc.c_str(), nullptr, right - pad_x);
             }
-            const char* nav = L(cfg.language, "Use as setas, o direcional ou a roda do mouse para navegar.",
-                                "Use the arrows, the D-pad or the mouse wheel to navigate.",
-                                "Usa las flechas, la cruceta o la rueda del ratón para navegar.");
+            const char* nav = T(Text::NavHelp);
             bg_dl->AddText(font_reg, 16.0f * sc, ImVec2(pad_x + 2.0f * sc, vp_h - bot_h - 34.0f * sc),
-                           status_msg.empty() ? kColMuted : kColLime, status_msg.empty() ? nav : status_msg.c_str());
+                           status_msg.empty() ? kColMuted : kColLime, status_msg.empty() ? nav
+                                              : FitTextEnd(font_reg, 16.0f * sc, status_msg, right - pad_x).c_str());
         }
 
         if (trigger_launch) {
             trigger_launch = false;
             if (!game_ok) {
-                status_msg = L(cfg.language, "Selecione a pasta CUSA14209 (eboot.bin) antes de jogar.",
-                               "Select the CUSA14209 folder first.", "Selecciona la carpeta del juego.");
+                status_msg = T(Text::SelectBeforePlay);
                 browser.Open(cfg.game_dir);
             } else if (rt_bin.empty()) {
-                status_msg = L(cfg.language, "Runtime sacredfire-game não encontrado.",
-                               "Runtime binary not found.", "Runtime no encontrado.");
+                status_msg = T(Text::RuntimeNotFound);
             } else {
                 SaveConfigAtomic(cfg);
                 SDL_HideWindow(window);
@@ -1353,10 +1374,10 @@ int main(int argc, char** argv) {
                 if (!lr.error.empty()) {
                     status_msg = lr.error;
                 } else if (!lr.run_dir.empty()) {
-                    status_msg = std::string(L(cfg.language, "Sessão encerrada (código ", "Session ended (code ", "Sesión finalizada (")) +
+                    status_msg = std::string(T(Text::SessionEnded)) +
                                  std::to_string(lr.exit_code) + ") -> " + lr.run_dir;
                 } else {
-                    status_msg = std::string(L(cfg.language, "Jogo encerrado (código ", "Game exited (code ", "Juego cerrado (")) +
+                    status_msg = std::string(T(Text::GameExited)) +
                                  std::to_string(lr.exit_code) + ")";
                 }
             }
@@ -1367,16 +1388,29 @@ int main(int argc, char** argv) {
         SDL_RenderClear(renderer);
         ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer);
         if (!shots_dir.empty()) {
-            // Two frames per tab: the first one may still upload font glyphs.
+            // Two frames per picture: the first one may still upload font glyphs.
             static int shot_frame = 0;
+            static bool at_end = false; // the last row of the list is selected
             if (shot_frame % 2 == 1) {
+                const int ti = static_cast<int>(active_tab);
+                const std::string name = browser.open ? (at_end ? "browser_list" : "browser")
+                                                      : std::to_string(ti) + (at_end ? "_end" : "");
                 if (SDL_Surface* shot = SDL_RenderReadPixels(renderer, nullptr)) {
-                    const fs::path png = shots_dir / (std::to_string(static_cast<int>(active_tab)) + ".png");
-                    SDL_SavePNG(shot, png.string().c_str());
+                    SDL_SavePNG(shot, (shots_dir / (name + ".png")).string().c_str());
                     SDL_DestroySurface(shot);
                 }
-                if (static_cast<int>(active_tab) + 1 == static_cast<int>(Tab::Count)) break;
-                switch_tab(1);
+                if (browser.open) {
+                    if (at_end) break;
+                    at_end = true;
+                    browser.Open(browser.current.parent_path().string());
+                } else if (!at_end && active_tab != Tab::Home) {
+                    at_end = true;
+                    selected_row[ti] = 1000; // clamped to the last row
+                } else if (at_end = false; ti + 1 < static_cast<int>(Tab::Count)) {
+                    switch_tab(1);
+                } else {
+                    browser.Open(cfg.game_dir);
+                }
             }
             ++shot_frame;
         }

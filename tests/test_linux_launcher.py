@@ -1,5 +1,7 @@
 from pathlib import Path
+import os
 import socket
+import subprocess
 import sys
 import tempfile
 import threading
@@ -182,6 +184,41 @@ class ServerLifecycleTests(unittest.TestCase):
             cancel.set()
             worker.join(5)
             self.assertFalse(worker.is_alive())
+
+
+class Ufc4LanguageTests(unittest.TestCase):
+    """System language and BB_LANGUAGE of the UFC 4 launcher, as its --self-test prints them."""
+    binary = ROOT / 'out/gpu/ufc4mons-launcher'
+
+    def self_test_line(self, lang, config=None):
+        with tempfile.TemporaryDirectory() as folder:
+            if config is not None:
+                (Path(folder) / 'UFC4MONS').mkdir()
+                (Path(folder) / 'UFC4MONS/ufc4mons_config.ini').write_text(f'language={config}\n')
+            env = {k: v for k, v in os.environ.items() if k != 'LANGUAGE' and not k.startswith('LC_')}
+            env.update(HOME=folder, XDG_DATA_HOME=folder, LANG=lang)
+            out = subprocess.run([self.binary, '--self-test'], env=env, capture_output=True, text=True, timeout=60)
+        return next(line for line in out.stdout.splitlines() if ' language=' in line)
+
+    def setUp(self):
+        if not self.binary.is_file():
+            self.skipTest('Needs the ufc4mons-launcher build')
+
+    def test_new_install_follows_the_system(self):
+        for lang, code, game in (('pt_BR', 'pt_BR', 17), ('pt_PT', 'pt_BR', 17), ('en_US', 'en', 1),
+                                 ('es_MX', 'es_419', 20), ('es_ES', 'es_ES', 3), ('fr_FR', 'fr', 2),
+                                 ('de_DE', 'de', 4), ('it_IT', 'it', 5), ('ja_JP', 'en', 1)):
+            with self.subTest(lang=lang):
+                line = self.self_test_line(lang + '.UTF-8')
+                self.assertIn(f'language=-1 system={lang} -> {code} ', line)
+                self.assertTrue(line.endswith(f'BB_LANGUAGE={game}'), line)
+
+    def test_saved_language_wins_over_the_system(self):
+        for saved, code, game in ((0, 'pt_BR', 17), (1, 'en', 1), (2, 'es_419', 20)):
+            with self.subTest(saved=saved):
+                line = self.self_test_line('de_DE.UTF-8', saved)
+                self.assertIn(f'language={saved} system=de_DE -> {code} ', line)
+                self.assertTrue(line.endswith(f'BB_LANGUAGE={game}'), line)
 
 
 if __name__ == '__main__':

@@ -2,6 +2,8 @@
 // UFC4MONS External Launcher — configuration, game validation, runtime launch & Ally telemetry.
 #pragma once
 
+#include "ufc4mons_i18n.h"
+
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -48,7 +50,7 @@ enum class MeasurePreset : int {
 
 struct Config {
     int schema_version = 1;
-    int language = 0; // 0 = PT-BR, 1 = EN, 2 = ES
+    int language = kLangAuto; // Language in ufc4mons_i18n.h
     std::string game_dir;
     std::string runtime_path; // optional override; auto-detected beside launcher if empty
 
@@ -157,10 +159,10 @@ inline fs::path GameSettingsPath() {
 /// Options kept only in the game's settings file, so the launcher and the in-game menu always
 /// show the same choice: "aniso16" (forced 16x filtering; 0: the game's own) and "antialiasing"
 /// (BbSettings::AntiAliasing: 0 MSAA 4x, 1 MSAA 2x, 2 SMAA, 3 FXAA, 4 off).
-inline int ReadGameSetting(const std::string& key) {
+inline int ReadGameSetting(const std::string& key, int fallback = 0) {
     std::ifstream f(GameSettingsPath());
     std::string line;
-    int value = 0;
+    int value = fallback;
     while (std::getline(f, line)) {
         if (line.rfind(key + "=", 0) == 0) {
             value = std::atoi(line.c_str() + key.size() + 1);
@@ -197,6 +199,7 @@ inline bool WriteGameSetting(const std::string& key, int value) {
 }
 
 inline constexpr int kAntiAliasingCount = 5;
+inline constexpr int kAntiAliasingDefault = 2; // SMAA, as in BbSettings
 
 inline fs::path MeasurementsDir() {
     return WritableBaseDir() / "measurements";
@@ -328,7 +331,7 @@ inline Config LoadConfig() {
         auto as_int = [&](int def) {
             try { return std::stoi(v); } catch (...) { return def; }
         };
-        if (k == "language") cfg.language = std::clamp(as_int(0), 0, 2);
+        if (k == "language") cfg.language = std::clamp(as_int(kLangAuto), static_cast<int>(kLangAuto), kLangCount - 1);
         else if (k == "game_dir") cfg.game_dir = v;
         else if (k == "runtime_path") cfg.runtime_path = v;
         else if (k == "internal_width") cfg.internal_width = as_int(1920);
@@ -406,7 +409,7 @@ inline std::map<std::string, std::string> BuildRuntimeEnv(const Config& cfg,
     env["SHADPS4_BC_MODE"] = "3";
     env["MESA_SHADER_CACHE_MAX_SIZE"] = "4G";
     env["BB_USER_NAME"] = "Player 1";
-    env["BB_LANGUAGE"] = cfg.language == 1 ? "1" : (cfg.language == 2 ? "20" : "20");
+    env["BB_LANGUAGE"] = std::to_string(ResolveLanguage(cfg.language).game_language);
 
     env["BB_INTERNAL_WIDTH"] = std::to_string(cfg.internal_width);
     env["BB_INTERNAL_HEIGHT"] = std::to_string(cfg.internal_height);
@@ -706,7 +709,7 @@ inline bool EnsureGamePrepared(const std::string& game_dir, const fs::path& exe_
 #ifndef _WIN32
     const fs::path support = ResolveSupportRoot(exe_dir);
     if (support.empty()) {
-        err_out = "Scripts de preparacao (prepare.py / aerolib.inl) nao encontrados.";
+        err_out = T(Text::PrepareMissing);
         return false;
     }
     const std::string py_code =
@@ -737,17 +740,17 @@ inline bool EnsureGamePrepared(const std::string& game_dir, const fs::path& exe_
         int status = 0;
         waitpid(pid, &status, 0);
         if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
-            err_out = "Falha na preparacao do binario do jogo (python3 prepare.py).";
+            err_out = T(Text::PrepareFailed);
             return false;
         }
     } else {
-        err_out = "fork() falhou durante a preparacao.";
+        err_out = std::string(T(Text::StartFailed)) + " (fork).";
         return false;
     }
     tls_loads_out = ParseTlsLoadsFromLinkJson(cache_dir_out / "link.json");
     return fs::is_regular_file(cache_dir_out / "boot-linked.bin", ec);
 #else
-    err_out = "Cache de preparacao ausente.";
+    err_out = T(Text::PrepareCacheMissing);
     return false;
 #endif
 }
@@ -823,7 +826,7 @@ inline LaunchResult LaunchRuntimeSync(const Config& cfg, const fs::path& runtime
     buf.push_back('\0');
     if (!CreateProcessA(nullptr, buf.data(), nullptr, nullptr, FALSE, 0, nullptr,
                         runtime_bin.parent_path().string().c_str(), &si, &pi)) {
-        res.error = "CreateProcess failed (" + std::to_string(GetLastError()) + ")";
+        res.error = std::string(T(Text::StartFailed)) + " (" + std::to_string(GetLastError()) + ")";
         return res;
     }
     WaitForSingleObject(pi.hProcess, INFINITE);
@@ -876,7 +879,7 @@ inline LaunchResult LaunchRuntimeSync(const Config& cfg, const fs::path& runtime
         waitpid(pid, &status, 0);
         res.exit_code = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
     } else {
-        res.error = "fork() failed";
+        res.error = std::string(T(Text::StartFailed)) + " (fork).";
     }
     if (telem_thread.joinable()) {
         stop_telem.store(true, std::memory_order_relaxed);
@@ -954,16 +957,16 @@ inline std::string RunPkgToolSync(const fs::path& exe_dir, const std::vector<std
 #ifdef _WIN32
     (void)exe_dir;
     (void)args;
-    return "Validador PKG disponivel no Linux.";
+    return T(Text::ToolLinuxOnly);
 #else
     const fs::path support = ResolveSupportRoot(exe_dir);
     std::error_code ec;
     fs::path script = support.empty() ? fs::path() : (support / "tools" / "ufc4_pkg_installer.py");
     if (script.empty() || !fs::is_regular_file(script, ec)) {
-        return "tools/ufc4_pkg_installer.py nao encontrado.";
+        return std::string(T(Text::ToolNotFound)) + "tools/ufc4_pkg_installer.py";
     }
     int pipefd[2];
-    if (pipe(pipefd) != 0) return "Falha ao criar pipe.";
+    if (pipe(pipefd) != 0) return std::string(T(Text::StartFailed)) + " (pipe).";
     pid_t pid = fork();
     if (pid == 0) {
         close(pipefd[0]);
@@ -991,8 +994,7 @@ inline std::string RunPkgToolSync(const fs::path& exe_dir, const std::vector<std
     int st = 0;
     if (pid > 0) waitpid(pid, &st, 0);
     while (!output.empty() && (output.back() == '\n' || output.back() == '\r')) output.pop_back();
-    if (output.size() > 140) output.resize(140);
-    return output.empty() ? "Validacao concluida." : output;
+    return output.empty() ? T(Text::ToolDone) : TranslateToolOutput(output);
 #endif
 }
 
@@ -1014,14 +1016,14 @@ inline std::string ClearShaderCacheSafe() {
     const fs::path base = WritableBaseDir() / "user";
     const fs::path cdir = base / "cache";
     if (!fs::is_directory(cdir, ec)) {
-        return "Cache de shaders ja esta vazio.";
+        return T(Text::ClearCacheEmpty);
     }
     // Module 11 safety: strictly operate inside user/cache; never touch savedata or trophies.
     uint64_t removed_files = 0;
     for (const auto& e : fs::directory_iterator(cdir, ec)) {
         removed_files += fs::remove_all(e.path(), ec);
     }
-    return "Cache limpo (" + std::to_string(removed_files) + " itens removidos; saves e trofeus intactos).";
+    return T(Text::ClearCacheDone) + std::to_string(removed_files) + ".";
 }
 
 inline fs::path CareerSaveSlotPath() {
@@ -1032,16 +1034,16 @@ inline std::string RunCareerCheatToolSync(const fs::path& exe_dir, const std::ve
 #ifdef _WIN32
     (void)exe_dir;
     (void)args;
-    return "Cheats offline disponiveis no Linux.";
+    return T(Text::ToolLinuxOnly);
 #else
     const fs::path support = ResolveSupportRoot(exe_dir);
     std::error_code ec;
     fs::path script = support.empty() ? fs::path() : (support / "tools" / "ufc4_career_cheats.py");
     if (script.empty() || !fs::is_regular_file(script, ec)) {
-        return "tools/ufc4_career_cheats.py nao encontrado.";
+        return std::string(T(Text::ToolNotFound)) + "tools/ufc4_career_cheats.py";
     }
     int pipefd[2];
-    if (pipe(pipefd) != 0) return "Falha ao criar pipe.";
+    if (pipe(pipefd) != 0) return std::string(T(Text::StartFailed)) + " (pipe).";
     pid_t pid = fork();
     if (pid == 0) {
         close(pipefd[0]);
@@ -1070,8 +1072,7 @@ inline std::string RunCareerCheatToolSync(const fs::path& exe_dir, const std::ve
     int st = 0;
     if (pid > 0) waitpid(pid, &st, 0);
     while (!output.empty() && (output.back() == '\n' || output.back() == '\r')) output.pop_back();
-    if (output.size() > 140) output.resize(140);
-    return output.empty() ? "Concluido." : output;
+    return output.empty() ? T(Text::ToolDone) : TranslateToolOutput(output);
 #endif
 }
 
