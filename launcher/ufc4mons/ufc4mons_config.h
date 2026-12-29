@@ -69,14 +69,14 @@ struct Config {
     bool write_window = true;
     int write_window_max_bytes = 256; // Proven safe threshold (5/5 runs zero crash)
     bool timer_sleep = true;          // BB_TIMER_SLEEP=1 (cgodoi 00ec5f26)
-    int timer_spin_us = 200;
+    int timer_spin_us = 0;            // 0 us on handheld APU saves TDP watts for RDNA3 GPU
     bool guest_mxcsr = true;          // BB_GUEST_MXCSR=1 (cgodoi 96cb18d0)
     bool bp5240_first_page = true;    // BB_BP5240=1 (GNSB 321fb39d / shadPS4 #5240)
     bool depth_as_color_reuse = true; // !BB_DEPTH_COLOR_ALWAYS (cgodoi 4ee1acf1)
     bool readback_linear_s = true;    // BB_READBACK_LINEAR_ONLY=s (GNSB PR #41; false = 'a' for Career compat)
     bool deferred_readback = true;    // BB_DEFERRED_READBACK=1 (GNSB UFC-91)
     bool early_z_5264 = false;        // BB_BP5264=1 (shadPS4 #5264 opt-in)
-    int prep_workers = 4;             // Bloodborne PC / A/B validated: 4 (0/2/4/8/-1)
+    int prep_workers = 2;             // 240s Ally 20W record: 7.42 us/draw, 42.09 1% low, 97.7% GPU
 
     // Audio & Controller
     int volume = 100;
@@ -348,7 +348,11 @@ inline std::map<std::string, std::string> BuildRuntimeEnv(const Config& cfg,
     env["BB_PRESENT_MODE"] = "Mailbox";
     env["BB_VBLANK_HZ"] = "480";
     env["BB_FLIP_RATE"] = "0";
-    env["BB_PREUPLOAD"] = "1";
+    env["BB_PREUPLOAD"] = "0";
+    env["BB_COPY_THREADS"] = "1";
+    env["BB_PIPE_SPIN_US"] = "0";
+    env["BB_GPU_SPIN_US"] = "0";
+    env["BB_RECORD_SPIN_US"] = "0";
     env["BB_HONEST_LABELS"] = "1";
     env["BB_COPY_GPU_BUFFERS"] = "1";
     env["BB_READBACKS"] = "2";

@@ -78,6 +78,61 @@ PRESETS = {
         "BB_TIMER_SLEEP": "1", "BB_TIMER_SPIN_US": "200", "BB_BP5264": "0",
         "BB_INTERNAL_WIDTH": "1920", "BB_INTERNAL_HEIGHT": "1080",
     },
+    "E1_nohonest": {
+        "BB_WRITE_WINDOW": "1", "BB_WRITE_WINDOW_MAX_BYTES": "256", "BB_WRITE_STEP": "1",
+        "BB_READBACK_LINEAR_ONLY": "s", "BB_DEFERRED_READBACK": "1",
+        "BB_HONEST_LABELS": "0",
+        "BB_PREP_WORKERS": "4",
+        "BB_TIMER_SLEEP": "1", "BB_TIMER_SPIN_US": "200", "BB_BP5264": "0",
+        "BB_INTERNAL_WIDTH": "1920", "BB_INTERNAL_HEIGHT": "1080",
+    },
+    "E2_tdp_lean": {
+        "BB_WRITE_WINDOW": "1", "BB_WRITE_WINDOW_MAX_BYTES": "256", "BB_WRITE_STEP": "1",
+        "BB_READBACK_LINEAR_ONLY": "s", "BB_DEFERRED_READBACK": "1",
+        "BB_HONEST_LABELS": "0", "BB_FRAMES_AHEAD": "3",
+        "BB_PREP_WORKERS": "2",
+        "BB_TIMER_SLEEP": "1", "BB_TIMER_SPIN_US": "50", "BB_BP5264": "0",
+        "BB_INTERNAL_WIDTH": "1920", "BB_INTERNAL_HEIGHT": "1080",
+    },
+    "E3_honest_fa3": {
+        "BB_WRITE_WINDOW": "1", "BB_WRITE_WINDOW_MAX_BYTES": "256", "BB_WRITE_STEP": "1",
+        "BB_READBACK_LINEAR_ONLY": "s", "BB_DEFERRED_READBACK": "1",
+        "BB_HONEST_LABELS": "1", "BB_FRAMES_AHEAD": "3",
+        "BB_PREP_WORKERS": "2",
+        "BB_TIMER_SLEEP": "1", "BB_TIMER_SPIN_US": "50", "BB_BP5264": "0",
+        "BB_INTERNAL_WIDTH": "1920", "BB_INTERNAL_HEIGHT": "1080",
+    },
+    "E4_zero_spin": {
+        "BB_WRITE_WINDOW": "1", "BB_WRITE_WINDOW_MAX_BYTES": "256", "BB_WRITE_STEP": "1",
+        "BB_READBACK_LINEAR_ONLY": "s", "BB_DEFERRED_READBACK": "1",
+        "BB_HONEST_LABELS": "1",
+        "BB_PREP_WORKERS": "4",
+        "BB_TIMER_SLEEP": "1", "BB_TIMER_SPIN_US": "0",
+        "BB_PIPE_SPIN_US": "0", "BB_GPU_SPIN_US": "0", "BB_RECORD_SPIN_US": "0",
+        "BB_BP5264": "0",
+        "BB_INTERNAL_WIDTH": "1920", "BB_INTERNAL_HEIGHT": "1080",
+    },
+    "E5_zero_spin_p2": {
+        "BB_WRITE_WINDOW": "1", "BB_WRITE_WINDOW_MAX_BYTES": "256", "BB_WRITE_STEP": "1",
+        "BB_READBACK_LINEAR_ONLY": "s", "BB_DEFERRED_READBACK": "1",
+        "BB_HONEST_LABELS": "1",
+        "BB_PREP_WORKERS": "2",
+        "BB_TIMER_SLEEP": "1", "BB_TIMER_SPIN_US": "0",
+        "BB_PIPE_SPIN_US": "0", "BB_GPU_SPIN_US": "0", "BB_RECORD_SPIN_US": "0",
+        "BB_BP5264": "0",
+        "BB_INTERNAL_WIDTH": "1920", "BB_INTERNAL_HEIGHT": "1080",
+    },
+    "E6_uma_lean": {
+        "BB_WRITE_WINDOW": "1", "BB_WRITE_WINDOW_MAX_BYTES": "256", "BB_WRITE_STEP": "1",
+        "BB_READBACK_LINEAR_ONLY": "s", "BB_DEFERRED_READBACK": "1",
+        "BB_HONEST_LABELS": "1",
+        "BB_PREUPLOAD": "0", "BB_COPY_THREADS": "1",
+        "BB_PREP_WORKERS": "2",
+        "BB_TIMER_SLEEP": "1", "BB_TIMER_SPIN_US": "0",
+        "BB_PIPE_SPIN_US": "0", "BB_GPU_SPIN_US": "0", "BB_RECORD_SPIN_US": "0",
+        "BB_BP5264": "0",
+        "BB_INTERNAL_WIDTH": "1920", "BB_INTERNAL_HEIGHT": "1080",
+    },
     "C_inplace": {
         "BB_GUEST_IN_PLACE": "1", "BB_GUEST_GPU_MEMORY": "1",
         "BB_WRITE_WINDOW": "0", "BB_WRITE_STEP": "0",
@@ -157,6 +212,7 @@ def analyze_run(run_dir: Path, min_draws: int = 500):
         "tick_wait_ms": round(avg_tw, 2),
         "avg_draws": round(avg_dr, 1),
         "gpu_busy_pct": round(sum(x["gpu_busy_pct"] for x in ctel) / len(ctel), 1) if ctel else -1,
+        "gpu_mhz": round(sum(x.get("gpu_mhz", 0) for x in ctel) / len(ctel), 0) if ctel else -1,
         "vram_max_mib": round(max(x["vram_mib"] for x in ctel), 0) if ctel else -1,
         "gtt_max_mib": round(max(x["gtt_mib"] for x in ctel), 0) if ctel else -1,
         "power_w": round(sum(x["power_w"] for x in ctel) / len(ctel), 2) if ctel else -1,
@@ -223,7 +279,7 @@ def run_one(name: str, binary: Path, extra_env: dict, combat_seconds: int = 40, 
 
     with open(run_dir / "runtime.log", "w") as logf, open(run_dir / "telemetry.csv", "w", newline="") as tf:
         tw = csv.writer(tf)
-        tw.writerow(["t_s", "gpu_busy_pct", "vram_mib", "gtt_mib", "power_w"])
+        tw.writerow(["t_s", "gpu_busy_pct", "gpu_mhz", "vram_mib", "gtt_mib", "power_w"])
         p = subprocess.Popen(cmd, env=env, stdout=logf, stderr=subprocess.STDOUT)
         try:
             while p.poll() is None:
@@ -232,10 +288,11 @@ def run_one(name: str, binary: Path, extra_env: dict, combat_seconds: int = 40, 
                 if dt - last_tel >= 1.0:
                     last_tel = dt
                     gpu = read_int("/sys/class/drm/card1/device/gpu_busy_percent")
+                    gmhz = read_int("/sys/class/hwmon/hwmon4/freq1_input") / 1e6
                     vram = read_int("/sys/class/drm/card1/device/mem_info_vram_used") / (1024 * 1024)
                     gtt = read_int("/sys/class/drm/card1/device/mem_info_gtt_used") / (1024 * 1024)
                     pw = read_int("/sys/class/hwmon/hwmon4/power1_average") / 1e6
-                    tw.writerow([f"{dt:.1f}", gpu, f"{vram:.1f}", f"{gtt:.1f}", f"{pw:.2f}"])
+                    tw.writerow([f"{dt:.1f}", gpu, f"{gmhz:.0f}", f"{vram:.1f}", f"{gtt:.1f}", f"{pw:.2f}"])
                     tf.flush()
                     # Check if we entered real 3D fight (combat assets in log OR sustained draws >= 650)
                     if combat_start is None and frames_csv.exists():
