@@ -7,22 +7,29 @@ Strict safety rules (docs/15_CAREER_CHEATS.md):
 - Validates Title ID (CUSA14209 / CUSA14204), INDEX/DATA extents, and EA CRC-64/WE checksums
   (poly 0x42f0e1eba9ea3693, init ~0, xorout ~0 — verified 8/8 against CUSA14209 28.00).
 - Always creates an atomic .bak backup of CAREERSAVE0 before any mutation and writes atomically.
-- Supports Evolution Points (AvailableRatingCash) and optional fighter attribute cap (opt-in).
+- Evolution Points and money live in the career database (fran_tk_active_data, zlib), in the
+  FighterGrowthManager and UserFighter tables; both checked on the game's own career screen
+  (tools/qa_career_cheats.py). career_fighter_data's AvailableRatingCash is ignored by the game.
 """
 from __future__ import annotations
 
 import argparse
 from dataclasses import dataclass
+import hashlib
 import json
 from pathlib import Path
 import re
 import shutil
 import struct
 import sys
+import zlib
 
 SUPPORTED_TITLES = frozenset({"CUSA14209", "CUSA14204"})
 TITLE_RE = re.compile(r"CUSA\d{5}")
 MAX_EVO_POINTS = 99_999
+MAX_MONEY = 99_999_999
+#: field -> (table with one record, words in the record, fields, word of the value), 28.00.
+DB_FIELDS = {"evo": (b"FighterGrowthManager", 15, 16, 13), "money": (b"UserFighter", 31, 59, 16)}
 CRC64_POLY = 0x42F0E1EBA9EA3693
 MASK64 = 0xFFFFFFFFFFFFFFFF
 
@@ -67,6 +74,7 @@ class CareerInspection:
     title_id: str
     fighter_name: str
     evo_points: int | None
+    money: int | None
     wins: int | None
     losses: int | None
     entries_count: int
@@ -151,6 +159,33 @@ def _rebuild_career_fighter_entry(cfd_raw: bytes, new_json: bytes) -> bytes:
     return outer_hdr + new_payload
 
 
+def _open_database(raw: bytes) -> bytearray:
+    try:
+        return bytearray(zlib.decompress(raw[32:]))
+    except zlib.error as exc:
+        raise CareerSaveError(f"Career database is not readable: {exc}") from exc
+
+
+def _pack_database(raw: bytes, db: bytes) -> bytes:
+    payload = raw[24:32] + zlib.compress(db, 6)
+    return struct.pack("<I", len(payload) + 8) + raw[4:16] + struct.pack("<Q", ea_crc64(payload)) + payload
+
+
+def _field_offset(db: bytes, field: str) -> int:
+    """Where a value is, found by its table's name and shape; anything unexpected is refused."""
+    name, words, fields, index = DB_FIELDS[field]
+    found = [m.start() for m in re.finditer(rb"(?<![A-Za-z0-9_.])" + name + rb"\0{60}", db)]
+    if len(found) != 1:
+        raise CareerSaveError(f"Table {name.decode()} found {len(found)} times (1 expected).")
+    head = db.find(b"BSFT", found[0], found[0] + 400)
+    if head < 0:
+        raise CareerSaveError(f"Table {name.decode()} has no layout.")
+    layout = struct.unpack_from(">8I", db, head)
+    if (layout[3], layout[4], layout[5]) != (words, 1, fields):
+        raise CareerSaveError(f"Table {name.decode()} has another layout: {layout[3:6]}.")
+    return head + 32 + 4 * fields + 4 * index
+
+
 def inspect_slot(slot_dir: Path | str) -> CareerInspection:
     root = Path(slot_dir).resolve()
     if not root.is_dir():
@@ -169,6 +204,7 @@ def inspect_slot(slot_dir: Path | str) -> CareerInspection:
     crc_total = 0
     fighter_name = "Unknown"
     evo_points = None
+    money = None
     wins = None
     losses = None
     has_cfd = False
@@ -190,12 +226,15 @@ def inspect_slot(slot_dir: Path | str) -> CareerInspection:
             has_cfd = True
             _, jbytes, _ = _extract_fighter_json(ent.raw_bytes)
             jtxt = jbytes.decode("utf-8", errors="ignore")
-            if m_evo := re.search(r'"AvailableRatingCash"\s*:\s*(-?\d+)', jtxt):
-                evo_points = int(m_evo.group(1))
             if m_w := re.search(r'"Wins"\s*:\s*(\d+)', jtxt):
                 wins = int(m_w.group(1))
             if m_l := re.search(r'"Losses"\s*:\s*(\d+)', jtxt):
                 losses = int(m_l.group(1))
+
+        if ent.name == "fran_tk_active_data":
+            db = _open_database(ent.raw_bytes)
+            evo_points = struct.unpack_from(">I", db, _field_offset(db, "evo"))[0]
+            money = struct.unpack_from(">I", db, _field_offset(db, "money"))[0]
 
     write_ok = has_cfd and evo_points is not None and crc_total > 0 and crc_ok == crc_total
     return CareerInspection(
@@ -203,6 +242,7 @@ def inspect_slot(slot_dir: Path | str) -> CareerInspection:
         title_id=title_id,
         fighter_name=fighter_name,
         evo_points=evo_points,
+        money=money,
         wins=wins,
         losses=losses,
         entries_count=len(entries),
@@ -212,9 +252,21 @@ def inspect_slot(slot_dir: Path | str) -> CareerInspection:
     )
 
 
+def _edited_mark(slot: Path) -> Path:
+    """Beside the slot: the checksum of what the last cheat wrote."""
+    return slot.parent / f".{slot.name}.cheat"
+
+
+def _checksum(slot: Path) -> str:
+    return hashlib.sha256((slot / "DATA").read_bytes()).hexdigest()
+
+
 def backup_slot(slot_dir: Path | str) -> Path:
     info = inspect_slot(slot_dir)
     bak_dir = info.slot_dir.parent / f"{info.slot_dir.name}.bak"
+    mark = _edited_mark(info.slot_dir)
+    if bak_dir.is_dir() and mark.is_file() and mark.read_text() == _checksum(info.slot_dir):
+        return bak_dir  # another cheat on top of one: the backup stays the save without cheats
     tmp_dir = info.slot_dir.parent / f".{info.slot_dir.name}.bak.tmp"
     if tmp_dir.exists():
         shutil.rmtree(tmp_dir)
@@ -247,6 +299,7 @@ def apply_career_cheat(
     offline_confirmed: bool = False,
     set_evo_points: int | None = None,
     add_evo_points: int | None = None,
+    set_money: int | None = None,
     max_ratings: bool = False,
 ) -> dict:
     if not offline_confirmed:
@@ -267,43 +320,44 @@ def apply_career_cheat(
     if not (0 <= new_evo <= MAX_EVO_POINTS):
         raise CareerSaveError(f"Evolution points out of domain [0, {MAX_EVO_POINTS}]: {new_evo}")
 
+    new_money = info.money if set_money is None else set_money
+    if not (0 <= new_money <= MAX_MONEY):
+        raise CareerSaveError(f"Money out of domain [0, {MAX_MONEY}]: {new_money}")
+
     bak_dir = backup_slot(info.slot_dir)
     entries = _parse_index_and_data(info.slot_dir)
     modified = False
     for ent in entries:
-        if ent.name == "career_fighter_data":
+        if ent.name == "career_fighter_data" and max_ratings:
             _, jbytes, _ = _extract_fighter_json(ent.raw_bytes)
-            jtxt = jbytes.decode("utf-8")
-            jtxt_new, count = re.subn(
-                r'("AvailableRatingCash"\s*:\s*)-?\d+',
-                rf"\g<1>{new_evo}",
-                jtxt,
-                count=1,
+            jtxt_new = re.sub(
+                r'("Rating_(?!Placeholder_|CutSusceptibility)[A-Za-z0-9_]+"\s*:\s*)\d+',
+                r"\g<1>100",
+                jbytes.decode("utf-8"),
             )
-            if count != 1:
-                raise CareerSaveError("Failed to locate unique AvailableRatingCash field.")
-            if max_ratings:
-                jtxt_new = re.sub(
-                    r'("Rating_(?!Placeholder_|CutSusceptibility)[A-Za-z0-9_]+"\s*:\s*)\d+',
-                    r"\g<1>100",
-                    jtxt_new,
-                )
             ent.raw_bytes = _rebuild_career_fighter_entry(ent.raw_bytes, jtxt_new.encode("utf-8"))
+        if ent.name == "fran_tk_active_data":
+            db = _open_database(ent.raw_bytes)
+            struct.pack_into(">I", db, _field_offset(db, "evo"), new_evo)
+            struct.pack_into(">I", db, _field_offset(db, "money"), new_money)
+            ent.raw_bytes = _pack_database(ent.raw_bytes, bytes(db))
             modified = True
-            break
     if not modified:
-        raise CareerSaveError("career_fighter_data entry not found.")
+        raise CareerSaveError("fran_tk_active_data entry not found.")
 
     _write_index_and_data_atomic(info.slot_dir, entries)
     verified = inspect_slot(info.slot_dir)
-    if verified.crc_verified != verified.crc_total or verified.evo_points != new_evo:
+    if verified.crc_verified != verified.crc_total or (verified.evo_points, verified.money) != (new_evo, new_money):
         restore_slot(info.slot_dir)
         raise CareerSaveError("Post-write CRC/value verification failed; rolled back from .bak.")
+    _edited_mark(info.slot_dir).write_text(_checksum(info.slot_dir))
     return {
         "slot_dir": str(verified.slot_dir),
         "fighter_name": verified.fighter_name,
         "old_evo_points": info.evo_points,
         "new_evo_points": verified.evo_points,
+        "old_money": info.money,
+        "new_money": verified.money,
         "max_ratings_applied": max_ratings,
         "crc_verified": f"{verified.crc_verified}/{verified.crc_total}",
         "backup_dir": str(bak_dir),
@@ -319,7 +373,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--offline", action="store_true", help="Confirm offline Career mode (required for edits)")
     ap.add_argument("--set-evo", type=int, default=None, help="Set Evolution Points (0..99999)")
     ap.add_argument("--add-evo", type=int, default=None, help="Add Evolution Points")
-    ap.add_argument("--max-ratings", action="store_true", help="Set all fighter Rating_* attributes to 100")
+    ap.add_argument("--set-money", type=int, default=None, help="Set career money (0..99999999)")
+    ap.add_argument("--max-ratings", action="store_true", help="Set the Rating_* copies to 100 (the game ignores them)")
     ap.add_argument("--json", action="store_true", help="Output JSON")
     ns = ap.parse_args(argv)
     try:
@@ -331,19 +386,21 @@ def main(argv: list[str] | None = None) -> int:
             rest = restore_slot(ns.slot_dir)
             print(f"OK: save restaurado de .bak para {rest}")
             return 0
-        if ns.set_evo is not None or ns.add_evo is not None or ns.max_ratings:
+        if ns.set_evo is not None or ns.add_evo is not None or ns.set_money is not None or ns.max_ratings:
             res = apply_career_cheat(
                 ns.slot_dir,
                 offline_confirmed=ns.offline,
                 set_evo_points=ns.set_evo,
                 add_evo_points=ns.add_evo,
+                set_money=ns.set_money,
                 max_ratings=ns.max_ratings,
             )
             if ns.json:
                 print(json.dumps(res, indent=2, ensure_ascii=False))
             else:
                 print(
-                    f"OK: {res['fighter_name']} Evo {res['old_evo_points']} -> {res['new_evo_points']} "
+                    f"OK: {res['fighter_name']} Evo {res['old_evo_points']} -> {res['new_evo_points']}, "
+                    f"$ {res['old_money']} -> {res['new_money']} "
                     f"(CRC {res['crc_verified']}, backup .bak salvo)"
                 )
             return 0
@@ -353,6 +410,7 @@ def main(argv: list[str] | None = None) -> int:
             "title_id": info.title_id,
             "fighter_name": info.fighter_name,
             "evo_points": info.evo_points,
+            "money": info.money,
             "wins": info.wins,
             "losses": info.losses,
             "entries_count": info.entries_count,
@@ -363,7 +421,7 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps(out, indent=2, ensure_ascii=False))
         else:
             print(
-                f"{info.fighter_name} ({info.title_id}) | Evo={info.evo_points} | "
+                f"{info.fighter_name} ({info.title_id}) | Evo={info.evo_points} | ${info.money} | "
                 f"W-L={info.wins}-{info.losses} | CRC {info.crc_verified}/{info.crc_total}"
             )
         return 0

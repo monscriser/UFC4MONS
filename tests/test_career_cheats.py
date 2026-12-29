@@ -36,7 +36,21 @@ class TestCareerCheatsEditor(unittest.TestCase):
         self.assertEqual(cv_crc, 0xC4C5A6E8FA7C386F)
         cv_raw = struct.pack("<QQQ", len(cv_payload) + 8, 0x18F49F286035BE00, cv_crc) + cv_payload
 
+        db = bytearray(b"FrTk" + bytes(60))
+        for field, value in (("evo", 5), ("money", 189800)):
+            name, words, fields, index = ufc4_career_cheats.DB_FIELDS[field]
+            db += name.ljust(188, b"\0")
+            size = 32 + 4 * fields + 4 * words
+            db += struct.pack(">8I", 0x42534654, size, size, words, 1, fields, fields + 8, 1)
+            db += bytes(4 * fields)
+            record = [0] * words
+            record[index] = value
+            db += struct.pack(f">{words}I", *record)
+        db_raw = ufc4_career_cheats._pack_database(
+            bytes(4) + struct.pack("<I", 8) + bytes(16) + struct.pack("<II", 2, 0x5E), bytes(db))
+
         entries = [
+            ufc4_career_cheats.IndexEntry("fran_tk_active_data", b"fran_tk_active_data".ljust(32, b"\x00"), [], db_raw),
             ufc4_career_cheats.IndexEntry("__ContainerVersion", b"__ContainerVersion".ljust(32, b"\x00"), [], cv_raw),
             ufc4_career_cheats.IndexEntry("career_fighter_data", b"career_fighter_data".ljust(32, b"\x00"), [], cfd_raw),
         ]
@@ -50,21 +64,28 @@ class TestCareerCheatsEditor(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             slot = self._make_fake_career_slot(Path(td))
             info = ufc4_career_cheats.inspect_slot(slot)
-            self.assertEqual(info.evo_points, 2850)
+            self.assertEqual(info.evo_points, 5)
+            self.assertEqual(info.money, 189800)
             self.assertTrue(info.write_supported)
 
             res = ufc4_career_cheats.apply_career_cheat(
                 slot, offline_confirmed=True, set_evo_points=25000, max_ratings=True
             )
             self.assertEqual(res["new_evo_points"], 25000)
-            self.assertEqual(res["crc_verified"], "2/2")
+            self.assertEqual(res["crc_verified"], "3/3")
 
             after = ufc4_career_cheats.inspect_slot(slot)
             self.assertEqual(after.evo_points, 25000)
 
+            # A second cheat must not replace the backup of the save without cheats.
+            ufc4_career_cheats.apply_career_cheat(slot, offline_confirmed=True, set_money=50_000_000)
+            both = ufc4_career_cheats.inspect_slot(slot)
+            self.assertEqual((both.evo_points, both.money), (25000, 50_000_000))
+
             ufc4_career_cheats.restore_slot(slot)
             restored = ufc4_career_cheats.inspect_slot(slot)
-            self.assertEqual(restored.evo_points, 2850)
+            self.assertEqual(restored.evo_points, 5)
+            self.assertEqual(restored.money, 189800)
 
     def test_blocks_online_and_bounds(self):
         with tempfile.TemporaryDirectory() as td:
@@ -73,6 +94,8 @@ class TestCareerCheatsEditor(unittest.TestCase):
                 ufc4_career_cheats.apply_career_cheat(slot, offline_confirmed=False, set_evo_points=5000)
             with self.assertRaises(ufc4_career_cheats.CareerSaveError):
                 ufc4_career_cheats.apply_career_cheat(slot, offline_confirmed=True, set_evo_points=500000)
+            with self.assertRaises(ufc4_career_cheats.CareerSaveError):
+                ufc4_career_cheats.apply_career_cheat(slot, offline_confirmed=True, set_money=-1)
 
     def test_blocks_unknown_title(self):
         with tempfile.TemporaryDirectory() as td:

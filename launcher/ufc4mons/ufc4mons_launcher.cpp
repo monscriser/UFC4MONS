@@ -1096,11 +1096,11 @@ int main(int argc, char** argv) {
                     }
                 });
                 rows.push_back({
-                    T(Text::CheatRatings),
+                    T(Text::CheatMoney),
                     T(Text::ApplyBackup),
-                    T(Text::CheatRatingsDesc),
+                    T(Text::CheatMoneyDesc),
                     false, [&](int) {
-                        status_msg = RunCareerCheatToolSync(exe_dir, {"--max-ratings", "--offline"});
+                        status_msg = RunCareerCheatToolSync(exe_dir, {"--set-money", "50000000", "--offline"});
                         career_info_cache = RunCareerCheatToolSync(exe_dir, {"--inspect"});
                     }
                 });
