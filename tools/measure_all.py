@@ -52,11 +52,12 @@ def number(path, scale=1.0):
 
 
 def game_pid():
+    """The process with the most threads: the runtime also has small helpers of the same name."""
+    found = []
     for name in ("sacredfire", "sacredfire-game"):
-        out = subprocess.run(["pgrep", "-xn", name], capture_output=True, text=True).stdout.split()
-        if out:
-            return int(out[0])
-    return None
+        for pid in subprocess.run(["pgrep", "-x", name], capture_output=True, text=True).stdout.split():
+            found.append((len(list(Path(f"/proc/{pid}/task").glob("*"))), int(pid)))
+    return max(found)[1] if found else None
 
 
 def thread_ticks(pid):
