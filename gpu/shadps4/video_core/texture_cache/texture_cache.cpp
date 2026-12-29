@@ -225,7 +225,7 @@ bool ShouldReadBackLinear(const ImageInfo& info, bool target) {
     static const int only = [] {
         const char* env = std::getenv("BB_READBACK_LINEAR_ONLY");
         if (!env || !env[0]) {
-            return 0; // 'a' = all (safe default until A/B visually verified on UFC 4)
+            return 1; // 's' = storage-only + width<=8 (A/B & visually validated on UFC 4; '=a' restores all)
         }
         return env[0] == 's' ? 1 : (env[0] == 'r' ? 2 : 0);
     }();
