@@ -26,6 +26,10 @@ int runtime_memory_is_mapped(uintptr_t address, uint64_t size);
 /* The CPU is about to write the range outside guest code (a file read): tells the GPU side. */
 void runtime_memory_note_write(uintptr_t address, uint64_t size);
 void runtime_memory_note_cpu_write(uintptr_t address, uint64_t size);
+/* ufc4mons: a guest memcpy (src) or memset (src NULL) onto pages the GPU wrote, done by the GPU
+ * side without a page fault; 0 when it is left to the caller. */
+int runtime_memory_gpu_copy(void *dst, const void *src, int value, uint64_t size);
+void runtime_memory_set_gpu_copy_hook(int (*hook)(uintptr_t dst, const void *src, int value, uint64_t size));
 /* bbport (frame stats): a guest thread was blocked `ns` in the runtime (0 cond, 1 mutex, 2 sema, 3 sleep). */
 void runtime_wait_note(int kind, uint64_t ns);
 void runtime_wait_report(double frames);
@@ -72,6 +76,8 @@ uintptr_t runtime_content_resolve(const char *name);
 void runtime_content_report(void);
 /* Optional DLC and store item unlock patches and AppContent add-on hooks (ufc4_addcont.c). */
 void u4_addon_manager_init(void);
+/* Effects switched off by the launcher (ufc4_graphics.c). */
+void ufc4_graphics_install(void);
 uintptr_t ufc4_content_resolve(const char *name);
 /* Loaded guest image, published by probe.c for built-in image patches. */
 extern unsigned char *runtime_guest_image;

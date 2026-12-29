@@ -45,6 +45,7 @@ extern "C" int runtime_memory_vma_info(uintptr_t address, int* prot, int* type, 
 extern "C" int runtime_memory_direct_phys(uintptr_t address, uint64_t* phys, uintptr_t* end);
 
 extern "C" void runtime_memory_read_backing(uintptr_t address, void* data, uint64_t size);
+extern "C" int runtime_memory_write_backing(uintptr_t address, const void* data, uint64_t size);
 
 namespace VideoCore {
 
@@ -360,6 +361,21 @@ std::atomic<u64> window_barred_faults{0}, window_unuploaded_bytes{0};
 // locks), so the GPU thread reads it under this lock as well: a read without it walked a tree
 // node freed meanwhile (host fault in DownloadMemory, Career's fighter editor on Windows).
 WaitWatch::SharedMutex gpu_ranges_mutex{"gpu_ranges_mutex"};
+/// ufc4mons (BB_EXACT_COPY): readbacks between taking their GPU ranges and writing them back
+/// (under gpu_ranges_mutex): CopyOverGpuPage leaves their pages alone.
+std::vector<std::pair<VAddr, VAddr>> active_downloads;
+std::atomic<u64> exact_copies{0}, exact_copy_bytes{0}, exact_copy_refused{0}, exact_pages{0};
+struct ActiveDownload {
+    const std::pair<VAddr, VAddr> range;
+    ActiveDownload(VAddr begin, VAddr end) : range{begin, end} {
+        std::unique_lock lk{gpu_ranges_mutex};
+        active_downloads.push_back(range);
+    }
+    ~ActiveDownload() {
+        std::unique_lock lk{gpu_ranges_mutex};
+        active_downloads.erase(std::ranges::find(active_downloads, range));
+    }
+};
 // ufc3 (BB_READBACK_INORDER=1, experimental, default off): readbacks run as ordered tasks on
 // the draw recording thread (Liverpool::SendInOrderCommand) instead of after a drain of the
 // command thread. Measured (run98): the command drains go, but the recording thread then waits
@@ -994,6 +1010,7 @@ void BufferCache::ReadMemory(VAddr device_addr, u64 size, bool is_write, bool as
 }
 
 void BufferCache::DownloadMemory(const Buffer* arena, VAddr device_addr, u64 size) {
+    const ActiveDownload active{device_addr, device_addr + size};
     boost::container::small_vector<vk::BufferCopy, 1> copies;
     u64 total_size_bytes = 0;
     const VAddr arena_base = arena->cpu_addr;
@@ -2375,6 +2392,53 @@ u64 BufferCache::NoteSteppedWrite(VAddr addr, std::vector<u8> bytes, bool from_w
     return taken;
 }
 
+bool BufferCache::CopyOverGpuPage(VAddr addr, std::span<const u8> bytes) {
+    const u64 size = bytes.size();
+    if (GuestInPlace() || TwinsEnabled() || !memory_tracker->IsRegionGpuModified(addr, size) ||
+        memory_tracker->IsRegionCpuModified(addr, size) || PageManager::IsWindowOpen(addr)) {
+        return false;
+    }
+    {
+        std::unique_lock rl{gpu_ranges_mutex};
+        const bool busy = std::ranges::any_of(active_downloads, [&](const auto& range) {
+            return addr < range.second && range.first < addr + size;
+        });
+        if (busy || !runtime_memory_write_backing(addr, bytes.data(), size)) {
+            exact_copy_refused.fetch_add(1, std::memory_order_relaxed);
+            return false;
+        }
+        // From here on a readback leaves these bytes to the CPU.
+        gpu_modified_ranges.Subtract(addr, size);
+    }
+    exact_copies.fetch_add(1, std::memory_order_relaxed);
+    exact_copy_bytes.fetch_add(size, std::memory_order_relaxed);
+    std::scoped_lock lk{late_writes_mutex};
+    window_writes.emplace_back(addr, std::vector<u8>(bytes.begin(), bytes.end()));
+    late_writes_pending.store(true, std::memory_order_release);
+    return true;
+}
+
+bool BufferCache::DiscardGpuPages(VAddr addr, u64 size) {
+    if (GuestInPlace() || TwinsEnabled()) {
+        return false;
+    }
+    {
+        std::unique_lock rl{gpu_ranges_mutex};
+        if (std::ranges::any_of(active_downloads, [&](const auto& range) {
+                return addr < range.second && range.first < addr + size;
+            })) {
+            exact_copy_refused.fetch_add(1, std::memory_order_relaxed);
+            return false;
+        }
+        gpu_modified_ranges.Subtract(addr, size);
+    }
+    memory_tracker->UnmarkRegionAsGpuModified(addr, size);
+    // Pages the GPU claimed again meanwhile stay as they are: the copy faults there as before.
+    memory_tracker->InvalidateRegion(addr, size, [] {});
+    exact_pages.fetch_add(size / TRACKER_BYTES_PER_PAGE, std::memory_order_relaxed);
+    return true;
+}
+
 bool BufferCache::DecideReadStep(VAddr device_addr) {
     static const bool enabled = [] {
         const char* env = std::getenv("BB_READ_STEP");
@@ -2782,6 +2846,13 @@ void BufferCache::Maintain() {
                         step_no_host.exchange(0) / 5.0, step_no_near.exchange(0) / 5.0,
                         step_no_big.exchange(0) / 5.0, step_no_burst.exchange(0) / 5.0,
                         step_no_other.exchange(0) / 5.0);
+            const u64 pages = exact_pages.exchange(0);
+            if (const u64 copies = exact_copies.exchange(0); copies != 0 || pages != 0) {
+                std::printf("Exact copies: %.1f/s (%.1f KB/s) and %.1f whole pages/s instead of a "
+                            "readback, %.1f/s left to one under way\n",
+                            copies / 5.0, exact_copy_bytes.exchange(0) / 5.0 / 1024.0, pages / 5.0,
+                            exact_copy_refused.exchange(0) / 5.0);
+            }
             if (const u64 opens = window_opens.exchange(0)) {
                 std::printf("Write windows: %.1f/s opened instead of a readback; CPU took over "
                             "%llu GPU bytes (%llu GPU bytes left GPU-owned beside them), readbacks "

@@ -61,6 +61,8 @@ public:
     /// UFC-48: faults on pages already open in a window since the last call (protected again
     /// while open; each such fault re-opens the page instead of retrying forever).
     static u64 TakeWindowReprotects();
+    /// ufc4mons: whether the page at addr is open in a write window.
+    static bool IsWindowOpen(VAddr addr);
     /// UFC-48: whether the write fault being handled on this thread comes from a site (instruction
     /// and caller) barred from windows: one of its windows changed GPU-owned bytes. A window
     /// cannot see a CPU write that leaves the stale guest value over GPU bytes (VRAM keeps the

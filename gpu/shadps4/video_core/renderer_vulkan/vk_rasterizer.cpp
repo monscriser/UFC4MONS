@@ -4502,6 +4502,68 @@ void Rasterizer::InvalidateAfterWrite(VAddr addr, u64 size) {
     texture_cache.InvalidateMemory(addr, size);
 }
 
+bool Rasterizer::GuestCopy(VAddr dst, const void* src, int value, u64 size) {
+    static const bool enabled = [] {
+        const char* env = std::getenv("BB_EXACT_COPY");
+        const bool on = !env || env[0] != '0';
+        std::printf("GPU: guest copies over GPU-written pages without a readback %s (BB_EXACT_COPY)\n",
+                    on ? "on" : "off");
+        return on;
+    }();
+    if (!enabled || !buffer_cache.IsRegionGpuModified(dst, size) || IsGpuSideThread()) {
+        return false;
+    }
+    const auto source = reinterpret_cast<VAddr>(src);
+    if (src && source < dst + size && dst < source + size) {
+        return false; // overlapping
+    }
+    const auto copy = [&](VAddr to, u64 n) {
+        if (src) {
+            std::memcpy(reinterpret_cast<void*>(to), reinterpret_cast<const void*>(source + (to - dst)), n);
+        } else {
+            std::memset(reinterpret_cast<void*>(to), value, n);
+        }
+    };
+    // Part of a page: its other bytes may be the GPU's, so exactly the copied words go to VRAM.
+    const auto partial = [&](VAddr to, u64 n) {
+        if (n == 0) {
+            return;
+        }
+        std::array<u8, 4096> bytes;
+        if (((to | n) & 3) == 0) {
+            // Through a copy: a fault on the source must not find any lock held.
+            if (src) {
+                std::memcpy(bytes.data(), reinterpret_cast<const void*>(source + (to - dst)), n);
+            } else {
+                std::memset(bytes.data(), value, n);
+            }
+            texture_cache.ResolveReadbacks(to, n, true);
+            if (buffer_cache.CopyOverGpuPage(to, std::span{bytes.data(), n})) {
+                texture_cache.InvalidateMemory(to, n);
+                return;
+            }
+        }
+        copy(to, n); // faults as before
+    };
+    const VAddr end = dst + size;
+    const VAddr pages = Common::AlignUp(dst, u64(4096)), pages_end = Common::AlignDown(end, u64(4096));
+    if (pages >= pages_end) {
+        const VAddr split = std::min(pages, end);
+        partial(dst, split - dst);
+        partial(split, end - split);
+        return true;
+    }
+    partial(dst, pages - dst);
+    // Whole pages: the GPU's data there is dead, nothing is read back over it.
+    texture_cache.ResolveReadbacks(pages, pages_end - pages, true);
+    if (buffer_cache.DiscardGpuPages(pages, pages_end - pages)) {
+        texture_cache.InvalidateMemory(pages, pages_end - pages);
+    }
+    copy(pages, pages_end - pages);
+    partial(pages_end, end - pages_end);
+    return true;
+}
+
 void Rasterizer::NoteCommandWrite(VAddr addr, const void* data, u64 size, bool recording_thread) {
     if (VideoCore::WriteTracking() || !IsMapped(addr, size)) {
         return; // tracking catches it, or the GPU does not use it

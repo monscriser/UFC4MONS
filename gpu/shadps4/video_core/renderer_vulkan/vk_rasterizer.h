@@ -101,6 +101,8 @@ public:
     /// bbport: the CPU has written [addr, addr + size): invalidated, its bytes kept over GPU data that
     /// is read back first.
     void InvalidateAfterWrite(VAddr addr, u64 size);
+    /// ufc4mons (BB_EXACT_COPY): see BufferCache::CopyOverGpuPage. False: the caller copies.
+    bool GuestCopy(VAddr dst, const void* src, int value, u64 size);
     /// bbport (any thread): the command processor wrote these bytes outside the command stream
     /// (labels, timestamps, occlusion results): VRAM copies of them get them too.
     void NoteLateCommandWrite(VAddr addr, const void* data, u64 size) {

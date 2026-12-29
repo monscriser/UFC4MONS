@@ -54,6 +54,7 @@ int32_t* runtime_errno(void);
 void runtime_memory_set_gpu_hooks(RuntimeGpuRange map, RuntimeGpuRange unmap, RuntimeGpuRange invalidate);
 void runtime_memory_set_note_write_hook(RuntimeGpuRange note);
 void runtime_memory_set_cpu_write_hook(RuntimeGpuRange hook);
+void runtime_memory_set_gpu_copy_hook(int (*hook)(uintptr_t dst, const void* src, int value, uint64_t size));
 }
 
 Frontend::WindowSDL* g_window = nullptr;
@@ -116,6 +117,10 @@ void MemoryManager::SetRasterizer(Vulkan::Rasterizer* rasterizer_) {
     // bbport: the game's libc copies (memcpy, memset, memmove) over pages the caches watch.
     runtime_memory_set_cpu_write_hook([](uintptr_t address, uint64_t size) {
         Memory::Instance()->GetRasterizer()->OnCpuWrite(address, size);
+    });
+    // ufc4mons (BB_EXACT_COPY): the game's memcpy and memset onto pages the GPU wrote.
+    runtime_memory_set_gpu_copy_hook([](uintptr_t dst, const void* src, int value, uint64_t size) {
+        return int(Memory::Instance()->GetRasterizer()->GuestCopy(dst, src, value, size));
     });
 }
 void MemoryManager::InvalidateMemory(VAddr address, u64 size) {

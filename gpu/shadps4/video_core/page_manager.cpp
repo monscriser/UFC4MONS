@@ -1681,6 +1681,15 @@ u64 PageManager::TakeWindowReprotects() {
     return window_reprotects.exchange(0, std::memory_order_relaxed);
 }
 
+bool PageManager::IsWindowOpen(VAddr addr) {
+    if (open_window_count.load(std::memory_order_acquire) == 0) {
+        return false;
+    }
+    std::scoped_lock wl{windows_mutex};
+    return std::ranges::any_of(open_windows, [page = addr & ~VAddr(PM_PAGE_SIZE - 1)](
+                                                 const auto& window) { return window->page == page; });
+}
+
 bool PageManager::WindowSiteBarred() {
     if (!any_barred.load(std::memory_order_acquire)) {
         return false;

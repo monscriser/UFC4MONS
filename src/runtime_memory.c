@@ -830,6 +830,11 @@ void runtime_memory_set_write_watch(uintptr_t address, uint64_t size, int watch)
         else atomic_fetch_and_explicit(&write_watch[word],~mask,memory_order_release);
     }
 }
+static int (*hook_gpu_copy)(uintptr_t dst, const void *src, int value, uint64_t size);
+void runtime_memory_set_gpu_copy_hook(int (*hook)(uintptr_t, const void *, int, uint64_t)) { hook_gpu_copy=hook; }
+int runtime_memory_gpu_copy(void *dst, const void *src, int value, uint64_t size) {
+    return hook_gpu_copy && size && hook_gpu_copy((uintptr_t)dst,src,value,size);
+}
 void runtime_memory_note_cpu_write(uintptr_t address, uint64_t size) {
     if (!write_watch || !size || address>=WATCH_LIMIT || address+size>WATCH_LIMIT) return;
     const uint64_t first=address>>12, last=(address+size-1)>>12;

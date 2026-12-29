@@ -202,6 +202,15 @@ public:
     /// than the GPU bytes they touch (WindowMerge): those stop being GPU-modified now, and the
     /// words reach VRAM whole. Returns the GPU bytes a window's words took over (0 otherwise).
     u64 NoteSteppedWrite(VAddr addr, std::vector<u8> bytes, bool from_window = false);
+    /// ufc4mons (BB_EXACT_COPY, any guest thread): writes a copy's bytes (whole words of one page)
+    /// into a page only the GPU has modified, without reading the page back. The bytes are the
+    /// CPU's from here on and reach VRAM as a window's do; the page stays GPU-modified. False
+    /// (nothing written) for any other page, or while a readback of it is under way.
+    bool CopyOverGpuPage(VAddr addr, std::span<const u8> bytes);
+    /// ufc4mons (BB_EXACT_COPY, any guest thread): whole pages the CPU is about to overwrite stop
+    /// being GPU-modified and become CPU-modified (writable, uploaded when next used), without a
+    /// readback. False (nothing changed) while a readback of them is under way.
+    bool DiscardGpuPages(VAddr addr, u64 size);
     /// UFC-48: the GPU-modified ranges in [addr, addr + size), clipped (gpu_ranges_mutex).
     /// ufc4mons (BB_READ_STEP): a CPU read on a GPU-written page that touches none of its GPU bytes
     /// (nor queued ones): it runs with the page open instead of waiting for the GPU.
