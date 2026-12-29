@@ -608,6 +608,10 @@ PipelineCache::PipelineCache(const Instance& instance_, Scheduler& scheduler_,
             const char* env = std::getenv("BB_FUSED_MAD");
             return !env || env[0] != '0';
         }(),
+        .relaxed_fp = [] {
+            const char* env = std::getenv("BB_RELAXED_FP");
+            return env && env[0] == '1';
+        }(),
     };
     CreateDriverCache();
     WarmUp();

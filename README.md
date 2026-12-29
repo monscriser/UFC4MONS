@@ -153,6 +153,10 @@ This repository does **not** include or distribute the game, game updates, add-o
 
 You must provide your own extracted copy of the base game.
 
+Graphics options (Performance tab, on by default, applied the next time the game starts): `UFC4_SHADOWS`, `UFC4_CROWD`, `UFC4_BLOOM`, `UFC4_MOTION_BLUR`, `UFC4_FILM_GRAIN` and `UFC4_VIGNETTE`; `=0` turns the effect off inside the game itself (v28.00 executable only).
+
+`BB_EXACT_COPY=0` goes back to reading GPU data back when the game copies over it. `BB_RELAXED_FP=1` (off by default, gain not measured) lets the driver fuse and simplify pixel and compute shader arithmetic; changing it rebuilds the shader cache.
+
 The optional DLC unlock is off by default ("Unlock DLC and store items" in the launcher, or `UFC4_ROSTER_UNLOCK=1` and `UFC4_VANITY_UNLOCK=1`). It works on the base game files, without separate DLC files.
 
 The unlock skips the game's ownership checks for DLC fighters and store items; it does not contain the DLC assets themselves.

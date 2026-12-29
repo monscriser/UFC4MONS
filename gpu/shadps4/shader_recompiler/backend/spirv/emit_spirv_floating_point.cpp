@@ -7,6 +7,13 @@
 namespace Shader::Backend::SPIRV {
 
 Id Decorate(EmitContext& ctx, IR::Inst* inst, Id op) {
+    // ufc4mons (BB_RELAXED_FP=1): the driver may fuse and simplify pixel and compute arithmetic.
+    // Vertex stages stay exact: a position has to be the same bits in the depth prepass and in
+    // the passes that test for equal depth.
+    if (ctx.profile.relaxed_fp && (ctx.info.sw_stage == SwStage::Fragment ||
+                                   ctx.info.sw_stage == SwStage::Compute)) {
+        return op;
+    }
     ctx.Decorate(op, spv::Decoration::NoContraction);
     return op;
 }

@@ -55,7 +55,10 @@ struct Profile {
     bool needs_clip_distance_emulation{};
     bool supports_shader_stencil_export{};
     /// ufc4mons (BB_FUSED_MAD): part of the profile so the shader cache never mixes the two forms.
-    bool fuse_mad{};
+    bool fuse_mad : 1 {};
+    /// ufc4mons (BB_RELAXED_FP): pixel and compute arithmetic without NoContraction. In the same
+    /// byte: with the option off the profile is what it was, and existing shader caches stay.
+    bool relaxed_fp : 1 {};
 
     bool operator==(const Profile&) const = default;
 };
