@@ -933,4 +933,32 @@ inline std::string RunPkgToolSync(const fs::path& exe_dir, const std::vector<std
 #endif
 }
 
+inline uint64_t MeasureShaderCacheBytes() {
+    std::error_code ec;
+    const fs::path cdir = WritableBaseDir() / "user" / "cache";
+    if (!fs::is_directory(cdir, ec)) return 0;
+    uint64_t total = 0;
+    for (const auto& e : fs::recursive_directory_iterator(cdir, ec)) {
+        if (e.is_regular_file(ec)) {
+            total += static_cast<uint64_t>(e.file_size(ec));
+        }
+    }
+    return total;
+}
+
+inline std::string ClearShaderCacheSafe() {
+    std::error_code ec;
+    const fs::path base = WritableBaseDir() / "user";
+    const fs::path cdir = base / "cache";
+    if (!fs::is_directory(cdir, ec)) {
+        return "Cache de shaders ja esta vazio.";
+    }
+    // Module 11 safety: strictly operate inside user/cache; never touch savedata or trophies.
+    uint64_t removed_files = 0;
+    for (const auto& e : fs::directory_iterator(cdir, ec)) {
+        removed_files += fs::remove_all(e.path(), ec);
+    }
+    return "Cache limpo (" + std::to_string(removed_files) + " itens removidos; saves e trofeus intactos).";
+}
+
 } // namespace ufc4mons

@@ -691,11 +691,14 @@ int main(int argc, char** argv) {
                 });
                 rows.push_back({
                     L(cfg.language, "Frame Generation (FSR 3.1)", "Frame Generation (FSR 3.1)", "Generacion de cuadros"),
-                    cfg.frame_gen_fsr31 ? L(cfg.language, "Ativado (opcional)", "Enabled (optional)", "Activado")
-                                        : L(cfg.language, "Desativado (meta real)", "Disabled (real FPS)", "Desactivado"),
-                    L(cfg.language, "Opcional para fluidez extra; nunca substitui os 60 FPS reais.",
-                      "Optional extra smoothness; never replaces real 60 FPS.", "Opcional; nunca reemplaza 60 FPS reales."),
-                    true, [&](int) { cfg.frame_gen_fsr31 = !cfg.frame_gen_fsr31; SaveConfigAtomic(cfg); }
+                    L(cfg.language, "Indisponivel (pendente no presenter)", "Unavailable (presenter pending)", "No disponible"),
+                    L(cfg.language, "Modulo 26: fsr-vulkan presente, integracao swapchain FG ainda nao ligada (meta real = 60 FPS sem FG).",
+                      "Module 26: fsr-vulkan present, swapchain FG presenter not wired yet (real FPS target without FG).",
+                      "Modulo 26: integracion swapchain FG pendiente."),
+                    false, [&](int) {
+                        cfg.frame_gen_fsr31 = false;
+                        SaveConfigAtomic(cfg);
+                    }
                 });
                 rows.push_back({
                     L(cfg.language, "Qualidade grafica", "Graphics preset", "Calidad grafica"),
@@ -960,6 +963,29 @@ int main(int argc, char** argv) {
                     L(cfg.language, "Binario nativo Linux com PGO + LTO + x86-64-v3 + UFC-89/90/91.",
                       "Native Linux binary with PGO + LTO + x86-64-v3 + UFC-89/90/91.", "Binario nativo Linux."),
                     false, [&](int) {}
+                });
+                static bool confirm_clear_cache = false;
+                const double cache_mib = static_cast<double>(MeasureShaderCacheBytes()) / (1024.0 * 1024.0);
+                char cache_buf[64];
+                std::snprintf(cache_buf, sizeof(cache_buf), "%.1f MiB", cache_mib);
+                rows.push_back({
+                    L(cfg.language, "Limpar cache de shaders/driver (Modulo 11)", "Clear shader/driver cache (Module 11)", "Limpiar cache de shaders"),
+                    confirm_clear_cache
+                        ? L(cfg.language, "Confirmar limpeza?", "Confirm clear?", "Confirmar?")
+                        : (std::string(cache_buf) + L(cfg.language, " (Limpar)", " (Clear)", " (Limpiar)")),
+                    L(cfg.language, "Remove apenas user/cache (SPIR-V + VkPipelineCache). Nunca altera saves ou trofeus.",
+                      "Removes user/cache only. Never touches saves or trophies.",
+                      "Elimina solo user/cache. Nunca toca partidas ni trofeos."),
+                    false, [&](int) {
+                        if (!confirm_clear_cache) {
+                            confirm_clear_cache = true;
+                            status_msg = L(cfg.language, "Pressione novamente para confirmar a limpeza do cache.",
+                                           "Press again to confirm shader cache cleanup.", "Pulsa de nuevo para confirmar.");
+                        } else {
+                            confirm_clear_cache = false;
+                            status_msg = ClearShaderCacheSafe();
+                        }
+                    }
                 });
                 rows.push_back({
                     L(cfg.language, "Pasta de saves e cache", "Saves & cache folder", "Carpeta de datos"),
