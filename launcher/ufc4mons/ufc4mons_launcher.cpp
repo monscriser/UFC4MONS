@@ -456,6 +456,7 @@ int main(int argc, char** argv) {
 
     Config cfg = LoadConfig();
     bool self_test = false;
+    bool play = false;
     DetectSystemLanguage();
     // --shots DIR [--size WxH] [--lang CODE]: draws every tab to DIR/<n>.png without a window (layout
     // checks), the end of the lists that scroll to <n>_end.png and the folder browser to browser*.png.
@@ -481,10 +482,16 @@ int main(int argc, char** argv) {
             return 0;
         }
         if (std::strcmp(argv[i], "--self-test") == 0) self_test = true;
+        if (std::strcmp(argv[i], "--play") == 0) play = true;
     }
     if (!shot_lang.empty() && (self_test || !shots_dir.empty())) cfg.language = LanguageFromTag(shot_lang);
     ActiveTextColumn() = ResolveLanguage(cfg.language).column;
     if (self_test) return RunSelfTest(cfg, exe_dir);
+    if (play) { // straight into the game, recorded as from the PLAY button
+        const LaunchResult lr = LaunchRuntimeSync(cfg, ResolveRuntimeBinary(cfg, exe_dir));
+        std::printf("UFC4MONS: exit code %d %s\nrecording: %s\n", lr.exit_code, lr.error.c_str(), lr.run_dir.c_str());
+        return lr.error.empty() ? lr.exit_code : 1;
+    }
 
     if (!shots_dir.empty()) {
         SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "offscreen");
