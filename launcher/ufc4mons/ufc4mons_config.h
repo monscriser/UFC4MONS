@@ -79,7 +79,7 @@ struct Config {
     bool parallel_warmup = true;      // BB_PARALLEL_WARMUP=1 + BB_BACKGROUND_WARMUP=1 (GNSB UFC-90)
     bool radv_dcc_opt = true;         // BB_RADV_DCC_OPT=1 + RADV_PERFTEST=dccmsaa (+6.3% 1% low, -1.32 ms P99)
     bool scene_1080p = true;          // BB_NEO=1: the 3D scene at 1920x1080 (PS4 base mode draws it at 1600x900)
-    bool fused_mad = false;           // BB_FUSED_MAD=1: one instruction per GCN mad in pixel/compute shaders
+    bool fused_mad = true;            // BB_FUSED_MAD=1: one instruction per GCN mad in pixel/compute shaders
     bool wave32_gfx = false;          // BB_WAVE32_GFX=1 (RDNA3 opt-in, best P99)
     bool early_z_5264 = false;        // BB_BP5264=1 (shadPS4 #5264 opt-in)
     int prep_workers = 2;             // 240s Ally 20W record: 7.42 us/draw, 42.09 1% low, 97.7% GPU
@@ -148,6 +148,55 @@ inline fs::path WritableBaseDir() {
 inline fs::path ConfigFilePath() {
     return WritableBaseDir() / "ufc4mons_config.ini";
 }
+
+/// Settings the in-game menu writes too (BB_CONFIG, gpu/shim/bbport_settings.cpp).
+inline fs::path GameSettingsPath() {
+    return WritableBaseDir() / "ufc4.ini";
+}
+
+/// Options kept only in the game's settings file, so the launcher and the in-game menu always
+/// show the same choice: "aniso16" (forced 16x filtering; 0: the game's own) and "antialiasing"
+/// (BbSettings::AntiAliasing: 0 MSAA 4x, 1 MSAA 2x, 2 SMAA, 3 FXAA, 4 off).
+inline int ReadGameSetting(const std::string& key) {
+    std::ifstream f(GameSettingsPath());
+    std::string line;
+    int value = 0;
+    while (std::getline(f, line)) {
+        if (line.rfind(key + "=", 0) == 0) {
+            value = std::atoi(line.c_str() + key.size() + 1);
+        }
+    }
+    return value;
+}
+
+inline bool WriteGameSetting(const std::string& key, int value) {
+    const fs::path path = GameSettingsPath();
+    std::string out, line;
+    {
+        std::ifstream f(path);
+        while (std::getline(f, line)) {
+            if (line.rfind(key + "=", 0) != 0) {
+                out += line + "\n";
+            }
+        }
+    }
+    out += key + "=" + std::to_string(value) + "\n";
+    std::error_code ec;
+    fs::create_directories(path.parent_path(), ec);
+    const fs::path tmp = path.string() + ".launcher.tmp";
+    {
+        std::ofstream f(tmp, std::ios::trunc);
+        f << out;
+        f.flush();
+        if (!f) {
+            return false;
+        }
+    }
+    fs::rename(tmp, path, ec);
+    return !ec;
+}
+
+inline constexpr int kAntiAliasingCount = 5;
 
 inline fs::path MeasurementsDir() {
     return WritableBaseDir() / "measurements";
@@ -306,7 +355,7 @@ inline Config LoadConfig() {
         else if (k == "parallel_warmup") cfg.parallel_warmup = as_int(1) != 0;
         else if (k == "radv_dcc_opt") cfg.radv_dcc_opt = as_int(1) != 0;
         else if (k == "scene_1080p") cfg.scene_1080p = as_int(1) != 0;
-        else if (k == "fused_mad") cfg.fused_mad = as_int(0) != 0;
+        else if (k == "fused_mad") cfg.fused_mad = as_int(1) != 0;
         else if (k == "wave32_gfx") cfg.wave32_gfx = as_int(0) != 0;
         else if (k == "early_z_5264") cfg.early_z_5264 = as_int(0) != 0;
         else if (k == "prep_workers") cfg.prep_workers = as_int(2);
@@ -342,7 +391,7 @@ inline std::map<std::string, std::string> BuildRuntimeEnv(const Config& cfg,
     env["BB_DMEM_MB"] = "8192";
     env["BB_GAME_PROFILE"] = "ufc4";
     env["BB_GAME_VARIANT"] = "ufc4-known";
-    env["BB_CONFIG"] = (WritableBaseDir() / "ufc4.ini").string();
+    env["BB_CONFIG"] = GameSettingsPath().string();
     env["BB_USER_DIR"] = user_dir.string();
     env["BB_GPU_USER_DIR"] = user_dir.string();
     env["BB_NEO"] = cfg.scene_1080p ? "1" : "0";
