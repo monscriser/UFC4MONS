@@ -73,7 +73,8 @@ struct Config {
     bool guest_mxcsr = true;          // BB_GUEST_MXCSR=1 (cgodoi 96cb18d0)
     bool bp5240_first_page = true;    // BB_BP5240=1 (GNSB 321fb39d / shadPS4 #5240)
     bool depth_as_color_reuse = true; // !BB_DEPTH_COLOR_ALWAYS (cgodoi 4ee1acf1)
-    bool readback_linear_s = true;    // BB_READBACK_LINEAR_ONLY=s (GNSB PR #41)
+    bool readback_linear_s = true;    // BB_READBACK_LINEAR_ONLY=s (GNSB PR #41; false = 'a' for Career compat)
+    bool deferred_readback = true;    // BB_DEFERRED_READBACK=1 (GNSB UFC-91)
     bool early_z_5264 = false;        // BB_BP5264=1 (shadPS4 #5264 opt-in)
     int prep_workers = 4;             // Bloodborne PC / A/B validated: 4 (0/2/4/8/-1)
 
@@ -179,8 +180,9 @@ inline fs::path ResolveRuntimeBinary(const Config& cfg, const fs::path& exe_dir)
     const char* names[] = {"sacredfire-game.exe", "ufc4-runtime.exe", "bin/sacredfire-game.exe",
                            "bin/ufc4-runtime.exe"};
 #else
-    const char* names[] = {"sacredfire-game", "ufc4-runtime", "bin/sacredfire-game",
-                           "../bin/sacredfire-game"};
+    const char* names[] = {"sacredfire-game", "sacredfire", "ufc4-runtime",
+                           "bin/sacredfire-game", "../bin/sacredfire-game",
+                           "../../out/sacredfire", "../sacredfire"};
 #endif
     for (const char* n : names) {
         fs::path cand = exe_dir / n;
@@ -222,6 +224,9 @@ inline bool SaveConfigAtomic(const Config& cfg) {
       << "guest_mxcsr=" << (cfg.guest_mxcsr ? 1 : 0) << "\n"
       << "bp5240_first_page=" << (cfg.bp5240_first_page ? 1 : 0) << "\n"
       << "depth_as_color_reuse=" << (cfg.depth_as_color_reuse ? 1 : 0) << "\n"
+      << "readback_linear_s=" << (cfg.readback_linear_s ? 1 : 0) << "\n"
+      << "deferred_readback=" << (cfg.deferred_readback ? 1 : 0) << "\n"
+      << "early_z_5264=" << (cfg.early_z_5264 ? 1 : 0) << "\n"
       << "prep_workers=" << cfg.prep_workers << "\n"
       << "volume=" << cfg.volume << "\n"
       << "vibration=" << (cfg.vibration ? 1 : 0) << "\n"
@@ -283,7 +288,10 @@ inline Config LoadConfig() {
         else if (k == "guest_mxcsr") cfg.guest_mxcsr = as_int(1) != 0;
         else if (k == "bp5240_first_page") cfg.bp5240_first_page = as_int(1) != 0;
         else if (k == "depth_as_color_reuse") cfg.depth_as_color_reuse = as_int(1) != 0;
-        else if (k == "prep_workers") cfg.prep_workers = as_int(-1);
+        else if (k == "readback_linear_s") cfg.readback_linear_s = as_int(1) != 0;
+        else if (k == "deferred_readback") cfg.deferred_readback = as_int(1) != 0;
+        else if (k == "early_z_5264") cfg.early_z_5264 = as_int(0) != 0;
+        else if (k == "prep_workers") cfg.prep_workers = as_int(4);
         else if (k == "volume") cfg.volume = std::clamp(as_int(100), 0, 100);
         else if (k == "vibration") cfg.vibration = as_int(1) != 0;
         else if (k == "measurement_mode") cfg.measurement_mode = as_int(0) != 0;
@@ -312,8 +320,29 @@ inline const char* PresetName(MeasurePreset p) {
 inline std::map<std::string, std::string> BuildRuntimeEnv(const Config& cfg,
                                                           const fs::path& run_dir) {
     std::map<std::string, std::string> env;
+    const fs::path user_dir = WritableBaseDir() / "user";
+    env["BB_DMEM_MB"] = "8192";
+    env["BB_GAME_PROFILE"] = "ufc4";
+    env["BB_GAME_VARIANT"] = "ufc4-known";
+    env["BB_CONFIG"] = (WritableBaseDir() / "ufc4.ini").string();
+    env["BB_USER_DIR"] = user_dir.string();
+    env["BB_GPU_USER_DIR"] = user_dir.string();
+    env["BB_NEO"] = "0";
+    env["BB_HEAP_HOOKS"] = "0";
+    env["BB_HEAP_SITES"] = "0";
+    env["BB_FREE_CHECK"] = "0";
+    env["BB_DISCARD_HOOK"] = "0";
+    env["BB_GNM_OBSERVE"] = "0";
+    env["BB_PATCH_SHADERS"] = "0";
+    env["BB_Z16S8_AS_D16"] = "1";
+    env["SHADPS4_BC_MODE"] = "3";
+    env["MESA_SHADER_CACHE_MAX_SIZE"] = "4G";
+    env["BB_USER_NAME"] = "Player 1";
+    env["BB_LANGUAGE"] = cfg.language == 1 ? "1" : (cfg.language == 2 ? "20" : "20");
+
     env["BB_INTERNAL_WIDTH"] = std::to_string(cfg.internal_width);
     env["BB_INTERNAL_HEIGHT"] = std::to_string(cfg.internal_height);
+    env["BB_WINDOW_SIZE"] = std::to_string(cfg.internal_width) + "x" + std::to_string(cfg.internal_height);
     env["BB_FULLSCREEN"] = cfg.fullscreen ? "1" : "0";
     env["BB_FPS_LIMIT"] = std::to_string(cfg.fps_limit);
     env["BB_PRESENT_MODE"] = "Mailbox";
@@ -325,6 +354,7 @@ inline std::map<std::string, std::string> BuildRuntimeEnv(const Config& cfg,
     env["BB_READBACKS"] = "2";
     env["BB_READBACK_LINEAR"] = "1";
     env["BB_READBACK_LINEAR_ONLY"] = cfg.readback_linear_s ? "s" : "a";
+    env["BB_DEFERRED_READBACK"] = cfg.deferred_readback ? "1" : "0";
     env["BB_GC_STALE_SECONDS"] = "60";
     env["BB_BP5264"] = cfg.early_z_5264 ? "1" : "0";
     env["BB_GPU_WRITE_TWINS"] = "0";
@@ -543,9 +573,118 @@ struct LaunchResult {
     std::string error;
 };
 
+inline fs::path ResolveSupportRoot(const fs::path& exe_dir) {
+    std::error_code ec;
+    const fs::path candidates[] = {
+        exe_dir / ".." / "share" / "ufc4mons",
+        exe_dir / "share" / "ufc4mons",
+        exe_dir / ".." / "..",
+        exe_dir / "..",
+        exe_dir,
+    };
+    for (const auto& c : candidates) {
+        if (fs::is_regular_file(c / "scripts" / "prepare.py", ec) &&
+            fs::is_regular_file(c / "share" / "aerolib.inl", ec)) {
+            return fs::weakly_canonical(c, ec);
+        }
+    }
+    return {};
+}
+
+inline int ParseTlsLoadsFromLinkJson(const fs::path& link_json) {
+    std::ifstream f(link_json);
+    if (!f) return 55;
+    std::string content((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    const auto pos = content.find("\"fs_loads_patched\"");
+    if (pos == std::string::npos) return 55;
+    const auto colon = content.find(':', pos);
+    if (colon == std::string::npos) return 55;
+    try {
+        return std::stoi(content.substr(colon + 1));
+    } catch (...) {
+        return 55;
+    }
+}
+
+inline bool EnsureGamePrepared(const std::string& game_dir, const fs::path& exe_dir,
+                               fs::path& cache_dir_out, int& tls_loads_out, std::string& err_out) {
+    std::error_code ec;
+    fs::path g(game_dir);
+    std::string cache_name = g.filename().string();
+    if (cache_name.empty()) cache_name = "CUSA14209";
+    cache_dir_out = WritableBaseDir() / "cache" / cache_name;
+    fs::create_directories(cache_dir_out, ec);
+
+    const bool ready = fs::is_regular_file(cache_dir_out / "boot-linked.bin", ec) &&
+                       fs::is_regular_file(cache_dir_out / "link.json", ec) &&
+                       fs::is_regular_file(cache_dir_out / "import_names.txt", ec) &&
+                       fs::is_regular_file(cache_dir_out / "content.bin", ec);
+    if (ready) {
+        tls_loads_out = ParseTlsLoadsFromLinkJson(cache_dir_out / "link.json");
+        return true;
+    }
+#ifndef _WIN32
+    const fs::path support = ResolveSupportRoot(exe_dir);
+    if (support.empty()) {
+        err_out = "Scripts de preparacao (prepare.py / aerolib.inl) nao encontrados.";
+        return false;
+    }
+    const std::string py_code =
+        "import sys, json; from pathlib import Path; "
+        "root=Path(sys.argv[1]); game=Path(sys.argv[2]); cache=Path(sys.argv[3]); "
+        "sys.path[:0]=[str(root/'scripts'), str(root/'tools')]; "
+        "import game_check; from prepare import prepare; from link_modules import link; "
+        "from content_profile import prepare as content; from gen_import_names import aerolib_names, generate; "
+        "img=game_check.image_sha256(game); prof=game_check.profile(game, img); "
+        "cache.mkdir(parents=True, exist_ok=True); "
+        "prepare(game, cache); link(game, cache, prof['modules']); content(game, cache); "
+        "info=json.loads((cache/'link.json').read_text()); "
+        "lines=generate(info['unresolved_imports'], aerolib_names(root/'share/aerolib.inl')); "
+        "(cache/'import_names.txt').write_text('# UFC4 import names\\n' + '\\n'.join(lines) + '\\n')";
+    pid_t pid = fork();
+    if (pid == 0) {
+        std::string s_root = support.string();
+        std::string s_game = game_dir;
+        std::string s_cache = cache_dir_out.string();
+        char* argv[] = {
+            const_cast<char*>("python3"), const_cast<char*>("-c"),
+            const_cast<char*>(py_code.c_str()),
+            s_root.data(), s_game.data(), s_cache.data(), nullptr
+        };
+        execvp("python3", argv);
+        _exit(127);
+    } else if (pid > 0) {
+        int status = 0;
+        waitpid(pid, &status, 0);
+        if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+            err_out = "Falha na preparacao do binario do jogo (python3 prepare.py).";
+            return false;
+        }
+    } else {
+        err_out = "fork() falhou durante a preparacao.";
+        return false;
+    }
+    tls_loads_out = ParseTlsLoadsFromLinkJson(cache_dir_out / "link.json");
+    return fs::is_regular_file(cache_dir_out / "boot-linked.bin", ec);
+#else
+    err_out = "Cache de preparacao ausente.";
+    return false;
+#endif
+}
+
 inline LaunchResult LaunchRuntimeSync(const Config& cfg, const fs::path& runtime_bin) {
     LaunchResult res;
     std::error_code ec;
+    fs::path cache_dir;
+    int tls_loads = 55;
+    std::string prep_err;
+    if (!EnsureGamePrepared(cfg.game_dir, runtime_bin.parent_path(), cache_dir, tls_loads, prep_err)) {
+        res.error = prep_err;
+        return res;
+    }
+    const fs::path user_dir = WritableBaseDir() / "user";
+    fs::create_directories(user_dir, ec);
+
     fs::path run_dir;
     if (cfg.measurement_mode) {
         const auto now = std::time(nullptr);
@@ -634,8 +773,22 @@ inline LaunchResult LaunchRuntimeSync(const Config& cfg, const fs::path& runtime
             setenv(k.c_str(), v.c_str(), 1);
         }
         std::string rt = runtime_bin.string();
+        std::string boot_bin = (cache_dir / "boot-linked.bin").string();
         std::string gd = cfg.game_dir;
-        char* argv[] = {rt.data(), const_cast<char*>("--app0"), gd.data(), nullptr};
+        std::string ud = user_dir.string();
+        std::string imp = (cache_dir / "import_names.txt").string();
+        std::string cprof = (cache_dir / "content.bin").string();
+        std::string tls_str = std::to_string(tls_loads);
+        char* argv[] = {
+            rt.data(), boot_bin.data(),
+            const_cast<char*>("--app0"), gd.data(),
+            const_cast<char*>("--user"), ud.data(),
+            const_cast<char*>("--import-names"), imp.data(),
+            const_cast<char*>("--content-profile"), cprof.data(),
+            const_cast<char*>("--tls-loads"), tls_str.data(),
+            const_cast<char*>("--timeout"), const_cast<char*>("0"),
+            nullptr
+        };
         execv(rt.c_str(), argv);
         _exit(127);
     } else if (pid > 0) {
