@@ -78,7 +78,11 @@ int main(int argc, char** argv) {
                                                    : fs::current_path();
     bool direct_play = false;
     for (int i = 1; i < argc; ++i) {
-        if (std::strcmp(argv[i], "--play") == 0) {
+        if (std::strcmp(argv[i], "--version") == 0 || std::strcmp(argv[i], "--help") == 0) {
+            std::printf("UFC4MONS Launcher (SDL3 + Dear ImGui) | Runtime: %s\n",
+                        ResolveRuntimeBinary(cfg, exe_dir).string().c_str());
+            return 0;
+        } else if (std::strcmp(argv[i], "--play") == 0) {
             direct_play = true;
         } else if (std::strcmp(argv[i], "--measure") == 0) {
             cfg.measurement_mode = true;

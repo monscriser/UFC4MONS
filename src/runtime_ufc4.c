@@ -4,6 +4,9 @@
  * PftFlag mirrors shadPS4 app_content.cpp's explicitly logged compatibility stub.
  * It does not mount DLC, return entitlements, or alter license data.
  */
+#ifndef _POSIX_C_SOURCE
+#define _POSIX_C_SOURCE 200809L
+#endif
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>

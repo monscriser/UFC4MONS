@@ -25,6 +25,8 @@
 #endif
 #include <windows.h>
 #else
+#include <fcntl.h>
+#include <sys/utsname.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #endif
@@ -77,10 +79,44 @@ struct Config {
     bool vibration = true;
 
     // Measurement Mode (ROG Ally / Steam Game Mode / QA)
+#ifdef _WIN32
     bool measurement_mode = false;
+#else
+    bool measurement_mode = true;
+#endif
     int measure_preset = static_cast<int>(MeasurePreset::B1_Opt);
     std::string tdp_label = "25W";
 };
+
+inline std::string AutoDetectGameDir() {
+    std::error_code ec;
+    auto check_cand = [&](const fs::path& p) -> bool {
+        return !p.empty() && fs::exists(p / "eboot.bin", ec);
+    };
+    if (const char* env_g = std::getenv("UFC4_GAME"); env_g && *env_g) {
+        if (check_cand(env_g)) return env_g;
+    }
+    std::vector<fs::path> roots;
+    if (const char* appimg = std::getenv("APPIMAGE"); appimg && *appimg) {
+        roots.push_back(fs::path(appimg).parent_path());
+    }
+#ifndef _WIN32
+    if (const char* home = std::getenv("HOME"); home && *home) {
+        roots.push_back(fs::path(home) / "Games" / "UFC4");
+        roots.push_back(fs::path(home) / "Games");
+        roots.push_back(fs::path(home) / "UFC4");
+        roots.push_back(fs::path(home) / "Desktop");
+        roots.push_back(fs::path(home) / "Downloads");
+    }
+#endif
+    for (const auto& r : roots) {
+        for (const char* sub : {"", "CUSA14209", "CUSA14204", "UFC4/CUSA14209", "UFC4/CUSA14204"}) {
+            fs::path cand = (*sub) ? (r / sub) : r;
+            if (check_cand(cand)) return cand.string();
+        }
+    }
+    return {};
+}
 
 inline fs::path WritableBaseDir() {
 #ifdef _WIN32
@@ -206,6 +242,7 @@ inline Config LoadConfig() {
     Config cfg;
     std::ifstream f(ConfigFilePath());
     if (!f) {
+        cfg.game_dir = AutoDetectGameDir();
         return cfg;
     }
     std::string line;
@@ -249,6 +286,9 @@ inline Config LoadConfig() {
         else if (k == "measurement_mode") cfg.measurement_mode = as_int(0) != 0;
         else if (k == "measure_preset") cfg.measure_preset = as_int(1);
         else if (k == "tdp_label") cfg.tdp_label = v;
+    }
+    if (cfg.game_dir.empty()) {
+        cfg.game_dir = AutoDetectGameDir();
     }
     return cfg;
 }
@@ -510,6 +550,28 @@ inline LaunchResult LaunchRuntimeSync(const Config& cfg, const fs::path& runtime
                 ef << k << "=" << v << "\n";
             }
         }
+#ifndef _WIN32
+        std::ofstream sf(run_dir / "system_info.txt", std::ios::trunc);
+        struct utsname un{};
+        if (uname(&un) == 0) {
+            sf << "kernel=" << un.sysname << " " << un.release << " " << un.machine << "\n";
+        }
+        std::ifstream osr("/etc/os-release");
+        std::string ol;
+        while (std::getline(osr, ol)) {
+            if (ol.rfind("PRETTY_NAME=", 0) == 0) {
+                sf << ol << "\n";
+                break;
+            }
+        }
+        std::ifstream cpu("/proc/cpuinfo");
+        while (std::getline(cpu, ol)) {
+            if (ol.rfind("model name", 0) == 0) {
+                sf << ol << "\n";
+                break;
+            }
+        }
+#endif
     }
 
 #ifdef _WIN32
@@ -541,6 +603,15 @@ inline LaunchResult LaunchRuntimeSync(const Config& cfg, const fs::path& runtime
     }
     pid_t pid = fork();
     if (pid == 0) {
+        if (!run_dir.empty()) {
+            const std::string log_path = (run_dir / "runtime.log").string();
+            int log_fd = open(log_path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
+            if (log_fd >= 0) {
+                dup2(log_fd, STDOUT_FILENO);
+                dup2(log_fd, STDERR_FILENO);
+                close(log_fd);
+            }
+        }
         for (const auto& [k, v] : env_map) {
             setenv(k.c_str(), v.c_str(), 1);
         }
