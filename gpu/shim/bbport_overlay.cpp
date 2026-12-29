@@ -46,6 +46,7 @@ extern "C" const unsigned char bb_font_ttf[];
 extern "C" const unsigned char bb_font_ttf_end[];
 
 extern "C" void runtime_restart(void); // bb-probe (probe.c)
+extern "C" __attribute__((weak)) unsigned int ufc4_trophies_unlocked_count(void);
 
 namespace BbOverlay {
 
@@ -194,10 +195,10 @@ void Menu() {
     ImGui::SetNextWindowPos(pos, ImGuiCond_Appearing);
     ImGui::SetNextWindowSize(ImVec2(620.0f * base_scale, 0.0f), ImGuiCond_Appearing);
     bool keep_open = true;
-    // SacredFire: the menu title.
+    // UFC4MONS: in-game menu title (L3+R3 on controller / Insert on keyboard).
     if (!ImGui::Begin(
-            BbSettings::MenuText("SacredFire  (Insert / L3+R3)###bbport_settings",
-                                 "SacredFire  (Insert / L3+R3)###bbport_settings"),
+            BbSettings::MenuText("UFC4MONS  (L3+R3 / Insert)###bbport_settings",
+                                 "UFC4MONS  (L3+R3 / Insert)###bbport_settings"),
             &keep_open, ImGuiWindowFlags_NoCollapse)) {
         ImGui::End();
         return;
@@ -580,6 +581,14 @@ void Menu() {
                                                  "Порты 2-4 входят как Player 2-4, пока подключён их геймпад"));
     }
 
+    ImGui::SeparatorText(BbSettings::MenuText("UFC4MONS Status", "UFC4MONS Статус"));
+    if (&ufc4_trophies_unlocked_count) {
+        ImGui::Text(BbSettings::MenuText("Local Trophies unlocked: %u (Module 14)",
+                                         "Локальные трофеи: %u (Модуль 14)"),
+                    ufc4_trophies_unlocked_count());
+    }
+    ImGui::TextDisabled("Runtime: Native Linux (PGO + LTO + UFC-89/90/91)");
+
     ImGui::SeparatorText(BbSettings::MenuText("Other", "Прочее"));
     Checkbox(BbSettings::MenuText("FPS counter in corner", "Счётчик FPS в углу"), s.show_fps);
     // SacredFire: the Steam Deck sometimes shows a controller connected after launch only to a
@@ -601,6 +610,10 @@ void Menu() {
     if (ImGui::Button(quit_armed ? BbSettings::MenuText("Press again to quit", "Нажмите ещё раз для выхода")
                                  : BbSettings::MenuText("Quit game", "Выйти из игры"))) {
         if (quit_armed) {
+            if (dirty) {
+                dirty = false;
+                BbSettings::Save();
+            }
             SDL_Event quit{};
             quit.type = SDL_EVENT_QUIT;
             SDL_PushEvent(&quit);
