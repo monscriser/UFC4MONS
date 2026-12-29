@@ -212,6 +212,71 @@ void LogT4Image(const Image& image, const char* event, u64 tick, bool linear_rea
                     info.guest_address != 0,
                 content.c_str());
 }
+
+// ufc4mons (GNSB PR #41, 25ff544f): filter linear image readbacks to avoid GPU stalls on
+// full-screen linear render targets. Conservative default is 'a' (all, unchanged); set
+// BB_READBACK_LINEAR_ONLY=s to read back only storage images (width <= 8 always read back),
+// BB_READBACK_LINEAR_MAX_KB=n to cap size, or BB_READBACK_LINEAR_LOG=1 to log queued kinds.
+bool ShouldReadBackLinear(const ImageInfo& info, bool target) {
+    static const unsigned long long max_bytes = [] {
+        const char* env = std::getenv("BB_READBACK_LINEAR_MAX_KB");
+        return env && env[0] ? std::strtoull(env, nullptr, 10) * 1024ull : 0ull;
+    }();
+    static const int only = [] {
+        const char* env = std::getenv("BB_READBACK_LINEAR_ONLY");
+        if (!env || !env[0]) {
+            return 0; // 'a' = all (safe default until A/B visually verified on UFC 4)
+        }
+        return env[0] == 's' ? 1 : (env[0] == 'r' ? 2 : 0);
+    }();
+    if (info.size.width <= 8) {
+        return true;
+    }
+    if ((only == 1 && target) || (only == 2 && !target)) {
+        return false;
+    }
+    return max_bytes == 0 || info.guest_size <= max_bytes;
+}
+
+// Called with download_images_mutex held.
+void NoteLinearReadback(const ImageInfo& info, bool target) {
+    static const bool enabled = [] {
+        const char* env = std::getenv("BB_READBACK_LINEAR_LOG");
+        return env && env[0] == '1';
+    }();
+    if (!enabled) {
+        return;
+    }
+    struct Entry {
+        u32 width, height, guest_kb;
+        int format;
+        bool target;
+        unsigned long long count;
+    };
+    static Entry entries[64];
+    static u32 used = 0;
+    const u32 width = static_cast<u32>(info.size.width);
+    const u32 height = static_cast<u32>(info.size.height);
+    const int format = static_cast<int>(info.pixel_format);
+    for (u32 i = 0; i < used; ++i) {
+        Entry& e = entries[i];
+        if (e.width == width && e.height == height && e.format == format && e.target == target) {
+            if ((++e.count & 1023ull) == 0) {
+                std::printf("[RB] %s %ux%u %s %u KiB: queued %llu times\n",
+                            target ? "render target" : "storage", width, height,
+                            vk::to_string(info.pixel_format).c_str(), e.guest_kb, e.count);
+            }
+            return;
+        }
+    }
+    if (used < 64) {
+        const u32 kb = static_cast<u32>(info.guest_size / 1024);
+        entries[used++] = Entry{width, height, kb, format, target, 1ull};
+        std::printf("[RB] new linear readback: %s %ux%u %s %u KiB tiled=%d\n",
+                    target ? "render target" : "storage", width, height,
+                    vk::to_string(info.pixel_format).c_str(), kb, info.props.is_tiled ? 1 : 0);
+    }
+}
 } // Anonymous namespace
 
 void TextureCache::TraceT4Pixels(Image& image, const char* event, Extent2D region) {
@@ -1272,8 +1337,9 @@ ImageView& TextureCache::FindTexture(ImageId image_id, const ImageDesc& desc, Vi
         image.gpu_write_tick = scheduler.CurrentTick();
         ++image.write_version;
         if (readback_linear_images && (!image.info.props.is_tiled || image.info.size.width <= 8) &&
-            image.info.guest_address != 0) {
+            ShouldReadBackLinear(image.info, false) && image.info.guest_address != 0) {
             std::unique_lock lk{download_images_mutex};
+            NoteLinearReadback(image.info, false);
             download_images.emplace(image_id);
             downloads_queued.store(true, std::memory_order_release);
         }
@@ -1327,8 +1393,10 @@ ImageView& TextureCache::FindRenderTarget(ImageId image_id, const ImageDesc& des
     image.flags &= ~ImageFlagBits::WrittenBack;
     image.gpu_write_tick = scheduler.CurrentTick();
     ++image.write_version;
-    if (readback_linear_images && (!image.info.props.is_tiled || image.info.size.width <= 8)) {
+    if (readback_linear_images && (!image.info.props.is_tiled || image.info.size.width <= 8) &&
+        ShouldReadBackLinear(image.info, true)) {
         std::unique_lock lk{download_images_mutex};
+        NoteLinearReadback(image.info, true);
         download_images.emplace(image_id);
         downloads_queued.store(true, std::memory_order_release);
     }
@@ -1753,6 +1821,37 @@ void TextureCache::GarbageCollectImages() {
     }
     if (BbToggle::Disabled(BbToggle::TextureCollector)) {
         return;
+    }
+    // ufc4mons (UFC-65, GNSB 84afe91a): evict CpuDirty images unused for BB_GC_STALE_SECONDS
+    // (default 60 s, 0 = off) below trigger_gc_memory so 1 MiB page_table lists do not grow
+    // unboundedly across long sessions and arena transitions.
+    static const u64 stale_seconds = [] {
+        const char* env = std::getenv("BB_GC_STALE_SECONDS");
+        const u64 value = env ? std::strtoull(env, nullptr, 10) : 60;
+        return value == 0 ? 0 : std::clamp<u64>(value, 1, 63);
+    }();
+    const u64 stale_tick =
+        gc_tick_at_second[(second - stale_seconds) % gc_tick_at_second.size()];
+    if (stale_seconds != 0 && second - stale_scan_second >= 5 && stale_tick != 0) {
+        stale_scan_second = second;
+        std::scoped_lock lock{mutex};
+        ImageIds stale;
+        u32 visited = 0;
+        lru_cache.ForEachItemBelow(stale_tick, [&](ImageId image_id) {
+            if (++visited > 16384 || stale.size() >= 64) {
+                return true;
+            }
+            const Image& image = slot_images[image_id];
+            if (True(image.flags & ImageFlagBits::CpuDirty) && image.info.num_samples == 1 &&
+                !image.binding.is_bound && !image.binding.is_target) {
+                stale.push_back(image_id);
+            }
+            return false;
+        });
+        for (const ImageId image_id : stale) {
+            FreeImage(image_id);
+        }
+        stale_freed += stale.size();
     }
     if (total_used_memory < trigger_gc_memory) {
         return;
