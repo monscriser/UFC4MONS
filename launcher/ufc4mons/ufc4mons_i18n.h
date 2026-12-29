@@ -208,6 +208,8 @@ inline const LanguageInfo& ResolveLanguage(int language) {
     X(EarlyZ, "Teste de profundidade antecipado", "Early depth test", "Prueba de profundidad anticipada") \
     X(EnabledExperimental, "Ativado (experimental)", "Enabled (experimental)", "Activado (experimental)") \
     X(EarlyZDesc, "Opção experimental; desligada por padrão após o teste A/B no Z1 Extreme.", "Experimental option; off by default after the A/B test on the Z1 Extreme.", "Opción experimental; desactivada por defecto tras la prueba A/B en el Z1 Extreme.") \
+    X(DlcUnlock, "Desbloquear DLC e itens da loja", "Unlock DLC and store items", "Desbloquear DLC y objetos de la tienda") \
+    X(DlcUnlockDesc, "Libera lutadores de DLC e roupas e acessórios da loja, ignorando a checagem de compra do jogo.", "Unlocks DLC fighters and store clothing and accessories by skipping the game's ownership check.", "Libera luchadores de DLC y ropa y accesorios de la tienda, omitiendo la comprobación de compra del juego.") \
     /* measurement */ \
     /* trophies and cheats */ \
     X(NoCareerSave, "Nenhum CAREERSAVE0 encontrado", "No CAREERSAVE0 found", "No se encontró CAREERSAVE0") \

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-/* Built-in roster/Career content unlock and AppContent add-on provider for UFC 4.
+/* Optional DLC fighter / store item unlock and AppContent add-on provider for UFC 4.
+ * The unlock patches out the game's ownership checks for DLC fighters, store items and
+ * Career progression items. It grants no rights to that content.
  *
  * Reconstructed from UFC4-Native-Plus v1.4.1's ufc4_addcont.c behaviour and wired
  * into our own probe/runtime:
@@ -8,8 +10,8 @@
  *   - Career vanity/clothing unlock patches;
  *   - manifest-backed AppContent add-on listing/mount/unmount hooks.
  *
- * Everything is enabled by default so no explicit launch setting is required.
- * UFC4_ROSTER_UNLOCK=0 and UFC4_VANITY_UNLOCK=0 restore the stock behaviour.
+ * Off by default: UFC4_ROSTER_UNLOCK=1 and UFC4_VANITY_UNLOCK=1 turn it on (one option
+ * in the launcher sets both).
  */
 #ifndef UFC4_ADD_CONT_C
 #define UFC4_ADD_CONT_C
@@ -56,7 +58,7 @@ static int u4_roster_setting = -1;
 static int u4_roster_enabled(void) {
     if (u4_roster_setting < 0) {
         const char *value = getenv("UFC4_ROSTER_UNLOCK");
-        u4_roster_setting = value ? (value[0] != '0') : 1;
+        u4_roster_setting = value && value[0] && value[0] != '0';
     }
     return u4_roster_setting;
 }
@@ -65,7 +67,7 @@ static int u4_vanity_setting = -1;
 static int u4_vanity_enabled(void) {
     if (u4_vanity_setting < 0) {
         const char *value = getenv("UFC4_VANITY_UNLOCK");
-        u4_vanity_setting = value ? (value[0] != '0') : 1;
+        u4_vanity_setting = value && value[0] && value[0] != '0';
     }
     return u4_vanity_setting;
 }

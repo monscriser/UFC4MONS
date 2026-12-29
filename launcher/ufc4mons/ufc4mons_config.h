@@ -88,6 +88,8 @@ struct Config {
     bool early_z_5264 = false;        // BB_BP5264=1 (shadPS4 #5264 opt-in)
     int prep_workers = 2;             // 240s Ally 20W record: 7.42 us/draw, 42.09 1% low, 97.7% GPU
 
+    bool dlc_unlock = false;          // UFC4_ROSTER_UNLOCK + UFC4_VANITY_UNLOCK: skips the ownership checks
+
     // Audio & Controller
     int volume = 100;
     bool vibration = true;
@@ -314,6 +316,7 @@ inline bool SaveConfigAtomic(const Config& cfg) {
       << "fused_mad=" << (cfg.fused_mad ? 1 : 0) << "\n"
       << "wave32_gfx=" << (cfg.wave32_gfx ? 1 : 0) << "\n"
       << "early_z_5264=" << (cfg.early_z_5264 ? 1 : 0) << "\n"
+      << "dlc_unlock=" << (cfg.dlc_unlock ? 1 : 0) << "\n"
       << "prep_workers=" << cfg.prep_workers << "\n"
       << "volume=" << cfg.volume << "\n"
       << "vibration=" << (cfg.vibration ? 1 : 0) << "\n"
@@ -389,6 +392,7 @@ inline Config LoadConfig() {
         else if (k == "fused_mad") cfg.fused_mad = as_int(1) != 0;
         else if (k == "wave32_gfx") cfg.wave32_gfx = as_int(0) != 0;
         else if (k == "early_z_5264") cfg.early_z_5264 = as_int(0) != 0;
+        else if (k == "dlc_unlock") cfg.dlc_unlock = as_int(0) != 0;
         else if (k == "prep_workers") cfg.prep_workers = as_int(2);
         else if (k == "volume") cfg.volume = std::clamp(as_int(100), 0, 100);
         else if (k == "vibration") cfg.vibration = as_int(1) != 0;
@@ -482,6 +486,8 @@ inline std::map<std::string, std::string> BuildRuntimeEnv(const Config& cfg,
     env["BB_WAVE32_GFX"] = cfg.wave32_gfx ? "1" : "0";
     env["BB_GC_STALE_SECONDS"] = "60";
     env["BB_BP5264"] = cfg.early_z_5264 ? "1" : "0";
+    env["UFC4_ROSTER_UNLOCK"] = cfg.dlc_unlock ? "1" : "0";
+    env["UFC4_VANITY_UNLOCK"] = cfg.dlc_unlock ? "1" : "0";
     env["BB_GPU_WRITE_TWINS"] = "0";
     env["BB_ALPHA_TO_MASK"] = "1";
 

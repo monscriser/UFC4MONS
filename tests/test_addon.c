@@ -49,8 +49,8 @@ static void test_resolve(void) {
 
 static void test_manifest_and_mount(void) {
     reset_addons();
-    unsetenv("UFC4_ROSTER_UNLOCK");
-    unsetenv("UFC4_VANITY_UNLOCK");
+    setenv("UFC4_ROSTER_UNLOCK", "1", 1);
+    setenv("UFC4_VANITY_UNLOCK", "1", 1);
     char path[] = "/tmp/ufc4-addon-test-XXXXXX";
     int fd = mkstemp(path);
     assert(fd >= 0);
@@ -146,13 +146,19 @@ static void test_env_switches(void) {
     reset_addons();
     unsetenv("UFC4_ROSTER_UNLOCK");
     unsetenv("UFC4_VANITY_UNLOCK");
-    assert(u4_roster_enabled() && u4_vanity_enabled());
+    assert(!u4_roster_enabled() && !u4_vanity_enabled());
     setenv("UFC4_ROSTER_UNLOCK", "", 1);
     reset_addons();
-    assert(u4_roster_enabled());
+    assert(!u4_roster_enabled());
+    setenv("UFC4_ROSTER_UNLOCK", "1", 1);
+    setenv("UFC4_VANITY_UNLOCK", "1", 1);
+    reset_addons();
+    assert(u4_roster_enabled() && u4_vanity_enabled());
+    unsetenv("UFC4_ROSTER_UNLOCK");
+    unsetenv("UFC4_VANITY_UNLOCK");
     unlink(path);
     unsetenv("UFC4_ADDCONT_MANIFEST");
-    puts("PASS: default-on environment switches and manifest gating");
+    puts("PASS: default-off environment switches and manifest gating");
 }
 
 static void test_guest_patch(void) {

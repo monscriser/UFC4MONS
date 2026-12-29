@@ -70,7 +70,7 @@ uintptr_t runtime_time_resolve(const char *name);
 void runtime_content_configure(const uint32_t values[5]);
 uintptr_t runtime_content_resolve(const char *name);
 void runtime_content_report(void);
-/* Built-in roster/Career unlock patches and AppContent add-on hooks (ufc4_addcont.c). */
+/* Optional DLC and store item unlock patches and AppContent add-on hooks (ufc4_addcont.c). */
 void u4_addon_manager_init(void);
 uintptr_t ufc4_content_resolve(const char *name);
 /* Loaded guest image, published by probe.c for built-in image patches. */

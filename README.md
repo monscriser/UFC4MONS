@@ -7,7 +7,7 @@
 
 # 🥊 UFC4 Native Plus
 
-A community-maintained fork of [UFC4-PC-Port](https://github.com/schans-arg/UFC4-PC-Port), bringing EA SPORTS UFC 4 to Windows with support for both US and EU game editions, performance and stability improvements, a built-in roster and Career content unlock that is active by default, and a dedicated launcher.
+A community-maintained fork of [UFC4-PC-Port](https://github.com/schans-arg/UFC4-PC-Port), bringing EA SPORTS UFC 4 to Windows with support for both US and EU game editions, performance and stability improvements, an optional DLC and store item unlock (off by default), and a dedicated launcher.
 
 
 UFC4 Native Plus reached its first stable release with v1.0.0. Subsequent updates continue to improve compatibility, performance, graphics, and gameplay customization.
@@ -20,11 +20,11 @@ This is an unofficial community project. It is not affiliated with, endorsed by,
 
 - **US and EU Edition Support:** Supports both North American and European game editions.
 - **Game Update v28.00:** Targets the supported v28.00 update for both editions.
-- **Full Roster in Career Mode:** Use the unlocked fighter roster in Career Mode without requiring separate add-on files.
+- **DLC Fighters in Career Mode (optional):** With the unlock turned on, use DLC fighters in Career Mode without separate DLC files.
 - **Two-Controller Support:** Play locally with two controllers, with separate configurations for each player.
 
 ### 🛒 Unlock Vanity Clothing & Store Items
-- All in-game vanity clothing and store items are unlocked by default, including outfits, hats, tattoos, and accessories, without requiring an active connection to EA Online Store services. Items can be used when creating or customizing fighters, both inside and outside Career Mode.
+- Optional, off by default: unlocks all in-game vanity clothing and store items, including outfits, hats, tattoos, and accessories, without requiring an active connection to EA Online Store services. Items can be used when creating or customizing fighters, both inside and outside Career Mode.
 
 ### 🖥️ Display & Resolution
 
@@ -147,17 +147,17 @@ This project supports the following EA SPORTS UFC 4 Title IDs and game update ve
 
 The game is not included. Users must supply their own game files.
 
-## 📁 Game Files & Built-In Unlocks
+## 📁 Game Files & Optional DLC Unlock
 
 This repository does **not** include or distribute the game, game updates, add-on content packages, PlayStation firmware, save files, or other copyrighted game assets.
 
 You must provide your own extracted copy of the base game.
 
-The built-in roster and Career unlock is applied automatically at startup and does **not** require downloading or installing separate add-on content files. The base game files are sufficient for the unlock behavior.
+The optional DLC unlock is off by default ("Unlock DLC and store items" in the launcher, or `UFC4_ROSTER_UNLOCK=1` and `UFC4_VANITY_UNLOCK=1`). It works on the base game files, without separate DLC files.
 
-The unlock changes how the port/runtime evaluates roster and Career availability; it does not contain or provide any add-on assets themselves.
+The unlock skips the game's ownership checks for DLC fighters and store items; it does not contain the DLC assets themselves.
 
-This technical description does not grant rights to additional content or other game content. Users are responsible for ensuring that their use complies with applicable law and relevant platform/game terms.
+This technical description does not grant rights to DLC or other game content. Users are responsible for ensuring that their use complies with applicable law and relevant platform/game terms.
 
 Do not upload game dumps, extracted game content, add-on packages, saves, or compiled game images to issues, pull requests, or releases.
 
@@ -251,9 +251,9 @@ Changes specific to this fork include:
 
 - US and EU game edition support.
 - Performance and stability improvements.
-- Built-in roster and Career content unlock, active by default.
+- Optional DLC and store item unlock, off by default.
 - Dedicated launcher.
-- Full fighter roster support in Career Mode.
+- Career Mode DLC fighter support.
 - Two-controller support.
 - Audio improvements and dialogue boost.
 - Additional internal resolutions and ultrawide support.

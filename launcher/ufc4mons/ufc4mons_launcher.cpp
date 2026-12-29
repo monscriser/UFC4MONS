@@ -1403,6 +1403,12 @@ int main(int argc, char** argv) {
                     false, [&](int) { browser.Open(cfg.game_dir); }
                 });
                 rows.push_back({
+                    T(Text::DlcUnlock),
+                    cfg.dlc_unlock ? T(Text::Enabled) : T(Text::DisabledDefault),
+                    T(Text::DlcUnlockDesc),
+                    true, [&](int) { cfg.dlc_unlock = !cfg.dlc_unlock; SaveConfigAtomic(cfg); }
+                });
+                rows.push_back({
                     T(Text::AddToSteam),
                     T(Text::Run),
                     T(Text::AddToSteamDesc),
