@@ -302,3 +302,55 @@ def apply_staged_directory(
         "committed_files": len(staged_files),
         "deleted_pkgs": deleted_pkgs,
     }
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    import argparse
+    import sys
+
+    ap = argparse.ArgumentParser(description="UFC4MONS Module 13 safe PS4 PKG validator & folder importer")
+    ap.add_argument("--validate", nargs="+", metavar="PKG", help="Validate PS4 PKG header(s) and plan installation (read-only, never deletes PKGs)")
+    ap.add_argument("--target", default=".", help="Target installation directory for space check")
+    ap.add_argument("--import-folder", metavar="DIR", help="Validate an already-extracted PS4 game folder in-place (zero duplication)")
+    ap.add_argument("--json", action="store_true", help="Output JSON")
+    ns = ap.parse_args(argv)
+
+    try:
+        if ns.import_folder:
+            res = import_extracted_folder(ns.import_folder)
+            if ns.json:
+                print(json.dumps(res, ensure_ascii=False))
+            else:
+                print(f"OK: {res['title_id']} validado in-place ({res['eboot_size'] // (1024*1024)} MiB eboot.bin, 0 copias)")
+            return 0
+        if ns.validate:
+            plan = plan_installation(ns.validate, ns.target)
+            summary = {
+                "title_id": plan.title_id,
+                "packages": [
+                    {"name": p.path.name, "role": p.role, "content_id": p.content_id, "size": p.size}
+                    for p in plan.packages
+                ],
+                "total_pkg_bytes": plan.total_pkg_bytes,
+                "required_free_bytes": plan.required_free_bytes,
+                "available_free_bytes": plan.available_free_bytes,
+            }
+            if ns.json:
+                print(json.dumps(summary, ensure_ascii=False))
+            else:
+                roles = ", ".join(f"{p.role}:{p.path.name}" for p in plan.packages)
+                gb = plan.total_pkg_bytes / (1024 ** 3)
+                print(f"OK: {plan.title_id} ({len(plan.packages)} PKG, {gb:.2f} GiB) [{roles}] - espaco OK, PKGs preservados")
+            return 0
+        ap.print_help(sys.stderr)
+        return 2
+    except PkgInstallerError as exc:
+        if ns.json:
+            print(json.dumps({"error": str(exc)}, ensure_ascii=False))
+        else:
+            print(f"ERRO: {exc}")
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

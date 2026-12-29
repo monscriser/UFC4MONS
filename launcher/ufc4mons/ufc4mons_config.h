@@ -75,6 +75,9 @@ struct Config {
     bool depth_as_color_reuse = true; // !BB_DEPTH_COLOR_ALWAYS (cgodoi 4ee1acf1)
     bool readback_linear_s = true;    // BB_READBACK_LINEAR_ONLY=s (GNSB PR #41; false = 'a' for Career compat)
     bool deferred_readback = true;    // BB_DEFERRED_READBACK=1 (GNSB UFC-91)
+    bool driver_pipeline_cache = true;// BB_DRIVER_PIPELINE_CACHE=1 (GNSB UFC-90)
+    bool parallel_warmup = true;      // BB_PARALLEL_WARMUP=1 + BB_BACKGROUND_WARMUP=1 (GNSB UFC-90)
+    bool wave32_gfx = false;          // BB_WAVE32_GFX=1 (RDNA3 opt-in, best P99)
     bool early_z_5264 = false;        // BB_BP5264=1 (shadPS4 #5264 opt-in)
     int prep_workers = 2;             // 240s Ally 20W record: 7.42 us/draw, 42.09 1% low, 97.7% GPU
 
@@ -226,6 +229,9 @@ inline bool SaveConfigAtomic(const Config& cfg) {
       << "depth_as_color_reuse=" << (cfg.depth_as_color_reuse ? 1 : 0) << "\n"
       << "readback_linear_s=" << (cfg.readback_linear_s ? 1 : 0) << "\n"
       << "deferred_readback=" << (cfg.deferred_readback ? 1 : 0) << "\n"
+      << "driver_pipeline_cache=" << (cfg.driver_pipeline_cache ? 1 : 0) << "\n"
+      << "parallel_warmup=" << (cfg.parallel_warmup ? 1 : 0) << "\n"
+      << "wave32_gfx=" << (cfg.wave32_gfx ? 1 : 0) << "\n"
       << "early_z_5264=" << (cfg.early_z_5264 ? 1 : 0) << "\n"
       << "prep_workers=" << cfg.prep_workers << "\n"
       << "volume=" << cfg.volume << "\n"
@@ -284,14 +290,17 @@ inline Config LoadConfig() {
         else if (k == "write_window") cfg.write_window = as_int(1) != 0;
         else if (k == "write_window_max_bytes") cfg.write_window_max_bytes = as_int(256);
         else if (k == "timer_sleep") cfg.timer_sleep = as_int(1) != 0;
-        else if (k == "timer_spin_us") cfg.timer_spin_us = as_int(200);
+        else if (k == "timer_spin_us") cfg.timer_spin_us = as_int(0);
         else if (k == "guest_mxcsr") cfg.guest_mxcsr = as_int(1) != 0;
         else if (k == "bp5240_first_page") cfg.bp5240_first_page = as_int(1) != 0;
         else if (k == "depth_as_color_reuse") cfg.depth_as_color_reuse = as_int(1) != 0;
         else if (k == "readback_linear_s") cfg.readback_linear_s = as_int(1) != 0;
         else if (k == "deferred_readback") cfg.deferred_readback = as_int(1) != 0;
+        else if (k == "driver_pipeline_cache") cfg.driver_pipeline_cache = as_int(1) != 0;
+        else if (k == "parallel_warmup") cfg.parallel_warmup = as_int(1) != 0;
+        else if (k == "wave32_gfx") cfg.wave32_gfx = as_int(0) != 0;
         else if (k == "early_z_5264") cfg.early_z_5264 = as_int(0) != 0;
-        else if (k == "prep_workers") cfg.prep_workers = as_int(4);
+        else if (k == "prep_workers") cfg.prep_workers = as_int(2);
         else if (k == "volume") cfg.volume = std::clamp(as_int(100), 0, 100);
         else if (k == "vibration") cfg.vibration = as_int(1) != 0;
         else if (k == "measurement_mode") cfg.measurement_mode = as_int(0) != 0;
@@ -359,6 +368,10 @@ inline std::map<std::string, std::string> BuildRuntimeEnv(const Config& cfg,
     env["BB_READBACK_LINEAR"] = "1";
     env["BB_READBACK_LINEAR_ONLY"] = cfg.readback_linear_s ? "s" : "a";
     env["BB_DEFERRED_READBACK"] = cfg.deferred_readback ? "1" : "0";
+    env["BB_DRIVER_PIPELINE_CACHE"] = cfg.driver_pipeline_cache ? "1" : "0";
+    env["BB_PARALLEL_WARMUP"] = cfg.parallel_warmup ? "1" : "0";
+    env["BB_BACKGROUND_WARMUP"] = cfg.parallel_warmup ? "1" : "0";
+    env["BB_WAVE32_GFX"] = cfg.wave32_gfx ? "1" : "0";
     env["BB_GC_STALE_SECONDS"] = "60";
     env["BB_BP5264"] = cfg.early_z_5264 ? "1" : "0";
     env["BB_GPU_WRITE_TWINS"] = "0";
@@ -398,7 +411,7 @@ inline std::map<std::string, std::string> BuildRuntimeEnv(const Config& cfg,
             env["BB_WRITE_WINDOW"] = "1";
             env["BB_WRITE_WINDOW_MAX_BYTES"] = "256";
             env["BB_TIMER_SLEEP"] = "1";
-            env["BB_TIMER_SPIN_US"] = "200";
+            env["BB_TIMER_SPIN_US"] = "0";
             env["BB_GUEST_MXCSR"] = "1";
             env["BB_BP5240"] = "1";
             env["BB_DEPTH_COLOR_ALWAYS"] = "0";
@@ -811,6 +824,113 @@ inline LaunchResult LaunchRuntimeSync(const Config& cfg, const fs::path& runtime
         WriteFrameSummaryJson(run_dir / "frames.csv", run_dir / "summary.json");
     }
     return res;
+}
+
+struct UnlockedTrophy {
+    int id = 0;
+    int user = 1;
+    std::string unlocked_at;
+};
+
+inline fs::path ResolveTrophyFile() {
+    std::error_code ec;
+    const fs::path base = WritableBaseDir() / "user" / "trophies";
+    const char* names[] = {"CUSA14209.json", "CUSA14204.json", "CUSA14209_trophies.json"};
+    for (const char* n : names) {
+        fs::path cand = base / n;
+        if (fs::is_regular_file(cand, ec)) return cand;
+    }
+    return base / "CUSA14209.json";
+}
+
+inline std::vector<UnlockedTrophy> LoadUnlockedTrophies(fs::path& file_out) {
+    file_out = ResolveTrophyFile();
+    std::vector<UnlockedTrophy> out;
+    std::ifstream f(file_out);
+    if (!f) return out;
+    std::string text((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    size_t pos = 0;
+    while ((pos = text.find("\"id\"", pos)) != std::string::npos) {
+        size_t colon = text.find(':', pos);
+        if (colon == std::string::npos) break;
+        UnlockedTrophy t;
+        try {
+            t.id = std::stoi(text.substr(colon + 1));
+        } catch (...) {
+            pos = colon + 1;
+            continue;
+        }
+        size_t brace_end = text.find('}', colon);
+        if (brace_end == std::string::npos) brace_end = text.size();
+        const std::string entry = text.substr(colon, brace_end - colon);
+        auto upos = entry.find("\"user\"");
+        if (upos != std::string::npos) {
+            auto uc = entry.find(':', upos);
+            if (uc != std::string::npos) {
+                try { t.user = std::stoi(entry.substr(uc + 1)); } catch (...) {}
+            }
+        }
+        auto apos = entry.find("\"at\"");
+        if (apos != std::string::npos) {
+            auto q1 = entry.find('"', apos + 4);
+            if (q1 != std::string::npos) {
+                auto q2 = entry.find('"', q1 + 1);
+                if (q2 != std::string::npos) t.unlocked_at = entry.substr(q1 + 1, q2 - q1 - 1);
+            }
+        }
+        out.push_back(t);
+        pos = brace_end;
+    }
+    std::sort(out.begin(), out.end(), [](const UnlockedTrophy& a, const UnlockedTrophy& b) {
+        return a.id < b.id;
+    });
+    return out;
+}
+
+inline std::string RunPkgToolSync(const fs::path& exe_dir, const std::vector<std::string>& args) {
+#ifdef _WIN32
+    (void)exe_dir;
+    (void)args;
+    return "Validador PKG disponivel no Linux.";
+#else
+    const fs::path support = ResolveSupportRoot(exe_dir);
+    std::error_code ec;
+    fs::path script = support.empty() ? fs::path() : (support / "tools" / "ufc4_pkg_installer.py");
+    if (script.empty() || !fs::is_regular_file(script, ec)) {
+        return "tools/ufc4_pkg_installer.py nao encontrado.";
+    }
+    int pipefd[2];
+    if (pipe(pipefd) != 0) return "Falha ao criar pipe.";
+    pid_t pid = fork();
+    if (pid == 0) {
+        close(pipefd[0]);
+        dup2(pipefd[1], STDOUT_FILENO);
+        dup2(pipefd[1], STDERR_FILENO);
+        close(pipefd[1]);
+        std::vector<std::string> storage;
+        storage.push_back("python3");
+        storage.push_back(script.string());
+        for (const auto& a : args) storage.push_back(a);
+        std::vector<char*> argv;
+        for (auto& s : storage) argv.push_back(s.data());
+        argv.push_back(nullptr);
+        execvp("python3", argv.data());
+        _exit(127);
+    }
+    close(pipefd[1]);
+    std::string output;
+    char buf[512];
+    ssize_t n;
+    while ((n = read(pipefd[0], buf, sizeof(buf))) > 0) {
+        output.append(buf, static_cast<size_t>(n));
+    }
+    close(pipefd[0]);
+    int st = 0;
+    if (pid > 0) waitpid(pid, &st, 0);
+    while (!output.empty() && (output.back() == '\n' || output.back() == '\r')) output.pop_back();
+    if (output.size() > 140) output.resize(140);
+    return output.empty() ? "Validacao concluida." : output;
+#endif
 }
 
 } // namespace ufc4mons

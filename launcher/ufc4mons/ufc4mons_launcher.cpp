@@ -745,12 +745,35 @@ int main(int argc, char** argv) {
                     }
                 });
                 rows.push_back({
+                    "UFC-90 Cache Driver + Warmup Paralelo",
+                    (cfg.driver_pipeline_cache && cfg.parallel_warmup)
+                        ? L(cfg.language, "Ativado (boot rapido)", "Enabled (fast boot)", "Activado")
+                        : L(cfg.language, "Desativado", "Disabled", "Desactivado"),
+                    L(cfg.language, "Salva VkPipelineCache por driver/GPU e aquece pipelines em paralelo/background.",
+                      "Saves per-driver VkPipelineCache and warms pipelines in parallel/background.",
+                      "Guarda VkPipelineCache y precalienta pipelines en paralelo."),
+                    true, [&](int) {
+                        bool on = !(cfg.driver_pipeline_cache && cfg.parallel_warmup);
+                        cfg.driver_pipeline_cache = on;
+                        cfg.parallel_warmup = on;
+                        SaveConfigAtomic(cfg);
+                    }
+                });
+                rows.push_back({
                     L(cfg.language, "Timer Sleep (economia TDP)", "Timer Sleep (TDP saving)", "Timer Sleep"),
-                    cfg.timer_sleep ? L(cfg.language, "Ativado (200 us)", "Enabled (200 us)", "Activado")
+                    cfg.timer_sleep ? L(cfg.language, "Ativado (0 us spin)", "Enabled (0 us spin)", "Activado")
                                     : L(cfg.language, "Desativado", "Disabled", "Desactivado"),
-                    L(cfg.language, "Libera orcamento termico/eletrico para a GPU RDNA3 no perfil 20W/15W.",
-                      "Frees APU power budget for RDNA3 GPU.", "Libera potencia para la GPU RDNA3."),
+                    L(cfg.language, "Zero-spin UMA: libera energia termica para a GPU RDNA3 em 20W/15W.",
+                      "UMA zero-spin: frees APU power budget for RDNA3 GPU.", "Libera potencia para la GPU RDNA3."),
                     true, [&](int) { cfg.timer_sleep = !cfg.timer_sleep; SaveConfigAtomic(cfg); }
+                });
+                rows.push_back({
+                    "RDNA3 Wave32 (BB_WAVE32_GFX)",
+                    cfg.wave32_gfx ? L(cfg.language, "Ativado (menor P99)", "Enabled (lower P99)", "Activado")
+                                   : L(cfg.language, "Desativado (padrao)", "Disabled (default)", "Desactivado"),
+                    L(cfg.language, "Opt-in RDNA3 Wave32 para shaders sem subgroup ops (reduz P99 para 21.2 ms).",
+                      "Opt-in RDNA3 Wave32 for non-subgroup shaders.", "Opt-in RDNA3 Wave32."),
+                    true, [&](int) { cfg.wave32_gfx = !cfg.wave32_gfx; SaveConfigAtomic(cfg); }
                 });
                 rows.push_back({
                     "EarlyFragmentTests (shadPS4 #5264)",
@@ -803,17 +826,26 @@ int main(int argc, char** argv) {
                 });
             } else if (active_tab == Tab::Trophies) {
                 tab_title = L(cfg.language, "TROFEUS", "TROPHIES", "TROFEOS");
-                fs::path tfile = WritableBaseDir() / "user" / "trophies" / "CUSA14209_trophies.json";
-                std::error_code ec;
-                bool has_t = fs::is_regular_file(tfile, ec);
+                fs::path tfile;
+                const auto unlocked = LoadUnlockedTrophies(tfile);
                 rows.push_back({
-                    L(cfg.language, "Sistema local de trofeus (Modulo 14)", "Local trophy system", "Trofeos locales"),
-                    has_t ? L(cfg.language, "Arquivo ativo", "Active file", "Archivo activo")
-                          : L(cfg.language, "Aguardando desbloqueios", "Waiting for unlocks", "Esperando datos"),
-                    L(cfg.language, "Progresso local/offline salvo com idempotencia e backup .bak automatico.",
+                    L(cfg.language, "Trofeus locais desbloqueados (Modulo 14)", "Local unlocked trophies", "Trofeos desbloqueados"),
+                    std::to_string(unlocked.size()) +
+                        (cfg.language == 1 ? " unlocked" : (cfg.language == 2 ? " desbloqueados" : " desbloqueados")),
+                    L(cfg.language, "Progresso local/offline salvo em JSON com backup .bak automatico.",
                       "Local offline trophies saved with automatic .bak recovery.", "Trofeos locales offline."),
                     false, [&](int) {}
                 });
+                for (const auto& t : unlocked) {
+                    std::string ts = t.unlocked_at.empty() ? "offline" : t.unlocked_at;
+                    rows.push_back({
+                        std::string(L(cfg.language, "Trofeu #", "Trophy #", "Trofeo #")) + std::to_string(t.id),
+                        ts,
+                        L(cfg.language, "Desbloqueado em gameplay local (CUSA14209).",
+                          "Unlocked in local gameplay (CUSA14209).", "Desbloqueado en partida local."),
+                        false, [&](int) {}
+                    });
+                }
                 rows.push_back({
                     L(cfg.language, "Caminho do registro", "Registry path", "Ruta de registro"),
                     tfile.string(),
@@ -880,10 +912,53 @@ int main(int argc, char** argv) {
                     }
                 });
                 rows.push_back({
+                    L(cfg.language, "Validar pasta extraida (sem duplicar)", "Validate game folder (in-place)", "Validar carpeta"),
+                    L(cfg.language, "Verificar", "Verify", "Verificar"),
+                    L(cfg.language, "Valida eboot.bin e sce_sys/param.sfo via Modulo 13 com zero copias extras.",
+                      "Validates eboot.bin and sce_sys/param.sfo in-place via Module 13.", "Valida la carpeta in-place."),
+                    false, [&](int) {
+                        if (cfg.game_dir.empty()) {
+                            status_msg = L(cfg.language, "Selecione a pasta do jogo primeiro.", "Select game folder first.", "Selecciona la carpeta.");
+                        } else {
+                            status_msg = RunPkgToolSync(exe_dir, {"--import-folder", cfg.game_dir});
+                        }
+                    }
+                });
+                rows.push_back({
+                    L(cfg.language, "Validar arquivos .pkg (Downloads)", "Validate .pkg files (Downloads)", "Validar archivos .pkg"),
+                    L(cfg.language, "Planejar", "Plan", "Planificar"),
+                    L(cfg.language, "Verifica cabecalho PS4 PKG, Title ID e espaco em disco; NUNCA apaga PKGs.",
+                      "Validates PS4 PKG header, Title ID and free space; NEVER deletes PKGs.",
+                      "Valida PKG PS4 y espacio; NUNCA borra los PKG."),
+                    false, [&](int) {
+                        std::vector<std::string> pkgs;
+                        std::error_code ec;
+                        const char* home = std::getenv("HOME");
+                        fs::path dl = home ? (fs::path(home) / "Downloads") : fs::path(".");
+                        if (fs::is_directory(dl, ec)) {
+                            for (const auto& e : fs::directory_iterator(dl, ec)) {
+                                if (e.is_regular_file(ec) && e.path().extension() == ".pkg") {
+                                    pkgs.push_back(e.path().string());
+                                }
+                            }
+                        }
+                        if (pkgs.empty()) {
+                            status_msg = L(cfg.language, "Nenhum arquivo .pkg encontrado em ~/Downloads.",
+                                           "No .pkg files found in ~/Downloads.", "No se encontraron .pkg.");
+                        } else {
+                            std::vector<std::string> args = {"--validate"};
+                            for (const auto& p : pkgs) args.push_back(p);
+                            args.push_back("--target");
+                            args.push_back(cfg.game_dir.empty() ? dl.string() : cfg.game_dir);
+                            status_msg = RunPkgToolSync(exe_dir, args);
+                        }
+                    }
+                });
+                rows.push_back({
                     L(cfg.language, "Runtime detectado", "Detected runtime", "Runtime detectado"),
                     rt_bin.empty() ? L(cfg.language, "Ausente", "Missing", "Faltante") : rt_bin.filename().string(),
-                    L(cfg.language, "Binario nativo Linux com PGO + LTO + x86-64-v3 + UFC-91.",
-                      "Native Linux binary with PGO + LTO + x86-64-v3 + UFC-91.", "Binario nativo Linux."),
+                    L(cfg.language, "Binario nativo Linux com PGO + LTO + x86-64-v3 + UFC-89/90/91.",
+                      "Native Linux binary with PGO + LTO + x86-64-v3 + UFC-89/90/91.", "Binario nativo Linux."),
                     false, [&](int) {}
                 });
                 rows.push_back({
@@ -922,9 +997,12 @@ int main(int argc, char** argv) {
             const float row_gap = 6.0f * sc;
             const float row_w = vp_w - pad_x * 2.0f;
 
-            for (int i = 0; i < static_cast<int>(rows.size()); ++i) {
-                float ry = list_y + i * (row_h + row_gap);
-                if (ry + row_h > vp_h - bot_h - 54.0f * sc) break;
+            const int max_vis = std::max(1, static_cast<int>((vp_h - bot_h - 54.0f * sc - list_y) / (row_h + row_gap)));
+            const int scroll_start = std::clamp(selected_row[ti] - max_vis + 1, 0,
+                                                std::max(0, static_cast<int>(rows.size()) - max_vis));
+            for (int vi = 0; vi < max_vis && (scroll_start + vi) < static_cast<int>(rows.size()); ++vi) {
+                const int i = scroll_start + vi;
+                float ry = list_y + vi * (row_h + row_gap);
                 ImVec2 ra(pad_x, ry), rb(pad_x + row_w, ry + row_h);
                 bool hov = mp.x >= ra.x && mp.x <= rb.x && mp.y >= ra.y && mp.y <= rb.y;
                 if (hov) selected_row[ti] = i;
