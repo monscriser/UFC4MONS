@@ -872,6 +872,14 @@ Liverpool::Task Liverpool::ProcessCeUpdate(std::span<const u32> ccb) {
                 YIELD_CE();
                 RESUME_CE(task);
             }
+            // ufc4mons (shadPS4 #5258 / GNSB 72385dd7): free finished nested IB coroutine frame.
+            static const bool bp5258_ce = [] {
+                const char* env = std::getenv("BB_BP5258");
+                return !env || env[0] != '0';
+            }();
+            if (bp5258_ce) {
+                task.handle.destroy();
+            }
             break;
         }
         default:
@@ -1881,6 +1889,14 @@ Liverpool::Task Liverpool::ProcessGraphics(std::span<const u32> dcb, std::span<c
                     YIELD_GFX();
                     RESUME_GFX(task);
                 }
+                // ufc4mons (shadPS4 #5258 / GNSB 72385dd7): free finished nested IB coroutine frame.
+                static const bool bp5258_gfx = [] {
+                    const char* env = std::getenv("BB_BP5258");
+                    return !env || env[0] != '0';
+                }();
+                if (bp5258_gfx) {
+                    task.handle.destroy();
+                }
                 break;
             }
             case PM4ItOpcode::IncrementDeCounter: {
@@ -2043,6 +2059,14 @@ Liverpool::Task Liverpool::ProcessCompute(std::span<const u32> acb, u32 vqid) {
             while (!task.handle.done()) {
                 YIELD_ASC(vqid);
                 RESUME_ASC(task, vqid);
+            }
+            // ufc4mons (shadPS4 #5258 / GNSB 72385dd7): free finished nested IB coroutine frame.
+            static const bool bp5258_asc = [] {
+                const char* env = std::getenv("BB_BP5258");
+                return !env || env[0] != '0';
+            }();
+            if (bp5258_asc) {
+                task.handle.destroy();
             }
             break;
         }

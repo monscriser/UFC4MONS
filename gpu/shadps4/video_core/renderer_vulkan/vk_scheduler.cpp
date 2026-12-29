@@ -962,10 +962,18 @@ void Scheduler::SubmitExecution(SubmitInfo& info) {
     const vk::Semaphore timeline = work_semaphore.Handle();
     info.AddSignal(timeline, signal_value);
 
-    static constexpr std::array<vk::PipelineStageFlags, 2> wait_stage_masks = {
-        vk::PipelineStageFlagBits::eAllCommands,
-        vk::PipelineStageFlagBits::eColorAttachmentOutput,
-    };
+    // ufc4mons (shadPS4 #5231 / GNSB 5d48fec7): cover all stages on every wait semaphore and
+    // size the array to match info.wait_semas (fixes OOB read with >2 waits; BB_BP5231=0 opts out).
+    static const bool bp5231 = [] {
+        const char* env = std::getenv("BB_BP5231");
+        return !env || env[0] != '0';
+    }();
+    std::array<vk::PipelineStageFlags, std::tuple_size_v<decltype(info.wait_semas)>>
+        wait_stage_masks;
+    wait_stage_masks.fill(vk::PipelineStageFlagBits::eAllCommands);
+    if (!bp5231) {
+        wait_stage_masks[1] = vk::PipelineStageFlagBits::eColorAttachmentOutput;
+    }
 
     const vk::TimelineSemaphoreSubmitInfo timeline_si = {
         .waitSemaphoreValueCount = info.num_wait_semas,
@@ -1043,12 +1051,24 @@ void Scheduler::SubmitAsync(SubmitInfo& info) {
         }
         recorded_segments.fetch_add(num_cmdbufs, std::memory_order_relaxed);
         recorded_submissions.fetch_add(1, std::memory_order_relaxed);
-        static constexpr std::array<vk::PipelineStageFlags, 4> wait_stage_masks = {
+        // ufc4mons (shadPS4 #5231 / GNSB 5d48fec7): cover all stages on every wait semaphore.
+        static const bool bp5231_async = [] {
+            const char* env = std::getenv("BB_BP5231");
+            return !env || env[0] != '0';
+        }();
+        static constexpr std::array<vk::PipelineStageFlags, 4> all_stage_masks = {
+            vk::PipelineStageFlagBits::eAllCommands,
+            vk::PipelineStageFlagBits::eAllCommands,
+            vk::PipelineStageFlagBits::eAllCommands,
+            vk::PipelineStageFlagBits::eAllCommands,
+        };
+        static constexpr std::array<vk::PipelineStageFlags, 4> old_stage_masks = {
             vk::PipelineStageFlagBits::eAllCommands,
             vk::PipelineStageFlagBits::eColorAttachmentOutput,
             vk::PipelineStageFlagBits::eAllCommands,
             vk::PipelineStageFlagBits::eAllCommands,
         };
+        const auto& wait_stage_masks = bp5231_async ? all_stage_masks : old_stage_masks;
         const vk::TimelineSemaphoreSubmitInfo timeline_si = {
             .waitSemaphoreValueCount = info.num_wait_semas,
             .pWaitSemaphoreValues = info.wait_ticks.data(),
