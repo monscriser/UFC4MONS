@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2024-2026 shadPS4 Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include "bbport_settings.h"
 #include "common/debug.h"
 #include "common/elf_info.h"
 #include "common/io_file.h"
@@ -152,6 +153,7 @@ Presenter::Presenter(Frontend::WindowSDL& window_, AmdGpu::Liverpool* liverpool_
     fsr_settings.rcas_attenuation =
         static_cast<float>(EmulatorSettings.GetRcasAttenuation() / 1000.f);
 
+    aa_pass.Create(device, instance.GetAllocator(), num_images);
     fsr_pass.Create(device, instance.GetAllocator(), num_images);
     pp_pass.Create(device, swapchain.GetSurfaceFormat().format);
     BbOverlay::Init(instance, swapchain.GetSurfaceFormat().format, num_images);
@@ -408,13 +410,18 @@ Frame* Presenter::PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& 
     pp_settings.srgb_input =
         attribute.attrib.pixel_format == Libraries::VideoOut::PixelFormat::A2R10G10B10Srgb;
 
+    // ufc4mons: SMAA or FXAA of the finished frame, in place of the game's 4x multisampling
+    // (BbSettings::AntiAliasing). An sRGB view gives linear light, the 10-bit formats encoded values.
+    const int aa_mode = BbSettings::PostAntiAliasing();
+    const bool aa_linear = view_info.format != vk::Format::eA2R10G10B10UnormPack32;
+
     // Numbered here, in command order; marked where the commands are recorded.
     const u32 stream = draw_scheduler.CrumbStream();
     const bool crumbs = Breadcrumbs::Enabled();
     const u32 fsr_crumb = crumbs ? Breadcrumbs::Note(stream, {.name = "presenter FSR"}) : 0;
     const u32 pp_crumb = crumbs ? Breadcrumbs::Note(stream, {.name = "presenter post process"}) : 0;
     draw_scheduler.Record([this, frame, image_view, image_size, frame_subresources, stream,
-                           fsr_crumb, pp_crumb, fsr = fsr_settings,
+                           fsr_crumb, pp_crumb, aa_mode, aa_linear, fsr = fsr_settings,
                            pp = pp_settings](vk::CommandBuffer cmdbuf) {
         // Frames of different submissions may be recorded on two threads at once.
         std::scoped_lock lock{passes_mutex};
@@ -435,7 +442,9 @@ Frame* Presenter::PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& 
         if (fsr_crumb) {
             Breadcrumbs::Mark(cmdbuf, stream, fsr_crumb, false);
         }
-        const vk::ImageView input = fsr_pass.Render(cmdbuf, image_view, image_size,
+        const vk::ImageView smooth =
+            aa_pass.Render(cmdbuf, image_view, image_size, aa_mode, aa_linear);
+        const vk::ImageView input = fsr_pass.Render(cmdbuf, smooth, image_size,
                                                     {frame->width, frame->height}, fsr,
                                                     frame->is_hdr);
         if (fsr_crumb) {

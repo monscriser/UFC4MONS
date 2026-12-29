@@ -226,6 +226,29 @@ void Menu() {
     ImGui::Text(BbSettings::MenuText("%.0f FPS  (%.1f ms)", "%.0f FPS  (%.1f мс)"),
                 frame_ms_avg > 0.0f ? 1000.0f / frame_ms_avg : 0.0f, frame_ms_avg);
 
+    // ufc4mons: the same options as in the launcher (ufc4.ini).
+    ImGui::SeparatorText(BbSettings::MenuText("Graphics", "Графика"));
+    const char* aa_names[BbSettings::AaCount] = {
+        BbSettings::MenuText("MSAA 4x (the game's own)", "MSAA 4x (как в игре)"), "MSAA 2x", "SMAA", "FXAA",
+        BbSettings::MenuText("Off", "Выкл")};
+    int aa = s.antialiasing;
+    if (ImGui::Combo(BbSettings::MenuText("Anti-aliasing", "Сглаживание"), &aa, aa_names, BbSettings::AaCount)) {
+        Store(s.antialiasing, aa, true);
+    }
+    if (BbSettings::SceneSamples(aa) != BbSettings::SceneSamples(s.startup_antialiasing)) {
+        ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.3f, 1.0f), "%s",
+                           BbSettings::MenuText("Restart the game to apply.", "Применится после перезапуска игры."));
+    }
+    Hint(BbSettings::MenuText("MSAA 4x is the sharpest and the heaviest. SMAA and FXAA draw the scene once per pixel "
+                              "and smooth the finished picture; switching between them applies at once.",
+                              "MSAA 4x — самый чёткий и тяжёлый. SMAA и FXAA рисуют сцену один раз на пиксель и "
+                              "сглаживают готовый кадр; переключение между ними применяется сразу."));
+    Checkbox(BbSettings::MenuText("Anisotropic 16x", "Анизотропная 16x"), s.aniso16);
+    Hint(BbSettings::MenuText("Off: the game's own filtering, more FPS. On: slanted surfaces such as the canvas look "
+                              "sharper, about 3-4% fewer FPS. Applies at once.",
+                              "Выкл: фильтрация игры, выше FPS. Вкл: наклонные поверхности чётче, FPS ниже "
+                              "на 3-4%. Применяется сразу."));
+
     // sacredfire: bbport's temporal upscalers, reactive mask and output scaling read the scene of
     // the game bbport was built for and stay off here (bbport_settings.cpp); their sections show
     // only with BB_UPSCALER_MENU=1, for experiments.

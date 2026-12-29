@@ -18,6 +18,9 @@ inline bool IsFsr4(int upscaler) {
     return upscaler == UpscalerFsr4 || upscaler == UpscalerFsr411;
 }
 enum Preset : int { NativeAA = 0, Quality, Balanced, Performance, UltraPerformance, PresetCount };
+/// ufc4mons: `antialiasing`. The game draws its scene with 4x multisampling; the others create
+/// those images with fewer samples, and SMAA/FXAA then filter the finished frame.
+enum AntiAliasing : int { AaMsaa4 = 0, AaMsaa2, AaSmaa, AaFxaa, AaOff, AaCount };
 enum DebugView : int { DebugNone = 0, DebugReactive = 1, DebugMotion = 2, DebugViewCount };
 enum class MenuLanguage { English, Russian };
 
@@ -78,6 +81,12 @@ struct Values {
     std::atomic<float> reactive_max{0.9f};
     std::atomic<int> debug_view{DebugNone};
     std::atomic<bool> show_fps{false};
+    /// ufc4mons: forced 16x anisotropic filtering (off: the game's own). BB_ANISO overrides it.
+    std::atomic<bool> aniso16{false};
+    /// The chosen AntiAliasing (BB_AA=msaa4, msaa2, smaa, fxaa or off overrides it) and the one the
+    /// scene's images were created for: the number of samples changes at the next start.
+    std::atomic<int> antialiasing{AaMsaa4};
+    int startup_antialiasing = AaMsaa4;
     /// The settings menu's position (fraction of the screen), -1 until it is moved.
     std::atomic<float> menu_x{-1.0f}, menu_y{-1.0f};
     // FSR 4 checks (menu): the provider's auto exposure, the jitter sign it is given.
@@ -123,6 +132,10 @@ void Load();
 void ConfigureUpscalerSupport(bool fsr4, bool fsr411);
 /// Startup-patched scene dimensions cannot change until run.sh prepares a new image.
 bool FixedRenderSession();
+/// Samples the scene's images get: 4, 2 or 1.
+int SceneSamples(int antialiasing);
+/// The filter over the finished frame now: 0 none, 1 FXAA, 2 SMAA (HostPasses::AaPass).
+int PostAntiAliasing();
 int RenderPreset();
 bool ResolutionNeedsRestart();
 /// Writes the file (menu changes).

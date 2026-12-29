@@ -1,11 +1,14 @@
 // SPDX-FileCopyrightText: Copyright 2024 shadPS4 Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <array>
 #include <cstdio>
 #include <boost/container/static_vector.hpp>
 #include <fmt/format.h>
 #include <fmt/ranges.h>
 
+#include "bbport_settings.h"
+#include "video_core/amdgpu/host_samples.h"
 #include "common/assert.h"
 #include "common/debug.h"
 #include "common/types.h"
@@ -796,6 +799,10 @@ void Instance::CreateAllocator() {
 }
 
 void Instance::CollectDeviceParameters() {
+    const int scene_samples = BbSettings::SceneSamples(BbSettings::Get().startup_antialiasing);
+    AmdGpu::max_host_samples = scene_samples == 4 ? 16u : u32(scene_samples);
+    std::printf("Anti-aliasing: scene samples %d of the game's 4, filter %s\n", scene_samples,
+                std::array{"none", "FXAA", "SMAA"}[BbSettings::PostAntiAliasing()]);
     const vk::StructureChain property_chain =
         physical_device
             .getProperties2<vk::PhysicalDeviceProperties2, vk::PhysicalDeviceDriverProperties>();

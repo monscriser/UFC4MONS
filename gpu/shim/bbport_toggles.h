@@ -83,7 +83,7 @@ enum : std::uint64_t {
     /// Camera vectors from the inverse of the view matrix itself instead of the game's stored
     /// inverse; bit set: the other one of BB_CAMERA_INVERSE (A/B while the game runs).
     CameraOwnInverse = 1ull << 60,
-    /// Scene textures use BB_ANISO (16) times anisotropic filtering instead of the game's
+    /// With the aniso16 setting on, scene textures use BB_ANISO (16) times anisotropic filtering instead of the game's
     /// ratio; bit set: the game's own samplers (A/B while the game runs).
     ForcedAniso = 1ull << 61,
     /// Camera motion vectors: the screen y sign derived from the G-buffer viewport, inverted

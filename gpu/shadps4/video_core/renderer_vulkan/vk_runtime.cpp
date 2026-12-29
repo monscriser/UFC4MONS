@@ -377,11 +377,12 @@ void Runtime::InlineData(VideoCore::Buffer* dst, u64 offset, u32 value) {
 
 bool Runtime::Transit(VideoCore::Image* image, vk::ImageLayout dst_layout,
                       vk::PipelineStageFlags2 dst_stage, vk::AccessFlags2 dst_access,
-                      std::optional<VideoCore::SubresourceRange> subres_range) {
+                      std::optional<VideoCore::SubresourceRange> subres_range,
+                      vk::PipelineStageFlags2 used_by) {
     BeforeImageAccess();
     if (scene_targets) scene_targets->NativeAccess(*image, dst_access);
     const size_t prev_num_barriers = static_cast<size_t>(image_barriers.size());
-    image->GetBarriers(image_barriers, dst_layout, dst_access, dst_stage, subres_range);
+    image->GetBarriers(image_barriers, dst_layout, dst_access, dst_stage, subres_range, used_by);
     return image_barriers.size() != prev_num_barriers;
 }
 
@@ -730,7 +731,10 @@ void Runtime::CopyMip(VideoCore::Image* src, VideoCore::Image* dst, u32 mip, u32
 }
 
 void Runtime::CopyColorAndDepth(VideoCore::Image* src, VideoCore::Image* dst) {
-    if (src->info.num_samples == 1 && dst->info.num_samples == 1) {
+    // host_samples.h: a guest multisampled depth target may have one host sample; a colour image
+    // aliasing it still holds the samples as channels, so sample 0 is channel 0.
+    const bool guest_ms_depth = dst->info.props.is_depth && dst->info.guest_samples > 1;
+    if (src->info.num_samples == 1 && dst->info.num_samples == 1 && !guest_ms_depth) {
         if (instance.IsMaintenance8Supported() ||
             src->info.props.is_depth == dst->info.props.is_depth) {
             CopyImage(src, dst);
@@ -741,8 +745,7 @@ void Runtime::CopyColorAndDepth(VideoCore::Image* src, VideoCore::Image* dst) {
                 staging_pool.Request(COPY_BUFFER_SIZE, VideoCore::MemoryType::DeviceLocal);
             CopyImageWithBuffer(src, dst, copy_ref.buffer, copy_ref.offset);
         }
-    } else if (src->info.num_samples == 1 && dst->info.num_samples > 1 &&
-               dst->info.props.is_depth) {
+    } else if (src->info.num_samples == 1 && guest_ms_depth) {
         // Perform a rendering pass to transfer the channels of source as samples in dest.
         bool needs_flush =
             Transit(src, vk::ImageLayout::eShaderReadOnlyOptimal,

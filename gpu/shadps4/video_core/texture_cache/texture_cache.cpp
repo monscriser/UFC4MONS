@@ -970,8 +970,8 @@ std::tuple<ImageId, int, int> TextureCache::ResolveOverlap(const ImageInfo& imag
 
     // Equal address
     if (image_info.guest_address == cache_image.info.guest_address) {
-        const u32 lhs_block_size = image_info.num_bits * image_info.num_samples;
-        const u32 rhs_block_size = cache_image.info.num_bits * cache_image.info.num_samples;
+        const u32 lhs_block_size = image_info.num_bits * image_info.guest_samples;
+        const u32 rhs_block_size = cache_image.info.num_bits * cache_image.info.guest_samples;
         if (image_info.BlockDim() != cache_image.info.BlockDim() ||
             lhs_block_size != rhs_block_size) {
             static u32 alias_trace_count = 0;
@@ -1703,7 +1703,7 @@ ImageView& TextureCache::FindDepthTarget(ImageId image_id, const ImageDesc& desc
 
 void TextureCache::RefreshImage(Image& image) {
     WatchImage(image, "refresh entered");
-    if (False(image.flags & ImageFlagBits::Dirty) || image.info.num_samples > 1) {
+    if (False(image.flags & ImageFlagBits::Dirty) || image.info.guest_samples > 1) {
         return;
     }
     BbStats::Timer timer{BbStats::t_refresh};
@@ -2081,7 +2081,7 @@ void TextureCache::GarbageCollectImages() {
                 return true;
             }
             const Image& image = slot_images[image_id];
-            if (True(image.flags & ImageFlagBits::CpuDirty) && image.info.num_samples == 1 &&
+            if (True(image.flags & ImageFlagBits::CpuDirty) && image.info.guest_samples == 1 &&
                 !image.binding.is_bound && !image.binding.is_target) {
                 stale.push_back(image_id);
             }

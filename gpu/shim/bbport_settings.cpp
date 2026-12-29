@@ -64,6 +64,10 @@ void Set(Values& v, const std::string& key, const std::string& value) {
         v.debug_view = std::clamp(i, 0, DebugViewCount - 1);
     } else if (key == "show_fps") {
         v.show_fps = i != 0;
+    } else if (key == "aniso16") {
+        v.aniso16 = i != 0;
+    } else if (key == "antialiasing") {
+        v.antialiasing = std::clamp(i, 0, AaCount - 1);
     } else if (key == "fps_unlocked") {
         v.fps_unlocked = i != 0;
     } else if (key == "menu_pos") {
@@ -172,6 +176,18 @@ void Load() {
             Set(v, key, value);
         }
     }
+    if (const char* env = std::getenv("BB_ANISO")) {
+        v.aniso16 = std::atoi(env) > 1;
+    }
+    if (const char* env = std::getenv("BB_AA")) {
+        static constexpr const char* names[AaCount] = {"msaa4", "msaa2", "smaa", "fxaa", "off"};
+        for (int i = 0; i < AaCount; ++i) {
+            if (std::string_view{env} == names[i]) {
+                v.antialiasing = i;
+            }
+        }
+    }
+    v.startup_antialiasing = v.antialiasing;
     v.startup_preset = v.preset;
     v.startup_upscaler = v.upscaler;
     v.startup_object_motion = v.object_motion;
@@ -204,6 +220,19 @@ void ConfigureUpscalerSupport(bool fsr4, bool fsr411) {
 bool FixedRenderSession() {
     const char* size = std::getenv("BB_RENDER_RES");
     return size && size[0];
+}
+
+int SceneSamples(int antialiasing) {
+    return antialiasing == AaMsaa4 ? 4 : antialiasing == AaMsaa2 ? 2 : 1;
+}
+
+int PostAntiAliasing() {
+    const auto& v = Get();
+    if (SceneSamples(v.startup_antialiasing) != 1) {
+        return 0; // still multisampled until the next start
+    }
+    const int aa = v.antialiasing;
+    return aa == AaFxaa ? 1 : aa == AaSmaa ? 2 : 0;
 }
 
 int RenderPreset() {
@@ -252,6 +281,8 @@ void Save() {
     put("reactive_max", fixed(v.reactive_max, 2));
     put("debug_view", std::to_string(v.debug_view.load()));
     put("show_fps", flag(v.show_fps));
+    put("aniso16", flag(v.aniso16)); // shared with the ufc4mons launcher
+    put("antialiasing", std::to_string(v.antialiasing.load())); // and this one
     put("fps_unlocked", flag(v.fps_unlocked)); // read by run.sh and the Windows launcher at start
     put("fsr4_auto_exposure", flag(v.fsr4_auto_exposure));
     put("fsr4_invert_jitter", flag(v.fsr4_invert_jitter));

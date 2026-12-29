@@ -271,6 +271,7 @@ public:
 
 private:
     void PrepareRenderState(const GraphicsPipeline* pipeline);
+    bool SkipDecompressDraw(const GraphicsPipeline* pipeline) const;
     RenderState BeginRendering(const GraphicsPipeline* pipeline);
     RenderState BeginRenderingFull(const GraphicsPipeline* pipeline);
     void TraceT4Draw(const GraphicsPipeline* pipeline, const RenderState& state,
@@ -607,7 +608,9 @@ private:
         static u64 Slot(u64 granule, u32 level) {
             return ((granule * 4 + level) * 0x9E3779B97F4A7C15ull) >> (64 - Bits);
         }
+        u64 newest = 0; ///< the newest packet noted anywhere
         void Note(VAddr address, u64 size, u64 packet) {
+            newest = std::max(newest, packet);
             const u32 level = size <= Limits[0] ? 0 : size <= Limits[1] ? 1 : 2;
             auto& table = tables[level];
             for (u64 g = address >> Shifts[level]; g <= (address + size - 1) >> Shifts[level];

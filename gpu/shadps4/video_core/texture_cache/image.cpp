@@ -190,7 +190,7 @@ Image::Image(const Vulkan::Instance& instance, Vulkan::Runtime& runtime_,
     static const vk::ImageFormatListCreateInfo bgra8_list{
         .viewFormatCount = u32(bgra8_formats.size()), .pViewFormats = bgra8_formats.data()};
     const vk::ImageFormatListCreateInfo* dcc_format_list = nullptr;
-    if (radv_dcc_opt && !info.props.is_depth && !info.props.is_block && info.num_samples > 1) {
+    if (radv_dcc_opt && !info.props.is_depth && !info.props.is_block && info.guest_samples > 1) {
         usage_flags &= ~vk::ImageUsageFlagBits::eStorage;
         switch (info.pixel_format) {
         case vk::Format::eR8G8B8A8Unorm:
@@ -327,7 +327,11 @@ ImageView& Image::FindView(const ImageViewInfo& view_info, bool ensure_guest_sam
 
 void Image::GetBarriers(Barriers& barriers, vk::ImageLayout dst_layout, vk::AccessFlags2 dst_mask,
                         vk::PipelineStageFlags2 dst_stage,
-                        std::optional<SubresourceRange> subres_range) {
+                        std::optional<SubresourceRange> subres_range,
+                        vk::PipelineStageFlags2 used_by) {
+    // ufc4mons: the barrier makes the image ready for `dst_stage`; the stages that really use it
+    // are collected in pl_stage, and only those are waited for by the next barrier.
+    const vk::PipelineStageFlags2 user = used_by ? used_by : dst_stage;
     auto& last_state = backing->state;
     auto& subresource_states = backing->subresource_states;
 
@@ -389,7 +393,9 @@ void Image::GetBarriers(Barriers& barriers, vk::ImageLayout dst_layout, vk::Acce
                     });
                     state.layout = dst_layout;
                     state.access_mask = dst_mask;
-                    state.pl_stage = dst_stage;
+                    state.pl_stage = user;
+                } else {
+                    state.pl_stage |= user;
                 }
             }
         }
@@ -403,6 +409,7 @@ void Image::GetBarriers(Barriers& barriers, vk::ImageLayout dst_layout, vk::Acce
                                      vk::AccessFlagBits2::eMemoryWrite;
         const bool is_write = static_cast<bool>(last_state.access_mask & write_flags);
         if (last_state.layout == dst_layout && last_state.access_mask == dst_mask && !is_write) {
+            last_state.pl_stage |= user;
             return;
         }
 
@@ -428,7 +435,7 @@ void Image::GetBarriers(Barriers& barriers, vk::ImageLayout dst_layout, vk::Acce
 
     last_state.layout = dst_layout;
     last_state.access_mask = dst_mask;
-    last_state.pl_stage = dst_stage;
+    last_state.pl_stage = user;
 }
 
 } // namespace VideoCore

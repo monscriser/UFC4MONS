@@ -606,7 +606,7 @@ PipelineCache::PipelineCache(const Instance& instance_, Scheduler& scheduler_,
         .supports_shader_stencil_export = instance_.IsShaderStencilExportSupported(),
         .fuse_mad = [] {
             const char* env = std::getenv("BB_FUSED_MAD");
-            return env && env[0] == '1';
+            return !env || env[0] != '0';
         }(),
     };
     CreateDriverCache();

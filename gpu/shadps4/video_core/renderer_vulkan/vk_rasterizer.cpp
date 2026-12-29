@@ -17,6 +17,7 @@
 #include "bbport_timeline.h"
 #include "bbport_sections.h"
 #include "bbport_ce_stats.h"
+#include "bbport_settings.h"
 #include "bbport_toggles.h"
 #include "bbport_backports.h"
 #include "bbport_write_log.h"
@@ -921,7 +922,8 @@ void Rasterizer::NoteCommandWriteInOrder(VAddr addr, const void* data, u64 size)
 }
 
 bool Rasterizer::PendingWriteOverlaps(VAddr address, u64 size) {
-    if (!draw_pipe || size == 0) {
+    // ufc4mons (from DiM3NT0R's UFC 4 port): nothing queued writes memory any more, so no lookup.
+    if (!draw_pipe || size == 0 || draw_pipe->ReachedPacket(pending_write_table.newest)) {
         return false;
     }
     const u64 packet = pending_write_table.Newest(address, size);
@@ -1531,6 +1533,36 @@ void Rasterizer::Draw(bool is_indexed, u32 index_offset, const PreparedDraw* pre
     DrawRecord(pipeline, used_prepared, is_indexed, index_offset);
 }
 
+// ufc4mons (from bloodborne_linux): the game's depth decompress and resummarize passes. Vulkan keeps
+// the depth compression itself, so they come here with no pixel shader and no target: a draw
+// without any output over an area of up to 16384x16384. BB_KEEP_DECOMPRESS_DRAWS=1 draws them.
+bool Rasterizer::SkipDecompressDraw(const GraphicsPipeline* pipeline) const {
+    static const bool keep = [] {
+        const char* env = std::getenv("BB_KEEP_DECOMPRESS_DRAWS");
+        return env && env[0] == '1';
+    }();
+    const auto& control = Regs().depth_render_control;
+    if (!control.depth_compress_disable && !control.stencil_compress_disable &&
+        !control.resummarize_enable && !control.decompress_enable) {
+        return false;
+    }
+    const bool empty = !pipeline->GetStages()[u32(Shader::SwStage::Fragment)] && !db_desc.first &&
+                       std::ranges::none_of(std::span{cb_descs}.first(std::bit_width(
+                                                pipeline->GetGraphicsKey().mrt_mask)),
+                                            [](const auto& cb) { return bool(cb.first); });
+    static const bool stats = std::getenv("BB_PASS_BREAK_TRACE") != nullptr;
+    if (stats) {
+        static std::atomic<u64> total{0}, without_output{0};
+        without_output += empty;
+        if (++total % 2000 == 0) {
+            std::printf("Depth decompress draws: %llu, %llu without output\n",
+                        (unsigned long long)total.load(),
+                        (unsigned long long)without_output.load());
+        }
+    }
+    return empty && !keep && !BbToggle::Experiment(4);
+}
+
 void Rasterizer::DrawRecord(const GraphicsPipeline* pipeline, const PreparedDraw* used_prepared,
                             bool is_indexed, u32 index_offset) {
     BB_SECTION(DrawRecord);
@@ -1574,6 +1606,10 @@ void Rasterizer::DrawRecord(const GraphicsPipeline* pipeline, const PreparedDraw
     motion_geometry = 0;
 
     PrepareRenderState(pipeline);
+    if (SkipDecompressDraw(pipeline)) {
+        bind_prepared = nullptr;
+        return;
+    }
     if (upscaler->Enabled() && std::popcount(pipeline->GetGraphicsKey().mrt_mask) == 1) {
         const auto& viewport = Regs().viewports[0];
         upscaler->OnDraw(pipeline->GetStage(Shader::SwStage::Vertex).pgm_hash,
@@ -3180,6 +3216,27 @@ DepthAsColor::Copy* DepthAsColorCopy(const Instance& instance, Scheduler& schedu
 }
 } // namespace
 
+/// ufc4mons: the pipeline stages a guest shader's image accesses happen in, so that the next write
+/// of the image waits for those only (a texture the pixel shader reads need not hold up compute).
+/// Opt-in with BB_STAGE_BARRIERS=1: no gain beyond noise in the same fight (58.2 against 57.4 FPS).
+static vk::PipelineStageFlags2 ShaderStagesOf(const Shader::Info& stage) {
+    static const bool enabled = [] {
+        const char* env = std::getenv("BB_STAGE_BARRIERS");
+        return env && env[0] == '1';
+    }();
+    if (!enabled || BbToggle::Experiment(8)) {
+        return vk::PipelineStageFlagBits2::eAllCommands;
+    }
+    switch (stage.sw_stage) {
+    case Shader::SwStage::Compute:
+        return vk::PipelineStageFlagBits2::eComputeShader;
+    case Shader::SwStage::Fragment:
+        return vk::PipelineStageFlagBits2::eFragmentShader;
+    default:
+        return vk::PipelineStageFlagBits2::ePreRasterizationShaders;
+    }
+}
+
 void Rasterizer::BindTextures(const Shader::Info& stage, const PreparedStage* prepared,
                               Shader::Backend::Bindings& binding, u32& write_index,
                               bool& barrier, bool on_helper) {
@@ -3452,21 +3509,23 @@ void Rasterizer::BindTextures(const Shader::Info& stage, const PreparedStage* pr
                 } else {
                     barrier |= runtime.Transit(
                         &image, vk::ImageLayout::eGeneral, vk::PipelineStageFlagBits2::eAllCommands,
-                        vk::AccessFlagBits2::eShaderRead | vk::AccessFlagBits2::eShaderWrite);
+                        vk::AccessFlagBits2::eShaderRead | vk::AccessFlagBits2::eShaderWrite, {},
+                        ShaderStagesOf(stage));
                 }
             } else {
                 if (is_storage) {
                     barrier |= runtime.Transit(
                         &image, vk::ImageLayout::eGeneral, vk::PipelineStageFlagBits2::eAllCommands,
                         vk::AccessFlagBits2::eShaderRead | vk::AccessFlagBits2::eShaderWrite,
-                        desc.view_info.range);
+                        desc.view_info.range, ShaderStagesOf(stage));
                 } else {
                     const auto new_layout = image.info.props.is_depth
                                                 ? vk::ImageLayout::eDepthStencilReadOnlyOptimal
                                                 : vk::ImageLayout::eShaderReadOnlyOptimal;
                     barrier |= runtime.Transit(
                         &image, new_layout, vk::PipelineStageFlagBits2::eAllCommands,
-                        vk::AccessFlagBits2::eShaderRead, desc.view_info.range);
+                        vk::AccessFlagBits2::eShaderRead, desc.view_info.range,
+                        ShaderStagesOf(stage));
                 }
             }
             image.usage.storage |= is_storage;
@@ -3604,12 +3663,16 @@ void Rasterizer::BindTextures(const Shader::Info& stage, const PreparedStage* pr
 // bbport: the PS4 build samples most scene textures with little or no anisotropic filtering.
 // Behind the temporal upscaler the output shows the detail of the output's mip level, and
 // surfaces seen at a grazing angle (stairs, floors, walls along the view) stay blurred.
-// Mipmapped linear samplers of graphics draws get BB_ANISO (16; 0 = the game's) times.
+// Mipmapped linear samplers of graphics draws get BB_ANISO (16) times when the "aniso16" setting
+// is on (launcher and in-game menu, applied live). ufc4mons default off: the game's own
+// filtering, ~3-4% faster at 1080p.
 void Rasterizer::ForceAnisotropy(AmdGpu::Sampler& sharp, bool is_depth) const {
-    static const int forced = [] {
+    static const int ratio_wanted = [] {
         const char* value = std::getenv("BB_ANISO");
-        return value ? std::atoi(value) : 16;
+        const int ratio = value ? std::atoi(value) : 0;
+        return ratio > 1 ? ratio : 16;
     }();
+    const int forced = BbSettings::Get().aniso16.load(std::memory_order_relaxed) ? ratio_wanted : 0;
     if (!is_depth && !pipeline_is_compute) {
         // The game's filters, once per kind: min filter, mip filter, ratio.
         static std::atomic<u64> seen{0};
@@ -3796,7 +3859,8 @@ bool Rasterizer::BindTexturesFromSet(const Shader::Info& stage, const PreparedSt
                                     ? vk::ImageLayout::eDepthStencilReadOnlyOptimal
                                     : vk::ImageLayout::eShaderReadOnlyOptimal;
         barrier |= runtime.Transit(&image, new_layout, vk::PipelineStageFlagBits2::eAllCommands,
-                                   vk::AccessFlagBits2::eShaderRead, entry.range);
+                                   vk::AccessFlagBits2::eShaderRead, entry.range,
+                                   ShaderStagesOf(stage));
         image_infos.emplace_back(VK_NULL_HANDLE, entry.view, image.backing->state.layout);
     }
     (void)first_image_idx;

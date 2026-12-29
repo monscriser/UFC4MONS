@@ -71,7 +71,8 @@ struct ImageInfo {
     SubresourceExtent resources;
     Extent3D size{1, 1, 1};
     u32 num_bits{};
-    u32 num_samples = 1;
+    u32 num_samples = 1;   ///< of the host image (amdgpu/host_samples.h)
+    u32 guest_samples = 1; ///< of the game's image: its size and tiling in guest memory
     u32 pitch{};
     AmdGpu::TileMode tile_mode = AmdGpu::TileMode::DisplayLinearAligned;
     AmdGpu::ArrayMode array_mode = AmdGpu::ArrayMode::ArrayLinearAligned;

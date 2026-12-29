@@ -81,7 +81,19 @@ static ABI int32_t posix_clock_getres(uint32_t id,GuestTimespec *ts) {
     return 0;
 }
 static ABI uint64_t process_time(void) { return (platform_monotonic_ns()-process_start_ns)/1000; }
-static ABI uint64_t process_time_counter(void) { return platform_monotonic_ns()-process_start_ns; }
+/* ufc4mons (idea from DiM3NT0R's UFC 4 port): the engine's job threads poll this clock in a tight
+ * loop while they wait. After eight reads in a row less than 2 us apart, pause: the wait costs less
+ * power (shared with the GPU) and leaves the core to its other thread. */
+static _Thread_local uint64_t counter_last;
+static _Thread_local uint32_t counter_streak;
+static ABI uint64_t process_time_counter(void) {
+    const uint64_t now=platform_monotonic_ns();
+    if (now-counter_last<2000) {
+        if (++counter_streak>=8) for (int i=0;i<4;++i) __builtin_ia32_pause();
+    } else counter_streak=0;
+    counter_last=now;
+    return now-process_start_ns;
+}
 static ABI uint64_t process_time_frequency(void) { return 1000000000; }
 static ABI uint64_t read_tsc(void) { return __rdtsc(); }
 static uint64_t tsc_hz;
