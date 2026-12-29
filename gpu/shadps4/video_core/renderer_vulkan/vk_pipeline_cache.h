@@ -167,6 +167,9 @@ public:
         return profile;
     }
 
+    /// D1.2: incrementally persist the driver VkPipelineCache blob as new arenas compile pipelines.
+    void MaybeSaveDriverCache();
+
 private:
     bool RefreshGraphicsKey(PipelineSelection& sel);
     bool RefreshGraphicsStages(PipelineSelection& sel);

@@ -506,6 +506,28 @@ void PipelineCache::WarmUp() {
     }
 }
 
+void PipelineCache::MaybeSaveDriverCache() {
+    if (!pipeline_cache || !Storage::DataBase::Instance().IsOpened()) {
+        return;
+    }
+    static u32 last_saved_count = 0;
+    static auto last_save_time = std::chrono::steady_clock::now();
+    if (num_new_pipelines - last_saved_count < 32) {
+        return;
+    }
+    const auto now = std::chrono::steady_clock::now();
+    if (now - last_save_time < std::chrono::seconds(30)) {
+        return;
+    }
+    last_saved_count = num_new_pipelines;
+    last_save_time = now;
+    auto [res, blob] = instance.GetDevice().getPipelineCacheData(*pipeline_cache);
+    if (res == vk::Result::eSuccess && !blob.empty()) {
+        Storage::DataBase::Instance().Save(Storage::BlobType::ShaderProfile,
+                                           "vk_pipeline_cache", std::move(blob));
+    }
+}
+
 void PipelineCache::Sync() {
     if (pipeline_cache && Storage::DataBase::Instance().IsOpened()) {
         auto [res, blob] = instance.GetDevice().getPipelineCacheData(*pipeline_cache);
