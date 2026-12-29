@@ -36,7 +36,15 @@ static vk::ImageUsageFlags ImageUsageFlags(const Vulkan::Instance& instance,
             // Always create images with storage flag to avoid needing re-creation in case of e.g
             // compute clears This sacrifices a bit of performance but is less work. ExtendedUsage
             // flag is also used.
-            usage |= vk::ImageUsageFlagBits::eStorage;
+            // ufc4mons: BB_NO_MSAA_STORAGE=1 omits eStorage on multisampled color targets so
+            // AMD RADV can keep DCC (Delta Color Compression) enabled on 4x MSAA targets.
+            static const bool no_msaa_storage = [] {
+                const char* e = std::getenv("BB_NO_MSAA_STORAGE");
+                return e && e[0] == '1';
+            }();
+            if (!no_msaa_storage || info.num_samples <= 1) {
+                usage |= vk::ImageUsageFlagBits::eStorage;
+            }
         }
     } else {
         // Similarly to above, we specify storage usage. This is typically not supported by
@@ -163,6 +171,47 @@ Image::Image(const Vulkan::Instance& instance, Vulkan::Runtime& runtime_,
     }
 
     usage_flags = ImageUsageFlags(instance, info);
+    // ufc4mons (RDNA3/RADV DCC optimization): opt-in BB_RADV_DCC_OPT=1 drops eStorage +
+    // eMutableFormat/eExtendedUsage on multisampled HDR/float color targets (e.g. 4x MSAA
+    // R11G11B10F scene buffer) and attaches an explicit 2-format ImageFormatListCreateInfo for
+    // sRGB/UNORM MSAA pairs so RADV keeps hardware DCC enabled over shared LPDDR5 UMA.
+    static const bool radv_dcc_opt = [] {
+        const char* e = std::getenv("BB_RADV_DCC_OPT");
+        return e && e[0] == '1';
+    }();
+    std::array<vk::Format, 2> dcc_format_list{};
+    vk::ImageFormatListCreateInfo dcc_format_list_ci{};
+    bool use_dcc_format_list = false;
+    if (radv_dcc_opt && !info.props.is_depth && !info.props.is_block && info.num_samples > 1) {
+        usage_flags &= ~vk::ImageUsageFlagBits::eStorage;
+        switch (info.pixel_format) {
+        case vk::Format::eR8G8B8A8Unorm:
+        case vk::Format::eR8G8B8A8Srgb:
+            dcc_format_list = {vk::Format::eR8G8B8A8Unorm, vk::Format::eR8G8B8A8Srgb};
+            use_dcc_format_list = true;
+            flags &= ~vk::ImageCreateFlagBits::eExtendedUsage;
+            break;
+        case vk::Format::eB8G8R8A8Unorm:
+        case vk::Format::eB8G8R8A8Srgb:
+            dcc_format_list = {vk::Format::eB8G8R8A8Unorm, vk::Format::eB8G8R8A8Srgb};
+            use_dcc_format_list = true;
+            flags &= ~vk::ImageCreateFlagBits::eExtendedUsage;
+            break;
+        case vk::Format::eB10G11R11UfloatPack32:
+        case vk::Format::eR16G16B16A16Sfloat:
+        case vk::Format::eR16G16Sfloat:
+        case vk::Format::eR32Sfloat:
+            flags &= ~(vk::ImageCreateFlagBits::eMutableFormat |
+                       vk::ImageCreateFlagBits::eExtendedUsage);
+            break;
+        default:
+            break;
+        }
+        if (use_dcc_format_list) {
+            dcc_format_list_ci.viewFormatCount = 2;
+            dcc_format_list_ci.pViewFormats = dcc_format_list.data();
+        }
+    }
     format_features = FormatFeatureFlags(usage_flags);
     if (info.props.is_depth) {
         aspect_mask = vk::ImageAspectFlagBits::eDepth;
@@ -223,6 +272,7 @@ Image::Image(const Vulkan::Instance& instance, Vulkan::Runtime& runtime_,
                             : vk::SampleCountFlagBits::e1;
 
     const vk::ImageCreateInfo image_ci = {
+        .pNext = use_dcc_format_list ? &dcc_format_list_ci : nullptr,
         .flags = flags,
         .imageType = ConvertImageType(info.type),
         .format = supported_format,

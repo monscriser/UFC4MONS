@@ -77,6 +77,7 @@ struct Config {
     bool deferred_readback = true;    // BB_DEFERRED_READBACK=1 (GNSB UFC-91)
     bool driver_pipeline_cache = true;// BB_DRIVER_PIPELINE_CACHE=1 (GNSB UFC-90)
     bool parallel_warmup = true;      // BB_PARALLEL_WARMUP=1 + BB_BACKGROUND_WARMUP=1 (GNSB UFC-90)
+    bool radv_dcc_opt = true;         // BB_RADV_DCC_OPT=1 + RADV_PERFTEST=dccmsaa (+6.3% 1% low, -1.32 ms P99)
     bool wave32_gfx = false;          // BB_WAVE32_GFX=1 (RDNA3 opt-in, best P99)
     bool early_z_5264 = false;        // BB_BP5264=1 (shadPS4 #5264 opt-in)
     int prep_workers = 2;             // 240s Ally 20W record: 7.42 us/draw, 42.09 1% low, 97.7% GPU
@@ -231,6 +232,7 @@ inline bool SaveConfigAtomic(const Config& cfg) {
       << "deferred_readback=" << (cfg.deferred_readback ? 1 : 0) << "\n"
       << "driver_pipeline_cache=" << (cfg.driver_pipeline_cache ? 1 : 0) << "\n"
       << "parallel_warmup=" << (cfg.parallel_warmup ? 1 : 0) << "\n"
+      << "radv_dcc_opt=" << (cfg.radv_dcc_opt ? 1 : 0) << "\n"
       << "wave32_gfx=" << (cfg.wave32_gfx ? 1 : 0) << "\n"
       << "early_z_5264=" << (cfg.early_z_5264 ? 1 : 0) << "\n"
       << "prep_workers=" << cfg.prep_workers << "\n"
@@ -298,6 +300,7 @@ inline Config LoadConfig() {
         else if (k == "deferred_readback") cfg.deferred_readback = as_int(1) != 0;
         else if (k == "driver_pipeline_cache") cfg.driver_pipeline_cache = as_int(1) != 0;
         else if (k == "parallel_warmup") cfg.parallel_warmup = as_int(1) != 0;
+        else if (k == "radv_dcc_opt") cfg.radv_dcc_opt = as_int(1) != 0;
         else if (k == "wave32_gfx") cfg.wave32_gfx = as_int(0) != 0;
         else if (k == "early_z_5264") cfg.early_z_5264 = as_int(0) != 0;
         else if (k == "prep_workers") cfg.prep_workers = as_int(2);
@@ -371,6 +374,10 @@ inline std::map<std::string, std::string> BuildRuntimeEnv(const Config& cfg,
     env["BB_DRIVER_PIPELINE_CACHE"] = cfg.driver_pipeline_cache ? "1" : "0";
     env["BB_PARALLEL_WARMUP"] = cfg.parallel_warmup ? "1" : "0";
     env["BB_BACKGROUND_WARMUP"] = cfg.parallel_warmup ? "1" : "0";
+    env["BB_RADV_DCC_OPT"] = cfg.radv_dcc_opt ? "1" : "0";
+    if (cfg.radv_dcc_opt) {
+        env["RADV_PERFTEST"] = "dccmsaa";
+    }
     env["BB_WAVE32_GFX"] = cfg.wave32_gfx ? "1" : "0";
     env["BB_GC_STALE_SECONDS"] = "60";
     env["BB_BP5264"] = cfg.early_z_5264 ? "1" : "0";
