@@ -41,7 +41,9 @@ def main():
     p.add_argument('--two', type=float, help='connect controller 2 at this time (seconds)')
     p.add_argument('--every', type=float, default=3, help='seconds between Cross presses')
     p.add_argument('--first-shot', type=float, help='first capture (default: after --stop)')
-    p.add_argument('--two-press', type=float, nargs='*', default=[], help='extra times controller 2 presses Right')
+    p.add_argument('--press', action='append', default=[], metavar='T:PAD:BUTTON',
+                   help='extra press, e.g. 48:1:options (repeatable)')
+    p.add_argument('--quiet', type=float, nargs=2, default=(0, 0), help='no Cross between these seconds')
     p.add_argument('env', nargs='*')
     a = p.parse_args()
     if q.qa.name != 'qa' or q.root.parent.name != 'ref132' or not a.runtime.is_file():
@@ -71,18 +73,21 @@ def main():
         wait = proc.wait
         def supervise(timeout=None):
             press, shot, seen = 28.0, a.stop+a.shots if a.first_shot is None else a.first_shot, False
-            extra = sorted(a.two_press)
+            extra = sorted((float(t), n, b) for t, n, b in (x.split(':') for x in a.press))
             while proc.poll() is None:
                 t = time.monotonic()-start
                 ok = q.watch(proc.pid)
                 seen |= ok
-                if seen and not ok: lost.append(round(t, 2))
+                if seen and not ok and t < a.seconds: lost.append(round(t, 2))
                 if t > a.seconds+20 or (t > 15 and not seen):
                     proc.kill()
                     return wait()
                 if a.two is not None and t >= a.two and not pad2.exists(): pad2.write_bytes(b'')
-                if extra and t >= extra[0]:
-                    extra.pop(0); pad2.write_bytes(b'right'); time.sleep(.19); pad2.write_bytes(b'')
+                if extra and t >= extra[0][0]:
+                    _, n, button = extra.pop(0)
+                    f = pad2 if n == '2' else pad
+                    f.write_bytes(button.encode()); time.sleep(.19); f.write_bytes(b'')
+                if a.quiet[0] <= press < a.quiet[1]: press = a.quiet[1]
                 if press <= t and press <= a.stop:
                     pads = [pad, pad2] if pad2.exists() else [pad]
                     for f in pads: f.write_bytes(b'cross')
