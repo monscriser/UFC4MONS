@@ -15,11 +15,11 @@ BEGIN
     BEGIN
         BLOCK "040904b0"
         BEGIN
-            VALUE "FileDescription", "SacredFire: native port of Crash Team Racing Nitro-Fueled (PS4) built on bbport"
-            VALUE "InternalName", "SacredFire launcher"
-            VALUE "LegalCopyright", "GPL-2.0-or-later. Contains code from bbport and shadPS4. Not affiliated with Sony, Activision or Beenox."
-            VALUE "ProductName", "SacredFire"
-            VALUE "ProductVersion", "0.3"
+            VALUE "FileDescription", "EA SPORTS UFC 4"
+            VALUE "InternalName", "ufc4mons-launcher"
+            VALUE "LegalCopyright", "GPL-2.0-or-later. Contains code from bbport and shadPS4."
+            VALUE "ProductName", "EA SPORTS UFC 4"
+            VALUE "ProductVersion", "1.0"
         END
     END
     BLOCK "VarFileInfo"
