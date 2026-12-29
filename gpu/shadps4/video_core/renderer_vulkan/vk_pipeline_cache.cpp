@@ -914,7 +914,7 @@ const GraphicsPipeline* PipelineCache::GetGraphicsPipeline(const DrawIndirectPar
                                             : std::clamp(std::thread::hardware_concurrency() / 4, 1u, 4u);
             compiler = std::make_unique<PipelineCompiler>(std::max(threads, 1u));
             std::printf("GPU: new pipelines of passes drawn every frame compile on %u threads "
-                        "(BB_ASYNC_PIPELINES=1; unset: on the GPU thread, the game waits)\n",
+                        "(BB_ASYNC_PIPELINES=0: on the GPU thread, the game waits)\n",
                         std::max(threads, 1u));
         }
         auto job = std::make_shared<PendingPipeline>();
@@ -992,13 +992,19 @@ bool PipelineCache::AsyncSkippable(const PipelineSelection& selection, bool indi
     // loading screens (a frame of fewer than 300 draws before this one). The pipeline must not
     // depend on the draw's vertex buffers (VK_EXT_vertex_input_dynamic_state). A size rule (the
     // scene's, the output's) missed most passes: many set a 16384 scissor.
-    // SacredFire: opt-in (BB_ASYNC_PIPELINES=1). On the Steam Deck, runs with pipelines compiling
-    // in the background hit the clobbered-dword bug (STATUS.md: a dword of a submitted command
-    // buffer or a shader address register overwritten with 1) within 3-4 minutes in 2 of 3 cold
-    // starts; runs without it did not (docs/sacredfire/11-upstream-backports.md).
-    static const bool enabled = [] {
-        const char* env = std::getenv("BB_ASYNC_PIPELINES");
-        return env && env[0] == '1';
+    // On by default (BB_ASYNC_PIPELINES=0 turns it off), but opt-in on the Steam Deck: there, runs
+    // with pipelines compiling in the background hit the clobbered-dword bug (STATUS.md: a dword of
+    // a submitted command buffer or a shader address register overwritten with 1) within 3-4
+    // minutes in 2 of 3 cold starts; runs without it did not
+    // (docs/sacredfire/11-upstream-backports.md). ROG Ally: 3 cold fights of 240 s without it.
+    static const bool enabled = [this] {
+        if (const char* env = std::getenv("BB_ASYNC_PIPELINES"); env && *env) {
+            return env[0] == '1';
+        }
+        const u32 device = instance.GetDeviceID();
+        const bool steam_deck =
+            instance.GetVendorID() == 0x1002 && (device == 0x163f || device == 0x1435);
+        return !steam_deck;
     }();
     if (!enabled || !instance.IsVertexInputDynamicState() || !selection.regs) {
         return false;

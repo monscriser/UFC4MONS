@@ -78,7 +78,7 @@ struct Config {
     bool readback_linear_s = true;    // BB_READBACK_LINEAR_ONLY=s (GNSB PR #41; false = 'a' for Career compat)
     bool deferred_readback = true;    // BB_DEFERRED_READBACK=1 (GNSB UFC-91)
     bool driver_pipeline_cache = true;// BB_DRIVER_PIPELINE_CACHE=1 (GNSB UFC-90)
-    bool parallel_warmup = true;      // BB_PARALLEL_WARMUP=1 + BB_BACKGROUND_WARMUP=1 (GNSB UFC-90)
+    bool parallel_warmup = true;      // BB_PARALLEL_WARMUP=1 (GNSB UFC-90)
     bool radv_dcc_opt = true;         // BB_RADV_DCC_OPT=1 + RADV_PERFTEST=dccmsaa (+6.3% 1% low, -1.32 ms P99)
     bool scene_1080p = true;          // BB_NEO=1: the 3D scene at 1920x1080 (PS4 base mode draws it at 1600x900)
     bool fused_mad = true;            // BB_FUSED_MAD=1: one instruction per GCN mad in pixel/compute shaders
@@ -432,7 +432,7 @@ inline std::map<std::string, std::string> BuildRuntimeEnv(const Config& cfg,
     env["BB_DEFERRED_READBACK"] = cfg.deferred_readback ? "1" : "0";
     env["BB_DRIVER_PIPELINE_CACHE"] = cfg.driver_pipeline_cache ? "1" : "0";
     env["BB_PARALLEL_WARMUP"] = cfg.parallel_warmup ? "1" : "0";
-    env["BB_BACKGROUND_WARMUP"] = cfg.parallel_warmup ? "1" : "0";
+    env["BB_BACKGROUND_WARMUP"] = "0"; // ready before the game starts: under 1 s for ~400 pipelines
     env["BB_RADV_DCC_OPT"] = cfg.radv_dcc_opt ? "1" : "0";
     if (cfg.radv_dcc_opt) {
         env["RADV_PERFTEST"] = "dccmsaa";
