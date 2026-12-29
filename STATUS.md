@@ -1,11 +1,22 @@
 # STATUS — diário de execução
 
-**Reconciliação no PC (`E:\UFC4MONS_WORK\source`) — 29/12/2026 (LER PRIMEIRO)**
+**Build Windows do código juntado, compilada e testada minimizada — 29/12/2026 (LER PRIMEIRO)**
+- **Build:** `scripts/build-windows.sh --runtime` (LTO ligado) no WSL, saída 0, sem warnings, a partir de `b860cf5`. `sacredfire-game.exe` SHA-256 `73c2dd894b81405f15804883b38165da22b498f24d248355399de45deb880422`; `ufc4mons-launcher.exe` `abb26bc66b3435395f897a0eb0a051b5163755f5b01ec351fa711ac614b3c543`. Anteriores em `out/windows/bin/*.69f614c.exe`. `VERSION` sai com `-dirty` sem haver mudança em arquivo rastreado; causa não investigada.
+- **Testes:** `test_addon`, `test_content` e `test_ufc4_trophies` passam (WSL); `test_qa_ufc4` 17/17.
+- **Jogo:** `min-20261229-195503`, minimizado, save de QA, X a cada 3 s, com `UFC4_VANITY_UNLOCK=1` e `BB_TROPHY_PREVIEW=11` por wrapper temporário. Saída 142 (fim programado), 120 s de luta, relógio 4:52 a 1:23, imagem íntegra nas duas capturas, sem falha. Log: `roster fighters unlocked (FightNow=1/1, Career=1, Flow=1)` e `All Career vanity ... unlocked`.
+- **Não serve como medição de desempenho:** uma rodada só, com o XERJ indexando ao mesmo tempo (95,4 flips/s, 8 quadros acima de 50 ms, pior 254 ms, 33 compilações).
+- **O log só prova que os bytes foram trocados.** Lutadores na Carreira e itens de vanity ainda não foram conferidos em tela.
+- **Aviso de troféu:** não dá para conferir minimizado, porque a janela fica com área 0x0 e o overlay não é desenhado. Sessão manual em primeiro plano aberta a pedido do usuário (`qa/manual-*`, save de QA); resultado pendente.
+- **O que o desbloqueio faz, sem eufemismo:** contorna no eboot a checagem de posse de lutadores de DLC e de itens da loja/progressão, e vem ligado por padrão. Os termos "neutros" do código e do README escondem isso. Decisão pendente do usuário: manter ligado por padrão ou deixar opcional, e voltar a descrevê-lo claramente. O perfil de QA (`vanity_unlock: false`) só desliga o vanity; `dlc_unlock` não tem mais efeito, a variável agora é `UFC4_ROSTER_UNLOCK`.
+- **XERJ:** `ufc4src` atualizado só em parte (`stale-resume-plan`, 693 arquivos novos fora, entre eles `src/ufc4_addcont.c`). Falta repetir com `--fresh`, sem o jogo aberto.
+- **Próxima ação única:** colher o retorno do usuário sobre a sessão manual (aviso de troféu, elenco e vanity).
+
+**Reconciliação no PC (`E:\UFC4MONS_WORK\source`) — 29/12/2026**
 - Neste PC a árvore principal é `E:\UFC4MONS_WORK\source` (não `C:\...\Downloads\UFC4MONS`). O jogo único continua em `E:\PROJETOS ANTIGOS\UFC4\CUSA14209`; nada foi duplicado.
 - O ramo `ufc4mons/auditoria` havia divergido sobre `bd210ba`: de um lado `04a4b2a`→`69f614c` (porte do launcher para Windows — preparar/rodar o jogo com `boot-linked.bin`+args, ferramentas Python/PKG/cheats no Windows, lançamento minimizado via `UFC4MONS_MINIMIZED`, `tools/package_ufc4mons_windows.py`, `packaging/windows/ufc4mons-launcher.rc`); de outro `0bcb4b3` (este desbloqueio de elenco/Carreira). O `merge --ff-only` do kit recusaria.
 - Reconciliado por merge `9376987` (`--no-ff`, sem conflito real; `ufc4mons_config.h` auto-merge pela estratégia `ort`). Backups em `backup/pre-merge-elenco` e `backup/pre-launcher-20261229`. Nada foi enviado (sem push); reversível por `git revert -m 1 9376987` ou `git reset --hard backup/pre-merge-elenco`.
 - Verificado após o merge: `src/ufc4_addcont.c` e `tests/test_addon.c` presentes e ligados (`src/runtime_ufc4.c` inclui `ufc4_addcont.c`; `build.sh --test` compila `addon-test`), porte do launcher Windows intacto (`RunProcessWin`/`RunPythonToolWin`), e o desligamento forçado do desbloqueio nos launchers/QA permanece removido. Árvore limpa (só artefatos não rastreados: `out/`, `dist/`, submódulos de `third_party`).
-- **Próxima ação única** (inalterada): build Windows completa (WSL) + abrir o jogo minimizado para validar em tela o elenco na Carreira e os itens de vanity (`UFC4: roster fighters unlocked ...` / `... vanity ... unlocked ...`), e `BB_TROPHY_PREVIEW=11` para o aviso de troféu. Desempenho só no Ally.
+- Próxima ação naquele momento: build Windows completa (WSL) + abrir o jogo minimizado para validar em tela o elenco na Carreira e os itens de vanity (`UFC4: roster fighters unlocked ...` / `... vanity ... unlocked ...`), e `BB_TROPHY_PREVIEW=11` para o aviso de troféu. Desempenho só no Ally.
 - Observação: o `STATUS.md` desta árvore e o `E:\PROJETOS ANTIGOS\UFC4\STATUS.md` (referenciado pelo `AGENTS.md`) divergiram; consolidá-los é uma pendência a decidir com o usuário.
 
 **Retomada — desbloqueio embutido de elenco/Carreira — 29/12/2026 (LER PRIMEIRO)**
