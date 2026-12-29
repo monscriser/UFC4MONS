@@ -82,6 +82,7 @@ fs::path ResolveAssetFile(const fs::path& exe_dir, const char* filename) {
         exe_dir / "share" / "ufc4mons" / "assets",
         exe_dir / "assets",
         exe_dir / ".." / ".." / "launcher" / "ufc4mons" / "assets",
+        exe_dir / ".." / ".." / ".." / "launcher" / "ufc4mons" / "assets", // out/windows/bin
         fs::path("/home/monscriser/UFC4MONS_WORK/source/launcher/ufc4mons/assets"),
     };
     for (const auto& d : dirs) {
@@ -670,6 +671,9 @@ int RunSelfTest(const Config& cfg, const fs::path& exe_dir) {
     std::printf("UFC4MONS SelfTest: steam=%s (entries=%zu, icon=%s, covers=%d)\n", sres.c_str(), entries.size(),
                 steam_icon ? "ok" : "MISSING", covers);
 
+#ifdef _WIN32
+    has_x11 = SDL_GetNumVideoDrivers() > 0; // the "windows" driver is always built in
+#endif
     if (!has_x11 && !has_wayland) {
         std::fprintf(stderr, "UFC4MONS SelfTest FAILED: SDL3 built without x11/wayland!\n");
         return 2;
@@ -738,10 +742,12 @@ int main(int argc, char** argv) {
         }
     }
 
+#ifndef _WIN32 // Windows has no EGL for the offscreen driver: a hidden window is used instead
     if (!shots_dir.empty()) {
         SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "offscreen");
         SDL_SetHint(SDL_HINT_RENDER_DRIVER, "opengl"); // the software one skips the art
     }
+#endif
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
         std::fprintf(stderr, "UFC4MONS: SDL_Init failed: %s\n", SDL_GetError());
         return 1;
@@ -763,6 +769,9 @@ int main(int argc, char** argv) {
         wflags = SDL_WINDOW_HIGH_PIXEL_DENSITY; // SDL_VIDEO_DRIVER=wayland: at the real screen's scale
         init_w = shot_w;
         init_h = shot_h;
+#ifdef _WIN32
+        wflags |= SDL_WINDOW_HIDDEN | SDL_WINDOW_BORDERLESS; // borderless: may exceed the desktop
+#endif
     }
     SDL_Window* window = SDL_CreateWindow("UFC4MONS", init_w, init_h, wflags);
     if (!window) {

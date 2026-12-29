@@ -155,6 +155,10 @@ inline std::vector<fs::path> FindLinuxSteamUserDirs(const fs::path& override_use
     std::vector<fs::path> candidates;
     if (!override_userdata.empty()) {
         candidates.push_back(override_userdata);
+#ifdef _WIN32
+    } else if (const char* pf = std::getenv("ProgramFiles(x86)"); pf && *pf) { // default install only
+        candidates.push_back(fs::path(pf) / "Steam" / "userdata");
+#endif
     } else if (const char* home = std::getenv("HOME"); home && *home) {
         candidates.push_back(fs::path(home) / ".local" / "share" / "Steam" / "userdata");
         candidates.push_back(fs::path(home) / ".steam" / "steam" / "userdata");
@@ -183,6 +187,9 @@ inline std::string AddToSteamLinux(const fs::path& exe_dir,
     }
     const char* appimg = std::getenv("APPIMAGE");
     fs::path target_exe = (appimg && *appimg) ? fs::path(appimg) : (exe_dir / "ufc4mons-launcher");
+#ifdef _WIN32
+    target_exe += ".exe";
+#endif
     std::error_code ec;
     target_exe = fs::weakly_canonical(target_exe, ec);
     const std::string app_name = "EA SPORTS UFC 4";
@@ -192,6 +199,7 @@ inline std::string AddToSteamLinux(const fs::path& exe_dir,
 
     fs::path art_dir = exe_dir / "../share/ufc4mons/assets";
     if (!fs::is_directory(art_dir, ec)) art_dir = exe_dir / "../../launcher/ufc4mons/assets"; // build tree
+    if (!fs::is_directory(art_dir, ec)) art_dir = exe_dir / "../../../launcher/ufc4mons/assets"; // out/windows/bin
     // Steam reads the icon at every start; the AppImage's own files are gone when it closes.
     const fs::path icon = data_dir / "steam_icon.png";
     fs::create_directories(data_dir, ec);

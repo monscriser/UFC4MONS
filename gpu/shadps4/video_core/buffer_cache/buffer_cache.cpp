@@ -33,8 +33,10 @@
 #include "video_core/wait_watch.h"
 
 #include <mutex>
+#ifndef _WIN32 // Windows: shim/bb_win_compat.h (force-included)
 #include <dlfcn.h>
 #include <execinfo.h>
+#endif
 #include <pthread.h>
 #include <x86intrin.h>
 #include <vk_mem_alloc.h>
