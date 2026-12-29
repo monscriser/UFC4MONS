@@ -828,16 +828,75 @@ int main(int argc, char** argv) {
                     false, [&](int) {}
                 });
             } else if (active_tab == Tab::Trophies) {
-                tab_title = L(cfg.language, "TROFEUS", "TROPHIES", "TROFEOS");
+                tab_title = L(cfg.language, "TROFEUS E CHEATS", "TROPHIES & CHEATS", "TROFEOS Y TRUCOS");
                 fs::path tfile;
                 const auto unlocked = LoadUnlockedTrophies(tfile);
                 rows.push_back({
-                    L(cfg.language, "Trofeus locais desbloqueados (Modulo 14)", "Local unlocked trophies", "Trofeos desbloqueados"),
-                    std::to_string(unlocked.size()) +
-                        (cfg.language == 1 ? " unlocked" : (cfg.language == 2 ? " desbloqueados" : " desbloqueados")),
-                    L(cfg.language, "Progresso local/offline salvo em JSON com backup .bak automatico.",
-                      "Local offline trophies saved with automatic .bak recovery.", "Trofeos locales offline."),
+                    L(cfg.language, "Conquistas locais (Online -> Offline ATIVO)", "Local achievements (Offline mode ON)", "Trofeos locales (Offline)"),
+                    std::to_string(unlocked.size()) + " / 28",
+                    L(cfg.language, "Conquistas online desbloqueiam por metas offline equivalentes + Platina automatica.",
+                      "Online trophies unlock via offline equivalents + automatic Platinum.", "Trofeos offline con equivalentes."),
                     false, [&](int) {}
+                });
+                static std::string career_info_cache;
+                if (career_info_cache.empty()) {
+                    std::error_code ec_c;
+                    if (fs::is_directory(CareerSaveSlotPath(), ec_c)) {
+                        career_info_cache = RunCareerCheatToolSync(exe_dir, {"--inspect"});
+                    } else {
+                        career_info_cache = L(cfg.language, "Nenhum CAREERSAVE0 encontrado", "No CAREERSAVE0 found", "Sin CAREERSAVE0");
+                    }
+                }
+                rows.push_back({
+                    L(cfg.language, "Save Carreira (Modulo 15 • CRC-64)", "Career Save (Module 15 • CRC-64)", "Partida Carrera"),
+                    career_info_cache,
+                    L(cfg.language, "Pressione Confirmar para recarregar o status do save CAREERSAVE0.",
+                      "Press Confirm to refresh CAREERSAVE0 status.", "Pulsa Confirmar para actualizar."),
+                    false, [&](int) {
+                        career_info_cache = RunCareerCheatToolSync(exe_dir, {"--inspect"});
+                        status_msg = career_info_cache;
+                    }
+                });
+                rows.push_back({
+                    L(cfg.language, "Cheat Carreira: +5.000 Pontos de Evolucao", "Career Cheat: +5,000 Evolution Points", "Truco: +5.000 Puntos Evo"),
+                    L(cfg.language, "Aplicar (backup .bak)", "Apply (.bak backup)", "Aplicar"),
+                    L(cfg.language, "Adiciona 5.000 Pontos de Evolucao no CAREERSAVE0 offline com CRC-64 e backup .bak.",
+                      "Adds 5,000 Evolution Points to offline CAREERSAVE0 with CRC-64 and .bak backup.",
+                      "Anade 5.000 puntos de evolucion con respaldo .bak."),
+                    false, [&](int) {
+                        status_msg = RunCareerCheatToolSync(exe_dir, {"--add-evo", "5000", "--offline"});
+                        career_info_cache = RunCareerCheatToolSync(exe_dir, {"--inspect"});
+                    }
+                });
+                rows.push_back({
+                    L(cfg.language, "Cheat Carreira: Definir 50.000 Pontos de Evolucao", "Career Cheat: Set 50,000 Evolution Points", "Truco: 50.000 Puntos Evo"),
+                    L(cfg.language, "Aplicar (backup .bak)", "Apply (.bak backup)", "Aplicar"),
+                    L(cfg.language, "Define 50.000 Pontos de Evolucao no CAREERSAVE0 offline (backup .bak automatico).",
+                      "Sets 50,000 Evolution Points in offline CAREERSAVE0.", "Fija 50.000 puntos de evolucion."),
+                    false, [&](int) {
+                        status_msg = RunCareerCheatToolSync(exe_dir, {"--set-evo", "50000", "--offline"});
+                        career_info_cache = RunCareerCheatToolSync(exe_dir, {"--inspect"});
+                    }
+                });
+                rows.push_back({
+                    L(cfg.language, "Cheat Carreira: Atributos 100 (opcional)", "Career Cheat: Max 100 Ratings (optional)", "Truco: Atributos 100"),
+                    L(cfg.language, "Aplicar (backup .bak)", "Apply (.bak backup)", "Aplicar"),
+                    L(cfg.language, "Eleva os atributos de combate do lutador para 100 no CAREERSAVE0 offline.",
+                      "Sets fighter combat ratings to 100 in offline CAREERSAVE0.", "Atributos al 100."),
+                    false, [&](int) {
+                        status_msg = RunCareerCheatToolSync(exe_dir, {"--max-ratings", "--offline"});
+                        career_info_cache = RunCareerCheatToolSync(exe_dir, {"--inspect"});
+                    }
+                });
+                rows.push_back({
+                    L(cfg.language, "Restaurar backup .bak do Carreira", "Restore Career .bak backup", "Restaurar respaldo .bak"),
+                    L(cfg.language, "Restaurar", "Restore", "Restaurar"),
+                    L(cfg.language, "Desfaz alteracoes de cheats restaurando o CAREERSAVE0.bak intacto.",
+                      "Restores CAREERSAVE0 from its .bak backup.", "Restaura CAREERSAVE0.bak."),
+                    false, [&](int) {
+                        status_msg = RunCareerCheatToolSync(exe_dir, {"--restore"});
+                        career_info_cache = RunCareerCheatToolSync(exe_dir, {"--inspect"});
+                    }
                 });
                 for (const auto& t : unlocked) {
                     std::string ts = t.unlocked_at.empty() ? "offline" : t.unlocked_at;
@@ -849,13 +908,6 @@ int main(int argc, char** argv) {
                         false, [&](int) {}
                     });
                 }
-                rows.push_back({
-                    L(cfg.language, "Caminho do registro", "Registry path", "Ruta de registro"),
-                    tfile.string(),
-                    L(cfg.language, "Atualizado automaticamente pelo runtime ao desbloquear trofeus no jogo.",
-                      "Automatically updated by the runtime.", "Actualizado automaticamente."),
-                    false, [&](int) {}
-                });
             } else if (active_tab == Tab::Controls) {
                 tab_title = L(cfg.language, "CONTROLES", "CONTROLS", "CONTROLES");
                 rows.push_back({

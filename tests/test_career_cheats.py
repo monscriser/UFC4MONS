@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Unit tests for UFC4MONS Module 15 (Career cheats guard) and Module 23 (Release scanner)."""
+"""Unit tests for UFC4MONS Module 15 (Career cheats CRC-64 editor) and Module 23 (Release scanner)."""
 from pathlib import Path
 import struct
 import sys
@@ -14,40 +14,69 @@ import release_scanner  # noqa: E402
 import ufc4_career_cheats  # noqa: E402
 
 
-class TestCareerCheatsGuard(unittest.TestCase):
-    def _make_fake_slot(self, base: Path, title: str = "CUSA14209") -> Path:
-        slot = base / title / "EXTRADATA0"
+class TestCareerCheatsEditor(unittest.TestCase):
+    def _make_fake_career_slot(self, base: Path, title: str = "CUSA14209") -> Path:
+        slot = base / title / "CAREERSAVE0"
         slot.mkdir(parents=True)
-        (slot / "INDEX").write_bytes(b"__SaveloadVer\x00" + b"\x00" * 66 + b"ExtData_1\x00" + b"\x00" * 70)
-        hdr = struct.pack("<IIQQ", 32, 8, 0x18F5A695B78ED800, 0x96E60A0760E09530)
-        (slot / "DATA").write_bytes(hdr + b"chunklz4\x00\x00\x00\x02" + b"\x00" * 20)
+        # Build career_fighter_data with valid inner header + EA CRC-64/WE
+        jbytes = b'{"AvailableRatingCash":2850,"Rating_PunchPower":80,"Wins":3,"Losses":0}\n'
+        tail = b"TAILBLOB"
+        inner_hdr = bytearray(80)
+        struct.pack_into("<Q", inner_hdr, 0, 2)
+        struct.pack_into("<Q", inner_hdr, 8, len(jbytes) + 8)
+        struct.pack_into("<Q", inner_hdr, 24, len(tail))
+        struct.pack_into("<Q", inner_hdr, 72, len(jbytes))
+        payload = bytes(inner_hdr) + jbytes + tail
+        crc = ufc4_career_cheats.ea_crc64(payload)
+        cfd_raw = struct.pack("<QQQ", len(payload) + 8, 0x18F49F286035BE00, crc) + payload
+
+        # Build __ContainerVersion (4 bytes = 13 -> known CRC 0xc4c5a6e8fa7c386f)
+        cv_payload = struct.pack("<I", 13)
+        cv_crc = ufc4_career_cheats.ea_crc64(cv_payload)
+        self.assertEqual(cv_crc, 0xC4C5A6E8FA7C386F)
+        cv_raw = struct.pack("<QQQ", len(cv_payload) + 8, 0x18F49F286035BE00, cv_crc) + cv_payload
+
+        entries = [
+            ufc4_career_cheats.IndexEntry("__ContainerVersion", b"__ContainerVersion".ljust(32, b"\x00"), [], cv_raw),
+            ufc4_career_cheats.IndexEntry("career_fighter_data", b"career_fighter_data".ljust(32, b"\x00"), [], cfd_raw),
+        ]
+        ufc4_career_cheats._write_index_and_data_atomic(slot, entries)
         return slot
 
-    def test_inspect_and_backup_restore(self):
-        with tempfile.TemporaryDirectory() as td:
-            slot = self._make_fake_slot(Path(td))
-            info = ufc4_career_cheats.inspect_slot(slot)
-            self.assertEqual(info.title_id, "CUSA14209")
-            self.assertTrue(info.has_chunklz4)
-            self.assertTrue(info.has_integrity_hash)
-            self.assertFalse(info.write_supported)
-            bak = ufc4_career_cheats.backup_slot(slot)
-            self.assertTrue((bak / "DATA").is_file())
-            (slot / "DATA").write_bytes(b"corrupted")
-            ufc4_career_cheats.restore_slot(slot)
-            self.assertIn(b"chunklz4", (slot / "DATA").read_bytes())
+    def test_crc64_known_vector(self):
+        self.assertEqual(ufc4_career_cheats.ea_crc64(b"\x0d\x00\x00\x00"), 0xC4C5A6E8FA7C386F)
 
-    def test_blocks_online_and_unverified_write(self):
+    def test_edit_evo_and_restore(self):
         with tempfile.TemporaryDirectory() as td:
-            slot = self._make_fake_slot(Path(td))
+            slot = self._make_fake_career_slot(Path(td))
+            info = ufc4_career_cheats.inspect_slot(slot)
+            self.assertEqual(info.evo_points, 2850)
+            self.assertTrue(info.write_supported)
+
+            res = ufc4_career_cheats.apply_career_cheat(
+                slot, offline_confirmed=True, set_evo_points=25000, max_ratings=True
+            )
+            self.assertEqual(res["new_evo_points"], 25000)
+            self.assertEqual(res["crc_verified"], "2/2")
+
+            after = ufc4_career_cheats.inspect_slot(slot)
+            self.assertEqual(after.evo_points, 25000)
+
+            ufc4_career_cheats.restore_slot(slot)
+            restored = ufc4_career_cheats.inspect_slot(slot)
+            self.assertEqual(restored.evo_points, 2850)
+
+    def test_blocks_online_and_bounds(self):
+        with tempfile.TemporaryDirectory() as td:
+            slot = self._make_fake_career_slot(Path(td))
             with self.assertRaises(ufc4_career_cheats.CareerSaveError):
-                ufc4_career_cheats.apply_career_cheat(slot, offline_confirmed=False, evo_points=100)
+                ufc4_career_cheats.apply_career_cheat(slot, offline_confirmed=False, set_evo_points=5000)
             with self.assertRaises(ufc4_career_cheats.CareerSaveError):
-                ufc4_career_cheats.apply_career_cheat(slot, offline_confirmed=True, evo_points=100)
+                ufc4_career_cheats.apply_career_cheat(slot, offline_confirmed=True, set_evo_points=500000)
 
     def test_blocks_unknown_title(self):
         with tempfile.TemporaryDirectory() as td:
-            slot = self._make_fake_slot(Path(td), title="CUSA99999")
+            slot = self._make_fake_career_slot(Path(td), title="CUSA99999")
             with self.assertRaises(ufc4_career_cheats.CareerSaveError):
                 ufc4_career_cheats.inspect_slot(slot)
 

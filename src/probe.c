@@ -460,6 +460,37 @@ int main(int argc, char **argv) {
                fp.patched, fp.found, fp.functions, fp.unpatched, fp.stub_bytes / 1024, (double)(platform_monotonic_ns() - start) / 1e6);
         free(addresses); free(sizes); free(flags); free(pointers);
     }
+    /* UFC4MONS: disable online bootflow popups (ui_bootflow_popups_enabled -> return false).
+     * Self-verifying signature + string + target check; fails closed on any unknown build.
+     * Set UFC4_SKIP_BOOT_POPUPS=0 to keep original bootflow popups. */
+    {
+        const char *skip_popups = getenv("UFC4_SKIP_BOOT_POPUPS");
+        if (!skip_popups || skip_popups[0] != '0') {
+            static const uint8_t sig[24] = {
+                0x48, 0x8d, 0x15, 0xce, 0x06, 0xa9, 0xff, /* lea rdx, [return_true] */
+                0x4c, 0x89, 0xe7, 0x48, 0x89, 0xc6,       /* mov rdi, r12; mov rsi, rax */
+                0xe8, 0x73, 0x1f, 0xeb, 0x00,             /* call register_flag */
+                0x48, 0x8d, 0x05, 0x7a, 0x9e, 0x9f        /* lea rax, ["ui_bootflow_popups_enabled"] */
+            };
+            const uint64_t limit = size > sizeof(sig) + 1 ? size - sizeof(sig) - 1 : 0;
+            for (uint64_t off = 0; off < limit; ++off) {
+                if (image[off] == 0x48 && memcmp(image + off, sig, sizeof(sig)) == 0 && image[off + 24] == 0x01) {
+                    const uint64_t str_addr = off + 25 + 0x019f9e7aULL;
+                    const int32_t new_disp = -0x57b902; /* 0x68e4f8 - 0xc09dfa */
+                    const int64_t fn_addr = (int64_t)(off + 7) + (int64_t)new_disp;
+                    if (str_addr + 26 < size &&
+                        memcmp(image + str_addr, "ui_bootflow_popups_enabled", 26) == 0 &&
+                        fn_addr >= 0 && (uint64_t)fn_addr + 3 <= size &&
+                        image[fn_addr] == 0x31 && image[fn_addr + 1] == 0xc0 && image[fn_addr + 2] == 0xc3) {
+                        memcpy(image + off + 3, &new_disp, 4);
+                        printf("UFC4MONS: ui_bootflow_popups_enabled patched to false at image+0x%" PRIx64
+                               " (UFC4_SKIP_BOOT_POPUPS=0 restores)\n", off);
+                    }
+                    break;
+                }
+            }
+        }
+    }
     protect(traps, round_page((import_count + 1) * 32), 5);
     protect(image, round_page(size), 0);
     int executable_entry = 0;

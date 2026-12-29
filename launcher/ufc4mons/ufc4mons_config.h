@@ -961,4 +961,55 @@ inline std::string ClearShaderCacheSafe() {
     return "Cache limpo (" + std::to_string(removed_files) + " itens removidos; saves e trofeus intactos).";
 }
 
+inline fs::path CareerSaveSlotPath() {
+    return WritableBaseDir() / "user" / "savedata" / "1" / "CUSA14209" / "CAREERSAVE0";
+}
+
+inline std::string RunCareerCheatToolSync(const fs::path& exe_dir, const std::vector<std::string>& args) {
+#ifdef _WIN32
+    (void)exe_dir;
+    (void)args;
+    return "Cheats offline disponiveis no Linux.";
+#else
+    const fs::path support = ResolveSupportRoot(exe_dir);
+    std::error_code ec;
+    fs::path script = support.empty() ? fs::path() : (support / "tools" / "ufc4_career_cheats.py");
+    if (script.empty() || !fs::is_regular_file(script, ec)) {
+        return "tools/ufc4_career_cheats.py nao encontrado.";
+    }
+    int pipefd[2];
+    if (pipe(pipefd) != 0) return "Falha ao criar pipe.";
+    pid_t pid = fork();
+    if (pid == 0) {
+        close(pipefd[0]);
+        dup2(pipefd[1], STDOUT_FILENO);
+        dup2(pipefd[1], STDERR_FILENO);
+        close(pipefd[1]);
+        std::vector<std::string> storage;
+        storage.push_back("python3");
+        storage.push_back(script.string());
+        storage.push_back(CareerSaveSlotPath().string());
+        for (const auto& a : args) storage.push_back(a);
+        std::vector<char*> argv;
+        for (auto& s : storage) argv.push_back(s.data());
+        argv.push_back(nullptr);
+        execvp("python3", argv.data());
+        _exit(127);
+    }
+    close(pipefd[1]);
+    std::string output;
+    char buf[512];
+    ssize_t n;
+    while ((n = read(pipefd[0], buf, sizeof(buf))) > 0) {
+        output.append(buf, static_cast<size_t>(n));
+    }
+    close(pipefd[0]);
+    int st = 0;
+    if (pid > 0) waitpid(pid, &st, 0);
+    while (!output.empty() && (output.back() == '\n' || output.back() == '\r')) output.pop_back();
+    if (output.size() > 140) output.resize(140);
+    return output.empty() ? "Concluido." : output;
+#endif
+}
+
 } // namespace ufc4mons

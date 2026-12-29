@@ -47,6 +47,7 @@ extern "C" const unsigned char bb_font_ttf_end[];
 
 extern "C" void runtime_restart(void); // bb-probe (probe.c)
 extern "C" __attribute__((weak)) unsigned int ufc4_trophies_unlocked_count(void);
+extern "C" __attribute__((weak)) int ufc4_trophies_list_unlocked(int32_t* ids_out, int max_ids);
 
 namespace BbOverlay {
 
@@ -581,12 +582,26 @@ void Menu() {
                                                  "Порты 2-4 входят как Player 2-4, пока подключён их геймпад"));
     }
 
-    ImGui::SeparatorText(BbSettings::MenuText("UFC4MONS Status", "UFC4MONS Статус"));
+    ImGui::SeparatorText(BbSettings::MenuText("UFC4MONS — Conquistas & Cheats Offline",
+                                              "UFC4MONS — Conquistas & Cheats Offline"));
     if (&ufc4_trophies_unlocked_count) {
-        ImGui::Text(BbSettings::MenuText("Local Trophies unlocked: %u (Module 14)",
-                                         "Локальные трофеи: %u (Модуль 14)"),
-                    ufc4_trophies_unlocked_count());
+        const unsigned cnt = ufc4_trophies_unlocked_count();
+        ImGui::Text("Conquistas locais: %u / 28 (Online -> Offline: ATIVO)", cnt);
+        if (&ufc4_trophies_list_unlocked && cnt > 0) {
+            int32_t ids[64];
+            const int n = ufc4_trophies_list_unlocked(ids, 64);
+            if (n > 0) {
+                std::string list = "Desbloqueadas: ";
+                for (int i = 0; i < n && i < 12; ++i) {
+                    if (i > 0) list += ", ";
+                    list += "#" + std::to_string(ids[i]);
+                }
+                if (n > 12) list += "...";
+                ImGui::TextDisabled("%s", list.c_str());
+            }
+        }
     }
+    ImGui::TextDisabled("Cheats Carreira (CAREERSAVE0): disponiveis na aba Trofeus/Cheats do Launcher");
     ImGui::TextDisabled("Runtime: Native Linux (PGO + LTO + UFC-89/90/91)");
 
     ImGui::SeparatorText(BbSettings::MenuText("Other", "Прочее"));

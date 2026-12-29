@@ -28,6 +28,9 @@ int ufc4_trophies_is_unlocked(int32_t trophy_id);
 /* Total unlocked trophies in the active store. */
 uint32_t ufc4_trophies_unlocked_count(void);
 
+/* Fill ids_out with unlocked trophy IDs (sorted); returns count written. */
+int ufc4_trophies_list_unlocked(int32_t *ids_out, int max_ids);
+
 /* Reset in-memory state (for unit tests). */
 void ufc4_trophies_reset_for_test(void);
 

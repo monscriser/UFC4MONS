@@ -129,6 +129,33 @@ void ufc4_trophies_init(const char *user_dir, const char *title_id) {
     pthread_mutex_unlock(&g_trophy_lock);
 }
 
+static void unlock_slot_locked(int32_t user_id, int32_t id) {
+    if (id < 0 || id >= UFC4_TROPHY_MAX_ID || g_trophies[id].unlocked) return;
+    g_trophies[id].unlocked = 1;
+    g_trophies[id].user_id = user_id;
+    format_utc_now(g_trophies[id].unlocked_at);
+}
+
+static void apply_offline_equivalents_locked(int32_t user_id, int32_t triggered_id) {
+    const char *env = getenv("UFC4_OFFLINE_TROPHIES");
+    if (env && env[0] == '0') return;
+    /* Offline equivalents for UFC 4's 3 PSN-only trophies (Module 14 offline mode):
+     * - #23 (Blitz Battle win)        <- offline tournament/win milestone (#12)
+     * - #24 (OWC Champion)            <- offline Career Champion (#4)
+     * - #25 (OWC Title Defense)       <- offline Career Title Defense (#5)
+     * - #0  (Platinum)                <- auto-awarded once #1..#27 are all unlocked */
+    if (triggered_id == 12) unlock_slot_locked(user_id, 23);
+    if (triggered_id == 4)  unlock_slot_locked(user_id, 24);
+    if (triggered_id == 5)  unlock_slot_locked(user_id, 25);
+    int all27 = 1;
+    for (int i = 1; i <= 27; ++i) {
+        if (!g_trophies[i].unlocked) { all27 = 0; break; }
+    }
+    if (all27 && !g_trophies[0].unlocked) {
+        unlock_slot_locked(user_id, 0);
+    }
+}
+
 int32_t ufc4_trophies_unlock(int32_t user_id, int32_t trophy_id, int *newly_unlocked_out) {
     if (newly_unlocked_out) *newly_unlocked_out = 0;
     if (trophy_id < 0 || trophy_id >= UFC4_TROPHY_MAX_ID) {
@@ -139,13 +166,23 @@ int32_t ufc4_trophies_unlock(int32_t user_id, int32_t trophy_id, int *newly_unlo
         pthread_mutex_unlock(&g_trophy_lock);
         return UFC4_TROPHY_ERR_ALREADY_UNLOCKED;
     }
-    g_trophies[trophy_id].unlocked = 1;
-    g_trophies[trophy_id].user_id = user_id;
-    format_utc_now(g_trophies[trophy_id].unlocked_at);
+    unlock_slot_locked(user_id, trophy_id);
+    apply_offline_equivalents_locked(user_id, trophy_id);
     save_trophy_json_locked();
     if (newly_unlocked_out) *newly_unlocked_out = 1;
     pthread_mutex_unlock(&g_trophy_lock);
     return 0;
+}
+
+int ufc4_trophies_list_unlocked(int32_t *ids_out, int max_ids) {
+    if (!ids_out || max_ids <= 0) return 0;
+    pthread_mutex_lock(&g_trophy_lock);
+    int n = 0;
+    for (int i = 0; i < UFC4_TROPHY_MAX_ID && n < max_ids; ++i) {
+        if (g_trophies[i].unlocked) ids_out[n++] = i;
+    }
+    pthread_mutex_unlock(&g_trophy_lock);
+    return n;
 }
 
 int ufc4_trophies_is_unlocked(int32_t trophy_id) {
