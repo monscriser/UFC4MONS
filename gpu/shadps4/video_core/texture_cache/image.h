@@ -166,6 +166,9 @@ public:
     /// bbport: scheduler tick of the last binding that lets the GPU write it (render or depth target,
     /// storage image); 0 never.
     u64 gpu_write_tick{};
+    /// portheon/cgodoi 4ee1acf1: bumped whenever contents may change; depth-as-color copies
+    /// are rebuilt only when write_version advances.
+    u64 write_version{};
     ImageId depth_id{};
     u64 depth_uid{};
     u64 image_uid{};
