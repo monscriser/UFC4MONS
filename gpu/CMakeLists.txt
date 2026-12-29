@@ -377,3 +377,8 @@ target_link_libraries(ufc4mons-launcher PRIVATE PkgConfig::SDL3)
 if (WIN32)
     target_link_options(ufc4mons-launcher PRIVATE -mwindows)
 endif()
+
+# UFC-90: reject corrupt/incompatible driver blobs without loading Vulkan or the game.
+add_executable(driver-cache-blob-test EXCLUDE_FROM_ALL ../tests/test_driver_cache_blob.cpp)
+target_include_directories(driver-cache-blob-test PRIVATE shadps4)
+target_compile_options(driver-cache-blob-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)

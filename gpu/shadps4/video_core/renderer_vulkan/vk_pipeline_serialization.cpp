@@ -173,14 +173,17 @@ bool PipelineCache::LoadComputePipeline(Serialization::Archive& ar) {
         return false;
     }
 
-    // bbport: built before it is inserted: a pipeline the driver rejects while preloading throws
-    // (Serialization::CorruptData) and leaves no empty entry behind.
-    auto pipeline =
-        std::make_unique<ComputePipeline>(instance, scheduler, desc_heap, profile, *pipeline_cache,
-                                          compute_key, *sel.infos[0], sel.modules[0], sdata, true);
-    const auto [it, is_new] = compute_pipelines.try_emplace(compute_key);
-    ASSERT(is_new);
-    it.value() = std::move(pipeline);
+    if (warmup_compiler) {
+        auto info = std::make_shared<Shader::Info>(*sel.infos[0]);
+        SubmitWarmup([this, key = compute_key, info, module = sel.modules[0], sdata]() mutable {
+            return std::make_unique<ComputePipeline>(instance, scheduler, desc_heap, profile,
+                *pipeline_cache, key, *info, module, sdata, true);
+        }, {}, compute_key, true);
+    } else if (!compute_pipelines.contains(compute_key)) {
+        auto pipeline = std::make_unique<ComputePipeline>(instance, scheduler, desc_heap, profile,
+            *pipeline_cache, compute_key, *sel.infos[0], sel.modules[0], sdata, true);
+        compute_pipelines.emplace(compute_key, std::move(pipeline));
+    }
 
     sel.infos.fill(nullptr);
     sel.modules.fill(nullptr);
@@ -250,12 +253,28 @@ bool PipelineCache::LoadGraphicsPipeline(Serialization::Archive& ar) {
         }
     }
 
-    auto pipeline = std::make_unique<GraphicsPipeline>(
-        instance, scheduler, desc_heap, profile, sel.graphics_key, *pipeline_cache, sel.infos,
-        sel.runtime_infos, sel.fetch_shader, sel.modules, sdata, true);
-    const auto [it, is_new] = graphics_pipelines.try_emplace(sel.graphics_key);
-    ASSERT(is_new);
-    it.value() = std::move(pipeline);
+    if (warmup_compiler) {
+        auto snapshots = std::make_shared<std::array<std::optional<Shader::Info>, MaxShaderStages>>();
+        for (size_t i = 0; i < MaxShaderStages; ++i) {
+            if (sel.infos[i]) {
+                (*snapshots)[i] = *sel.infos[i];
+            }
+        }
+        SubmitWarmup([this, key = sel.graphics_key, snapshots, runtime = sel.runtime_infos,
+                      fetch = sel.fetch_shader, modules = sel.modules, sdata]() mutable {
+            std::array<const Shader::Info*, MaxShaderStages> infos{};
+            for (size_t i = 0; i < MaxShaderStages; ++i) {
+                infos[i] = (*snapshots)[i] ? &*(*snapshots)[i] : nullptr;
+            }
+            return std::make_unique<GraphicsPipeline>(instance, scheduler, desc_heap, profile,
+                key, *pipeline_cache, infos, runtime, fetch, modules, sdata, true);
+        }, sel.graphics_key, {}, false);
+    } else if (!graphics_pipelines.contains(sel.graphics_key)) {
+        auto pipeline = std::make_unique<GraphicsPipeline>(instance, scheduler, desc_heap, profile,
+            sel.graphics_key, *pipeline_cache, sel.infos, sel.runtime_infos, sel.fetch_shader,
+            sel.modules, sdata, true);
+        graphics_pipelines.emplace(sel.graphics_key, std::move(pipeline));
+    }
 
     sel.infos.fill(nullptr);
     sel.modules.fill(nullptr);
@@ -303,7 +322,12 @@ bool PipelineCache::LoadPipelineStage(Serialization::Archive& ar, size_t stage) 
 
     auto [it_pgm, new_program] = program_cache.try_emplace(program->info.pgm_hash);
     if (new_program) {
-        module = compile();
+        try {
+            module = compile();
+        } catch (...) {
+            program_cache.erase(it_pgm); // never leave a null program after driver rejection
+            throw;
+        }
         it_pgm.value() = std::move(program);
     } else {
         const auto& it = std::ranges::find(it_pgm.value()->modules, spec, &Program::Module::spec);
@@ -324,6 +348,7 @@ bool PipelineCache::LoadPipelineStage(Serialization::Archive& ar, size_t stage) 
             module = compile();
         }
     }
+    sel.runtime_infos[stage] = spec.runtime_info;
     it_pgm.value()->InsertPermut(module, std::move(spec), perm_idx);
 
     sel.infos[stage] = &it_pgm.value()->info;
@@ -377,25 +402,26 @@ void PipelineCache::WarmUp() {
     // D1: create VkPipelineCache BEFORE preloading pipelines and seed it with the persisted
     // driver cache blob (automatically invalidated with ShaderProfile on driver/GPU/build change).
     std::vector<u8> vk_cache_data{};
-    Storage::DataBase::Instance().Load(Storage::BlobType::ShaderProfile, "vk_pipeline_cache",
-                                       vk_cache_data);
-    const vk::PipelineCacheCreateInfo cache_ci{
-        .initialDataSize = vk_cache_data.size(),
-        .pInitialData = vk_cache_data.empty() ? nullptr : vk_cache_data.data(),
-    };
-    auto [cache_res, cache_handle] = instance.GetDevice().createPipelineCacheUnique(cache_ci);
-    if (cache_res != vk::Result::eSuccess) {
-        LOG_WARNING(Render, "Driver VkPipelineCache rejected ({}), creating empty cache",
-                    vk::to_string(cache_res));
-        vk_cache_data.clear();
-        auto [empty_res, empty_handle] = instance.GetDevice().createPipelineCacheUnique({});
-        ASSERT_MSG(empty_res == vk::Result::eSuccess, "Failed to create pipeline cache: {}",
-                   vk::to_string(empty_res));
-        pipeline_cache = std::move(empty_handle);
-    } else {
-        pipeline_cache = std::move(cache_handle);
+    if (!EmulatorSettings.IsDriverPipelineCacheEnabled()) {
+        Storage::DataBase::Instance().Load(Storage::BlobType::ShaderProfile, "vk_pipeline_cache",
+                                           vk_cache_data);
+        if (!vk_cache_data.empty()) {
+            const vk::PipelineCacheCreateInfo cache_ci{
+                .initialDataSize = vk_cache_data.size(),
+                .pInitialData = vk_cache_data.data(),
+            };
+            auto [cache_res, cache_handle] = instance.GetDevice().createPipelineCacheUnique(cache_ci);
+            if (cache_res == vk::Result::eSuccess) {
+                pipeline_cache = std::move(cache_handle);
+            } else {
+                LOG_WARNING(Render, "Driver VkPipelineCache rejected ({}), keeping empty cache",
+                            vk::to_string(cache_res));
+                vk_cache_data.clear();
+            }
+        }
     }
 
+    StartWarmup();
     u32 num_pipelines{};
     u32 num_graphics{};
     u32 num_compute{};
@@ -405,6 +431,10 @@ void PipelineCache::WarmUp() {
     Storage::DataBase::Instance().ForEachBlob(
         Storage::BlobType::PipelineKey, [&](std::vector<u8>&& data) {
             ++num_total_pipelines;
+            sel.infos.fill(nullptr);
+            sel.modules.fill(nullptr);
+            sel.runtime_infos.fill({});
+            sel.fetch_shader.reset();
             // bbport: a damaged entry (cut short by a crash or a power loss, or rejected by the
             // driver) used to stop the game at every start until the cache was deleted by hand
             // (issues #28, #38, #39). It is counted here and the cache is rebuilt below.
@@ -448,6 +478,8 @@ void PipelineCache::WarmUp() {
         });
 
     if (num_damaged) {
+        // Finish builds before destroying any program/module they reference.
+        PumpWarmup(true);
         // Nothing preloaded is trusted: modules of a damaged entry may sit in programs that later
         // lookups would reuse. Start as with no cache and write a fresh one.
         LOG_WARNING(Render, "Pipeline cache: {} damaged entries, rebuilding it", num_damaged);
@@ -477,13 +509,17 @@ void PipelineCache::WarmUp() {
         return;
     }
 
+    if (!EmulatorSettings.IsBackgroundWarmupEnabled()) {
+        PumpWarmup(true);
+    }
     const double warmup_ms =
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - warmup_start)
             .count();
     std::printf("GPU: PipelineCache WarmUp preloaded %u pipelines (%u graphics, %u compute, %u "
-                "stale) in %.1f ms (driver cache %zu KiB)\n",
+                "stale, %zu bg pending) in %.1f ms (driver cache %zu KiB)\n",
                 num_pipelines, num_graphics, num_compute,
-                num_total_pipelines - num_pipelines, warmup_ms, vk_cache_data.size() >> 10);
+                num_total_pipelines - num_pipelines, warmup_jobs.size(), warmup_ms,
+                vk_cache_data.size() >> 10);
     LOG_INFO(Render, "Preloaded {} pipelines ({} graphics, {} compute) in {:.1f} ms",
              num_pipelines, num_graphics, num_compute, warmup_ms);
     if (num_total_pipelines > num_pipelines) {
@@ -529,6 +565,8 @@ void PipelineCache::MaybeSaveDriverCache() {
 }
 
 void PipelineCache::Sync() {
+    PumpWarmup(true);
+    SaveDriverCache();
     if (pipeline_cache && Storage::DataBase::Instance().IsOpened()) {
         auto [res, blob] = instance.GetDevice().getPipelineCacheData(*pipeline_cache);
         if (res == vk::Result::eSuccess && !blob.empty()) {
