@@ -381,6 +381,7 @@ target_compile_definitions(ufc4mons-launcher PRIVATE
     BB_FONT_PATH="${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts/DejaVuSans.ttf")
 target_link_libraries(ufc4mons-launcher PRIVATE PkgConfig::SDL3)
 if (WIN32)
+    target_sources(ufc4mons-launcher PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../packaging/windows/ufc4mons-launcher.rc)
     target_link_options(ufc4mons-launcher PRIVATE -mwindows)
 endif()
 

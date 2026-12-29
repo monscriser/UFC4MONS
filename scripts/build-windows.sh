@@ -43,15 +43,15 @@ if [[ $stage == all || $stage == --runtime || $stage == --tests ]]; then
         echo "build-windows: tests in $root/tests"
         exit 0
     fi
-    if ! ninja -C "$root/build" -j "${BB_JOBS:-$(nproc)}" sacredfire-game sacredfire bb-gpu-capabilities > "$root/build.log" 2>&1; then
+    if ! ninja -C "$root/build" -j "${BB_JOBS:-$(nproc)}" sacredfire-game sacredfire bb-gpu-capabilities ufc4mons-launcher > "$root/build.log" 2>&1; then
         grep -v '^\[' "$root/build.log" | tail -60 >&2
         echo "build-windows: build failed (full log: $root/build.log)" >&2; exit 1
     fi
     mkdir -p "$root/bin"
-    cp "$root/build/sacredfire-game.exe" "$root/build/SacredFire.exe" "$root/build/bb-gpu-capabilities.exe" "$root/bin/"
+    cp "$root/build/sacredfire-game.exe" "$root/build/SacredFire.exe" "$root/build/bb-gpu-capabilities.exe" "$root/build/ufc4mons-launcher.exe" "$root/bin/"
     # Every executable must be a Windows x86-64 PE.
-    for exe in "$root"/bin/*.exe; do
-        "$LLVM_MINGW_ROOT/bin/llvm-readobj" --file-headers "$exe" | grep -q 'IMAGE_FILE_MACHINE_AMD64' || { echo "build-windows: $exe is not an AMD64 PE" >&2; exit 1; }
+    for exe in "$root"/bin/{sacredfire-game,SacredFire,bb-gpu-capabilities,ufc4mons-launcher}.exe; do
+        "$LLVM_MINGW_ROOT/bin/llvm-readobj" --file-headers "$exe" | grep 'IMAGE_FILE_MACHINE_AMD64' >/dev/null || { echo "build-windows: $exe is not an AMD64 PE" >&2; exit 1; }
     done
     version=$(git describe --tags --match 'ufc3-v*' --always 2>/dev/null || echo unknown)
     git update-index -q --refresh 2>/dev/null || true

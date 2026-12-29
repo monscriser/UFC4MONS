@@ -122,6 +122,12 @@ inline std::string AutoDetectGameDir() {
         roots.push_back(fs::path(home) / "Desktop");
         roots.push_back(fs::path(home) / "Downloads");
     }
+#else
+    char self[32768];
+    if (const DWORD n = GetModuleFileNameA(nullptr, self, sizeof(self)); n > 0 && n < sizeof(self)) {
+        roots.push_back(fs::path(self).parent_path());
+        roots.push_back(fs::path(self).parent_path().parent_path());
+    }
 #endif
     for (const auto& r : roots) {
         for (const char* sub : {"", "CUSA14209", "CUSA14204", "UFC4/CUSA14209", "UFC4/CUSA14204"}) {
@@ -252,7 +258,7 @@ inline fs::path ResolveRuntimeBinary(const Config& cfg, const fs::path& exe_dir)
         return fs::path(cfg.runtime_path);
     }
 #ifdef _WIN32
-    const char* names[] = {"sacredfire-game.exe", "ufc4-runtime.exe", "bin/sacredfire-game.exe",
+    const char* names[] = {"ufc4.exe", "sacredfire-game.exe", "ufc4-runtime.exe", "bin/sacredfire-game.exe",
                            "bin/ufc4-runtime.exe"};
 #else
     const char* names[] = {"sacredfire-game", "sacredfire", "ufc4-runtime",
@@ -732,7 +738,9 @@ inline fs::path ResolveSupportRoot(const fs::path& exe_dir) {
     const fs::path candidates[] = {
         exe_dir / ".." / "share" / "ufc4mons",
         exe_dir / "share" / "ufc4mons",
+        exe_dir / "data", // Windows package: launcher.exe, ufc4.exe and data
         exe_dir / ".." / "..",
+        exe_dir / ".." / ".." / "..", // out/windows/bin
         exe_dir / "..",
         exe_dir,
     };
@@ -760,6 +768,97 @@ inline int ParseTlsLoadsFromLinkJson(const fs::path& link_json) {
     }
 }
 
+#ifdef _WIN32
+/// One argument quoted for CommandLineToArgvW and the C runtime.
+inline std::string QuoteArg(const std::string& a) {
+    std::string out = "\"";
+    size_t slashes = 0;
+    for (const char ch : a) {
+        if (ch == '\\') {
+            ++slashes;
+        } else {
+            if (ch == '"') out.append(slashes + 1, '\\');
+            slashes = 0;
+        }
+        out += ch;
+    }
+    out.append(slashes, '\\');
+    return out + "\"";
+}
+
+/// Runs a program without a console and waits. Its output goes to `log` (none when empty).
+/// Returns false when it could not start; `error` is then the Windows error.
+inline bool RunProcessWin(const std::vector<std::string>& args, const fs::path& cwd, const fs::path& log,
+                          DWORD& exit_code, DWORD& error) {
+    std::string cmd;
+    for (const auto& a : args) cmd += (cmd.empty() ? "" : " ") + QuoteArg(a);
+    SECURITY_ATTRIBUTES sa{sizeof(sa), nullptr, TRUE};
+    STARTUPINFOA si{};
+    si.cb = sizeof(si);
+    if (const char* m = std::getenv("UFC4MONS_MINIMIZED"); m && *m == '1') { // automatic tests: no focus taken
+        si.dwFlags |= STARTF_USESHOWWINDOW;
+        si.wShowWindow = SW_SHOWMINNOACTIVE;
+    }
+    HANDLE out = INVALID_HANDLE_VALUE;
+    HANDLE in = INVALID_HANDLE_VALUE;
+    if (!log.empty()) {
+        out = CreateFileA(log.string().c_str(), GENERIC_WRITE, FILE_SHARE_READ, &sa, CREATE_ALWAYS,
+                          FILE_ATTRIBUTE_NORMAL, nullptr);
+        in = CreateFileA("NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_EXISTING, 0, nullptr);
+        if (out != INVALID_HANDLE_VALUE && in != INVALID_HANDLE_VALUE) {
+            si.dwFlags |= STARTF_USESTDHANDLES;
+            si.hStdInput = in;
+            si.hStdOutput = si.hStdError = out;
+        }
+    }
+    const bool inherit = (si.dwFlags & STARTF_USESTDHANDLES) != 0;
+    PROCESS_INFORMATION pi{};
+    const BOOL ok = CreateProcessA(nullptr, cmd.data(), nullptr, nullptr, inherit, CREATE_NO_WINDOW, nullptr,
+                                   cwd.empty() ? nullptr : cwd.string().c_str(), &si, &pi);
+    error = ok ? 0 : GetLastError();
+    if (out != INVALID_HANDLE_VALUE) CloseHandle(out);
+    if (in != INVALID_HANDLE_VALUE) CloseHandle(in);
+    if (!ok) return false;
+    WaitForSingleObject(pi.hProcess, INFINITE);
+    exit_code = 1;
+    GetExitCodeProcess(pi.hProcess, &exit_code);
+    CloseHandle(pi.hProcess);
+    CloseHandle(pi.hThread);
+    return true;
+}
+
+/// The Python of the package, or the system's in a build tree.
+inline std::string ResolvePython(const fs::path& support) {
+    std::error_code ec;
+    const fs::path own = support / "python" / "python.exe";
+    SetEnvironmentVariableA("PYTHONUTF8", "1");
+    SetEnvironmentVariableA("PYTHONDONTWRITEBYTECODE", "1");
+    return fs::is_regular_file(own, ec) ? own.string() : std::string("python.exe");
+}
+
+inline std::string RunPythonToolWin(const fs::path& script, const fs::path& support,
+                                    const std::vector<std::string>& tool_args) {
+    std::vector<std::string> args{ResolvePython(support), script.string()};
+    args.insert(args.end(), tool_args.begin(), tool_args.end());
+    std::error_code ec;
+    fs::create_directories(WritableBaseDir(), ec);
+    const fs::path log = WritableBaseDir() / "tool_output.txt";
+    DWORD code = 0, error = 0;
+    if (!RunProcessWin(args, support, log, code, error)) {
+        return std::string(T(Text::StartFailed)) + " (python, " + std::to_string(error) + ").";
+    }
+    std::string output;
+    {
+        std::ifstream f(log, std::ios::binary);
+        output.assign(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>());
+    }
+    fs::remove(log, ec);
+    std::erase(output, '\r');
+    while (!output.empty() && output.back() == '\n') output.pop_back();
+    return output.empty() ? T(Text::ToolDone) : TranslateToolOutput(output);
+}
+#endif
+
 inline bool EnsureGamePrepared(const std::string& game_dir, const fs::path& exe_dir,
                                fs::path& cache_dir_out, int& tls_loads_out, std::string& err_out) {
     std::error_code ec;
@@ -777,7 +876,6 @@ inline bool EnsureGamePrepared(const std::string& game_dir, const fs::path& exe_
         tls_loads_out = ParseTlsLoadsFromLinkJson(cache_dir_out / "link.json");
         return true;
     }
-#ifndef _WIN32
     const fs::path support = ResolveSupportRoot(exe_dir);
     if (support.empty()) {
         err_out = T(Text::PrepareMissing);
@@ -795,6 +893,7 @@ inline bool EnsureGamePrepared(const std::string& game_dir, const fs::path& exe_
         "info=json.loads((cache/'link.json').read_text()); "
         "lines=generate(info['unresolved_imports'], aerolib_names(root/'share/aerolib.inl')); "
         "(cache/'import_names.txt').write_text('# UFC4 import names\\n' + '\\n'.join(lines) + '\\n')";
+#ifndef _WIN32
     pid_t pid = fork();
     if (pid == 0) {
         std::string s_root = support.string();
@@ -821,8 +920,19 @@ inline bool EnsureGamePrepared(const std::string& game_dir, const fs::path& exe_
     tls_loads_out = ParseTlsLoadsFromLinkJson(cache_dir_out / "link.json");
     return fs::is_regular_file(cache_dir_out / "boot-linked.bin", ec);
 #else
-    err_out = T(Text::PrepareCacheMissing);
-    return false;
+    DWORD code = 0, error = 0;
+    const fs::path log = cache_dir_out / "prepare.log"; // the reason of a failure
+    if (!RunProcessWin({ResolvePython(support), "-c", py_code, support.string(), game_dir, cache_dir_out.string()},
+                       support, log, code, error)) {
+        err_out = std::string(T(Text::StartFailed)) + " (python, " + std::to_string(error) + ").";
+        return false;
+    }
+    if (code != 0) {
+        err_out = std::string(T(Text::PrepareFailed)) + " " + log.string();
+        return false;
+    }
+    tls_loads_out = ParseTlsLoadsFromLinkJson(cache_dir_out / "link.json");
+    return fs::is_regular_file(cache_dir_out / "boot-linked.bin", ec);
 #endif
 }
 
@@ -907,22 +1017,16 @@ inline LaunchResult LaunchRuntimeSync(const Config& cfg, const fs::path& runtime
     for (const auto& [k, v] : env_map) {
         SetEnvironmentVariableA(k.c_str(), v.c_str());
     }
-    std::string cmd = "\"" + runtime_bin.string() + "\" --app0 \"" + cfg.game_dir + "\"";
-    STARTUPINFOA si{};
-    si.cb = sizeof(si);
-    PROCESS_INFORMATION pi{};
-    std::vector<char> buf(cmd.begin(), cmd.end());
-    buf.push_back('\0');
-    if (!CreateProcessA(nullptr, buf.data(), nullptr, nullptr, FALSE, 0, nullptr,
-                        runtime_bin.parent_path().string().c_str(), &si, &pi)) {
-        res.error = std::string(T(Text::StartFailed)) + " (" + std::to_string(GetLastError()) + ")";
+    const fs::path log = (run_dir.empty() ? WritableBaseDir() : run_dir) / "runtime.log";
+    DWORD code = 0, error = 0;
+    if (!RunProcessWin({runtime_bin.string(), (cache_dir / "boot-linked.bin").string(), "--app0", cfg.game_dir,
+                        "--user", user_dir.string(), "--import-names", (cache_dir / "import_names.txt").string(),
+                        "--content-profile", (cache_dir / "content.bin").string(), "--tls-loads",
+                        std::to_string(tls_loads), "--timeout", "0"},
+                       runtime_bin.parent_path(), log, code, error)) {
+        res.error = std::string(T(Text::StartFailed)) + " (" + std::to_string(error) + ")";
         return res;
     }
-    WaitForSingleObject(pi.hProcess, INFINITE);
-    DWORD code = 0;
-    GetExitCodeProcess(pi.hProcess, &code);
-    CloseHandle(pi.hProcess);
-    CloseHandle(pi.hThread);
     res.exit_code = static_cast<int>(code);
 #else
     std::atomic<bool> stop_telem{false};
@@ -1043,17 +1147,17 @@ inline std::vector<UnlockedTrophy> LoadUnlockedTrophies(fs::path& file_out) {
 }
 
 inline std::string RunPkgToolSync(const fs::path& exe_dir, const std::vector<std::string>& args) {
-#ifdef _WIN32
-    (void)exe_dir;
-    (void)args;
-    return T(Text::ToolLinuxOnly);
-#else
     const fs::path support = ResolveSupportRoot(exe_dir);
     std::error_code ec;
     fs::path script = support.empty() ? fs::path() : (support / "tools" / "ufc4_pkg_installer.py");
     if (script.empty() || !fs::is_regular_file(script, ec)) {
         return std::string(T(Text::ToolNotFound)) + "tools/ufc4_pkg_installer.py";
     }
+#ifdef _WIN32
+    std::vector<std::string> tool_args{};
+    tool_args.insert(tool_args.end(), args.begin(), args.end());
+    return RunPythonToolWin(script, support, tool_args);
+#else
     int pipefd[2];
     if (pipe(pipefd) != 0) return std::string(T(Text::StartFailed)) + " (pipe).";
     pid_t pid = fork();
@@ -1120,17 +1224,17 @@ inline fs::path CareerSaveSlotPath() {
 }
 
 inline std::string RunCareerCheatToolSync(const fs::path& exe_dir, const std::vector<std::string>& args) {
-#ifdef _WIN32
-    (void)exe_dir;
-    (void)args;
-    return T(Text::ToolLinuxOnly);
-#else
     const fs::path support = ResolveSupportRoot(exe_dir);
     std::error_code ec;
     fs::path script = support.empty() ? fs::path() : (support / "tools" / "ufc4_career_cheats.py");
     if (script.empty() || !fs::is_regular_file(script, ec)) {
         return std::string(T(Text::ToolNotFound)) + "tools/ufc4_career_cheats.py";
     }
+#ifdef _WIN32
+    std::vector<std::string> tool_args{CareerSaveSlotPath().string()};
+    tool_args.insert(tool_args.end(), args.begin(), args.end());
+    return RunPythonToolWin(script, support, tool_args);
+#else
     int pipefd[2];
     if (pipe(pipefd) != 0) return std::string(T(Text::StartFailed)) + " (pipe).";
     pid_t pid = fork();

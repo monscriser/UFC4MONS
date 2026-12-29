@@ -81,6 +81,7 @@ fs::path ResolveAssetFile(const fs::path& exe_dir, const char* filename) {
         exe_dir / ".." / "share" / "ufc4mons" / "assets",
         exe_dir / "share" / "ufc4mons" / "assets",
         exe_dir / "assets",
+        exe_dir / "data" / "assets",
         exe_dir / ".." / ".." / "launcher" / "ufc4mons" / "assets",
         exe_dir / ".." / ".." / ".." / "launcher" / "ufc4mons" / "assets", // out/windows/bin
         fs::path("/home/monscriser/UFC4MONS_WORK/source/launcher/ufc4mons/assets"),
@@ -105,6 +106,10 @@ struct InAppFolderBrowser {
             current = fs::path(initial);
         } else if (const char* home = std::getenv("HOME"); home && *home) {
             current = fs::path(home);
+#ifdef _WIN32
+        } else if (const char* profile = std::getenv("USERPROFILE"); profile && *profile) {
+            current = fs::path(profile);
+#endif
         } else {
             current = fs::current_path();
         }
@@ -125,6 +130,15 @@ struct InAppFolderBrowser {
         }
         if (ec) error = ec.message();
         std::sort(subdirs.begin(), subdirs.end());
+#ifdef _WIN32
+        if (current == current.root_path()) { // the top of a drive also lists the other drives
+            for (DWORD mask = GetLogicalDrives(), i = 0; i < 26; ++i) {
+                const std::string drive = std::string(1, static_cast<char>('A' + i)) + ":\\";
+                if ((mask >> i & 1) && drive != current.string() && GetDriveTypeA(drive.c_str()) != DRIVE_NO_ROOT_DIR)
+                    subdirs.push_back(drive);
+            }
+        }
+#endif
     }
 };
 
@@ -1007,7 +1021,7 @@ int main(int argc, char** argv) {
                 for (int i = 0; i < static_cast<int>(browser.subdirs.size()); ++i) {
                     const auto& d = browser.subdirs[i];
                     const bool is_game = fs::is_regular_file(d / "eboot.bin", ec);
-                    std::string lbl = d.filename().string() + (is_game ? std::string("  ") + T(Text::BrowserReadyTag) : "/");
+                    std::string lbl = (d.has_filename() ? d.filename().string() : d.string()) + (is_game ? std::string("  ") + T(Text::BrowserReadyTag) : "/");
                     bool sel = (i == browser.selected);
                     if (ImGui::Selectable(lbl.c_str(), sel) || (sel && nav_ok)) {
                         browser.current = d;
