@@ -145,12 +145,20 @@ static SDL_Gamepad *port_gamepad(int p) {
     SDL_free(ids);
     return port->pad;
 }
+/* BB_PAD_FILE2=<file>: scripted port 2 for automated two-controller runs (see read_inject);
+ * player 2 has a controller while the file exists. */
+static int scripted_port(int p) {
+    static const char *path; static int checked;
+    if (!checked) { path=getenv("BB_PAD_FILE2"); checked=1; }
+    PlatformStat st;
+    return p==1 && path && *path && platform_stat(path,&st)==0;
+}
 /* Logins/logouts of users 2..4 follow their port's gamepad; called under lock once a second. */
 /* Weak: tests/test_pad.c links this module without runtime_services.c. */
 __attribute__((weak)) void runtime_services_user_change(int user, int login);
 static void update_port_presence(void) {
     for (int p=1;p<PORTS;++p) {
-        const int present=port_gamepad(p)!=NULL;
+        const int present=port_gamepad(p)!=NULL || scripted_port(p);
         if (present!=ports[p].present) { ports[p].present=present; if (runtime_services_user_change) runtime_services_user_change(p+1,present); }
     }
 }
@@ -589,32 +597,33 @@ static void sample_host(PadData *d) {
     SDL_Gamepad *g=current_gamepad();
     sample_host_from(d,g,1,&cals[0]);
 }
-/* Ports 2..4: their own gamepad only, no keyboard, no scripted input. */
-static void sample_port(PadData *d, int p) {
-    current_gamepad(); /* keeps the port table fresh */
-    sample_host_from(d,port_gamepad(p),0,&cals[p]);
-}
 
 /* BB_PAD_FILE=<file>: scripted input for automated runs. The file holds whitespace-separated
  * tokens, re-read when it changes: button names (cross circle square triangle l1 r1 l2 r2 l3 r3
  * options touchpad touchpad_left touchpad_right up down left right) are held while listed;
  * touchpad defaults to a left-side click; lx= ly= rx= ry= (0..255) override
  * the sticks. An empty file releases everything. */
-static struct { uint32_t buttons; int stick[4]; int touch_side; } injected={0,{-1,-1,-1,-1},-1};
+typedef struct {
+    const char *env, *path; int checked; uint64_t last_check; struct timespec mtime;
+    uint32_t buttons; int stick[4]; int touch_side;
+} Injected;
+static Injected injects[2]={ /* ports 1 and 2 */
+    {.env="BB_PAD_FILE",.stick={-1,-1,-1,-1},.touch_side=-1},
+    {.env="BB_PAD_FILE2",.stick={-1,-1,-1,-1},.touch_side=-1},
+};
 static int replay_armed;      /* 1 while a BB_PAD_REPLAY recording plays, 2 once it ended */
 static uint64_t replay_start; /* 0: (re)start at the next sample */
-static void read_inject(void) {
-    static const char *path; static int checked; static uint64_t last_check; static struct timespec mtime;
-    if (!checked) { path=getenv("BB_PAD_FILE"); checked=1; }
-    if (!path || !*path) return;
+static void read_inject(Injected *in) {
+    if (!in->checked) { in->path=getenv(in->env); in->checked=1; }
+    if (!in->path || !*in->path) return;
     uint64_t now=now_us();
-    if (now-last_check<20000) return;
-    last_check=now;
+    if (now-in->last_check<20000) return;
+    in->last_check=now;
     PlatformStat st;
-    if (platform_stat(path,&st)!=0) return;
-    if (st.mtim.tv_sec==mtime.tv_sec && st.mtim.tv_nsec==mtime.tv_nsec) return;
-    mtime=st.mtim;
-    FILE *f=fopen(path,"r");
+    if (platform_stat(in->path,&st)!=0) return;
+    if (st.mtim.tv_sec==in->mtime.tv_sec && st.mtim.tv_nsec==in->mtime.tv_nsec) return;
+    in->mtime=st.mtim;
+    FILE *f=fopen(in->path,"r");
     if (!f) return;
     static const struct { const char *name; uint32_t ps; } names[]={
         {"cross",BTN_CROSS}, {"circle",BTN_CIRCLE}, {"square",BTN_SQUARE}, {"triangle",BTN_TRIANGLE},
@@ -623,22 +632,41 @@ static void read_inject(void) {
         {"up",BTN_UP}, {"down",BTN_DOWN}, {"left",BTN_LEFT}, {"right",BTN_RIGHT},
     };
     static const char *sticks[]={"lx=","ly=","rx=","ry="};
-    injected.buttons=0;
-    injected.touch_side=-1;
-    for (int i=0;i<4;++i) injected.stick[i]=-1;
+    in->buttons=0;
+    in->touch_side=-1;
+    for (int i=0;i<4;++i) in->stick[i]=-1;
     char token[64];
     while (fscanf(f,"%63s",token)==1) {
-        if (!strcmp(token,"replay") && replay_armed!=1) { replay_armed=1; replay_start=0; } /* BB_PAD_REPLAY */
+        if (in==injects && !strcmp(token,"replay") && replay_armed!=1) { replay_armed=1; replay_start=0; } /* BB_PAD_REPLAY */
         if (!strcmp(token,"touchpad_left") || !strcmp(token,"touchpad_right")) {
-            injected.buttons|=BTN_TOUCHPAD;
-            injected.touch_side=!strcmp(token,"touchpad_right");
+            in->buttons|=BTN_TOUCHPAD;
+            in->touch_side=!strcmp(token,"touchpad_right");
         }
-        for (size_t i=0;i<sizeof(names)/sizeof(*names);++i) if (!strcmp(token,names[i].name)) injected.buttons|=names[i].ps;
-        for (int i=0;i<4;++i) if (!strncmp(token,sticks[i],3)) { int v=atoi(token+3); injected.stick[i]=v<0 ? 0 : v>255 ? 255 : v; }
+        for (size_t i=0;i<sizeof(names)/sizeof(*names);++i) if (!strcmp(token,names[i].name)) in->buttons|=names[i].ps;
+        for (int i=0;i<4;++i) if (!strncmp(token,sticks[i],3)) { int v=atoi(token+3); in->stick[i]=v<0 ? 0 : v>255 ? 255 : v; }
     }
     fclose(f);
-    printf("Runtime: pad file: buttons 0x%x sticks %d %d %d %d\n",injected.buttons,
-           injected.stick[0],injected.stick[1],injected.stick[2],injected.stick[3]);
+    printf("Runtime: pad file%s: buttons 0x%x sticks %d %d %d %d\n",in==injects ? "" : " 2",in->buttons,
+           in->stick[0],in->stick[1],in->stick[2],in->stick[3]);
+}
+/* Applies the port's scripted buttons and sticks over the sample. */
+static void apply_inject(PadData *d, const Injected *in) {
+    d->buttons|=in->buttons;
+    if (in->touch_side>=0) touch_click(d,in->touch_side);
+    else if ((d->buttons & BTN_TOUCHPAD) && !d->touch_count) touch_click(d,0);
+    if (in->buttons & BTN_L2) d->l2=255;
+    if (in->buttons & BTN_R2) d->r2=255;
+    uint8_t *axes[4]={&d->left_x,&d->left_y,&d->right_x,&d->right_y};
+    for (int i=0;i<4;++i) if (in->stick[i]>=0) *axes[i]=(uint8_t)in->stick[i];
+}
+/* Ports 2..4: their own gamepad only, no keyboard; port 2 also takes scripted input. */
+static void sample_port(PadData *d, int p) {
+    current_gamepad(); /* keeps the port table fresh */
+    sample_host_from(d,port_gamepad(p),0,&cals[p]);
+    if (!scripted_port(p)) return;
+    d->connected=1;
+    read_inject(&injects[1]);
+    apply_inject(d,&injects[1]);
 }
 /* BB_PAD_RECORD=<file>: F9 starts and stops recording the pad state (gamepad or keyboard) with
  * the time since F9; BB_PAD_REPLAY=<file> plays such a recording back, started by the token
@@ -727,15 +755,9 @@ static void sample(PadData *d) {
     sample_host(d);
     if (bbgpu_overlay_captures_input()) return;
     record_sample(d);
-    read_inject();
+    read_inject(&injects[0]);
     replay_sample(d);
-    d->buttons|=injected.buttons;
-    if (injected.touch_side>=0) touch_click(d,injected.touch_side);
-    else if ((d->buttons & BTN_TOUCHPAD) && !d->touch_count) touch_click(d,0);
-    if (injected.buttons & BTN_L2) d->l2=255;
-    if (injected.buttons & BTN_R2) d->r2=255;
-    uint8_t *axes[4]={&d->left_x,&d->left_y,&d->right_x,&d->right_y};
-    for (int i=0;i<4;++i) if (injected.stick[i]>=0) *axes[i]=(uint8_t)injected.stick[i];
+    apply_inject(d,&injects[0]);
     touch_ids(d);
 }
 
@@ -754,11 +776,11 @@ static ABI int32_t pad_open(int32_t user, int32_t type, int32_t index, const voi
     pthread_mutex_lock(&lock);
     int already, assigned=1;
     if (user==1) { already=opened; opened=1; }
-    else { assigned=ports[user-1].want[0]!=0; already=ports[user-1].opened; if (assigned) ports[user-1].opened=1; }
+    else { assigned=ports[user-1].want[0]!=0 || scripted_port(user-1); already=ports[user-1].opened; if (assigned) ports[user-1].opened=1; }
     pthread_mutex_unlock(&lock);
     if (!assigned) return ERR_INVALID_ARG;
     if (already) return ERR_ALREADY_OPENED;
-    printf("Runtime: pad opened for user %d (%s)\n",user,user==1 ? "SDL gamepad or keyboard" : ports[user-1].want);
+    printf("Runtime: pad opened for user %d (%s)\n",user,user==1 ? "SDL gamepad or keyboard" : ports[user-1].want[0] ? ports[user-1].want : "scripted");
     return user;
 }
 static ABI int32_t pad_close(int32_t handle) {

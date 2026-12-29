@@ -25,6 +25,9 @@ int main(void) {
     assert(fd>=0);
     close(fd);
     setenv("BB_PAD_FILE",path,1);
+    char path2[64]; /* scripted port 2: absent until the file exists */
+    snprintf(path2,sizeof path2,"%s-2",path);
+    setenv("BB_PAD_FILE2",path2,1);
     /* bbport.ini controls: buttons moved, a trigger as a button and a button as a trigger. */
     char config[]="/tmp/bbport-pad-config-XXXXXX";
     int config_fd=mkstemp(config);
@@ -49,6 +52,21 @@ int main(void) {
     assert(pad_read_state(1,&data)==0 && data.touch_count==1 && data.touches[0].x==1440);
     inject(path,"");
     assert(pad_read_state(1,&data)==0 && data.buttons==0 && data.touch_count==0);
+    assert(pad_open(2,0,0,NULL)==ERR_INVALID_ARG && !runtime_pad_user_present(2));
+    inject(path2,"square l2 lx=10");
+    pthread_mutex_lock(&lock); update_port_presence(); pthread_mutex_unlock(&lock);
+    assert(runtime_pad_user_present(2) && !runtime_pad_user_present(3));
+    assert(pad_open(3,0,0,NULL)==ERR_INVALID_ARG && pad_open(2,0,0,NULL)==2);
+    assert(pad_read_state(2,&data)==0 && data.connected && data.buttons==(BTN_SQUARE|BTN_L2));
+    assert(data.l2==255 && data.left_x==10);
+    assert(pad_read_state(1,&data)==0 && data.buttons==0); /* port 1 is untouched */
+    inject(path,"cross");
+    assert(pad_read_state(1,&data)==0 && data.buttons==BTN_CROSS);
+    assert(pad_read_state(2,&data)==0 && data.buttons==(BTN_SQUARE|BTN_L2));
+    inject(path,"");
+    unlink(path2);
+    pthread_mutex_lock(&lock); update_port_presence(); pthread_mutex_unlock(&lock);
+    assert(!runtime_pad_user_present(2));
 
     SDL_VirtualJoystickTouchpadDesc touch={.nfingers=2};
     SDL_VirtualJoystickDesc desc;
