@@ -110,7 +110,7 @@ def run(game, duration, wait_trace=False, readback_trace=False, write_step=False
             raise RuntimeError('Unplanned child or retry')
         env = kwargs['env']
         required = dict(BB_FPS_LIMIT='0', BB_PRESENT_MODE='Mailbox', BB_FULLSCREEN='0', BB_INTERNAL_WIDTH='1920',
-                        BB_INTERNAL_HEIGHT='1080', UFC4_DLC_UNLOCK='0', UFC4_VANITY_UNLOCK='0')
+                        BB_INTERNAL_HEIGHT='1080')
         if any(env.get(k) != v for k,v in required.items()):
             raise RuntimeError('Effective settings mismatch')
         if write_window:

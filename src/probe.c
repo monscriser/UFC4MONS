@@ -83,6 +83,7 @@ static void *allocate(size_t size) {
     if (!p) fail("host memory allocation failed");
     return p;
 }
+
 /* Stubs the image jumps to with rel32: low memory, mapped after the image (runtime_low_map). */
 static void *map_near_image(size_t size) { return runtime_low_map(size, PROT_READ | PROT_WRITE); }
 /* ELF segment flags (1 execute, 2 write, 4 read) to a host protection. */
@@ -364,6 +365,8 @@ int main(int argc, char **argv) {
         }
     }
     image = allocate(round_page(size));
+    runtime_guest_image = image;
+    runtime_guest_image_size = round_page(size);
     if (fread(image, 1, size, f) != size || fgetc(f) != EOF) fail("incorrect memory image size");
     fclose(f);
     /* Fault reports and thread dumps name guest offsets from here on. */
@@ -500,6 +503,7 @@ int main(int argc, char **argv) {
             executable_entry = 1;
     }
     if (!executable_entry) fail("entry is not executable");
+    u4_addon_manager_init();
     printf("Mapped %" PRIu64 " bytes, %" PRIu64 " segments; applied %" PRIu64 " relocations\n", size, ns, nr);
     if (native_libc) {
         for (uint64_t m=0;m<module_count;++m) {

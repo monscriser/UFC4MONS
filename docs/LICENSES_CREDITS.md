@@ -1,7 +1,7 @@
 # UFC4MONS — Inventário de Licenças, Créditos e Proveniência (Módulo 23)
 
 Projeto **não oficial**, independente e sem afiliação com EA Sports, UFC ou Sony Interactive Entertainment.
-Nenhuma build ou release do UFC4MONS distribui arquivos proprietários do jogo (`eboot.bin`, `.big`, `.pkg`, DLCs, chaves, saves ou caches com conteúdo do jogo). O usuário fornece sua própria instalação local de PS4 externamente.
+Nenhuma build ou release do UFC4MONS distribui arquivos proprietários do jogo (`eboot.bin`, `.big`, `.pkg`, conteúdos adicionais, chaves, saves ou caches com conteúdo do jogo). O usuário fornece sua própria instalação local de PS4 externamente.
 
 ## 1. Base e Submódulos
 | Componente | Origem / Repositório | Commit / Versão | Licença | Notas |

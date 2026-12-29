@@ -7,7 +7,7 @@
 
 # 🥊 UFC4 Native Plus
 
-A community-maintained fork of [UFC4-PC-Port](https://github.com/schans-arg/UFC4-PC-Port), bringing EA SPORTS UFC 4 to Windows with support for both US and EU game editions, performance and stability improvements, an optional DLC-related runtime patch, and a dedicated launcher.
+A community-maintained fork of [UFC4-PC-Port](https://github.com/schans-arg/UFC4-PC-Port), bringing EA SPORTS UFC 4 to Windows with support for both US and EU game editions, performance and stability improvements, a built-in roster and Career content unlock that is active by default, and a dedicated launcher.
 
 
 UFC4 Native Plus reached its first stable release with v1.0.0. Subsequent updates continue to improve compatibility, performance, graphics, and gameplay customization.
@@ -20,11 +20,11 @@ This is an unofficial community project. It is not affiliated with, endorsed by,
 
 - **US and EU Edition Support:** Supports both North American and European game editions.
 - **Game Update v28.00:** Targets the supported v28.00 update for both editions.
-- **DLC Fighters in Career Mode:** Use DLC fighters in Career Mode without requiring separate DLC files.
+- **Full Roster in Career Mode:** Use the unlocked fighter roster in Career Mode without requiring separate add-on files.
 - **Two-Controller Support:** Play locally with two controllers, with separate configurations for each player.
 
 ### 🛒 Unlock Vanity Clothing & Store Items
-- Added an optional feature to unlock all in-game vanity clothing and store items, including outfits, hats, tattoos, and accessories, without requiring an active connection to EA Online Store services. Items can be used when creating or customizing fighters, both inside and outside Career Mode.
+- All in-game vanity clothing and store items are unlocked by default, including outfits, hats, tattoos, and accessories, without requiring an active connection to EA Online Store services. Items can be used when creating or customizing fighters, both inside and outside Career Mode.
 
 ### 🖥️ Display & Resolution
 
@@ -147,19 +147,19 @@ This project supports the following EA SPORTS UFC 4 Title IDs and game update ve
 
 The game is not included. Users must supply their own game files.
 
-## 📁 Game Files & Optional DLC Patch
+## 📁 Game Files & Built-In Unlocks
 
-This repository does **not** include or distribute the game, game updates, DLC files, PlayStation firmware, save files, or other copyrighted game assets.
+This repository does **not** include or distribute the game, game updates, add-on content packages, PlayStation firmware, save files, or other copyrighted game assets.
 
 You must provide your own extracted copy of the base game.
 
-The optional DLC-related patch is included in the port and does **not** require downloading or installing separate DLC files. The base game files are sufficient for the patch's intended DLC-unlocking behavior.
+The built-in roster and Career unlock is applied automatically at startup and does **not** require downloading or installing separate add-on content files. The base game files are sufficient for the unlock behavior.
 
-The patch changes how the port/runtime reports DLC availability; it does not contain the DLC assets themselves.
+The unlock changes how the port/runtime evaluates roster and Career availability; it does not contain or provide any add-on assets themselves.
 
-This technical description does not grant rights to DLC or other game content. Users are responsible for ensuring that their use complies with applicable law and relevant platform/game terms.
+This technical description does not grant rights to additional content or other game content. Users are responsible for ensuring that their use complies with applicable law and relevant platform/game terms.
 
-Do not upload game dumps, extracted game content, DLC files, saves, or compiled game images to issues, pull requests, or releases.
+Do not upload game dumps, extracted game content, add-on packages, saves, or compiled game images to issues, pull requests, or releases.
 
 ## 📥 Installation & Usage
 
@@ -251,9 +251,9 @@ Changes specific to this fork include:
 
 - US and EU game edition support.
 - Performance and stability improvements.
-- Optional DLC-related runtime patch.
+- Built-in roster and Career content unlock, active by default.
 - Dedicated launcher.
-- Career Mode DLC fighter support.
+- Full fighter roster support in Career Mode.
 - Two-controller support.
 - Audio improvements and dialogue boost.
 - Additional internal resolutions and ultrawide support.
@@ -279,7 +279,7 @@ Do not assume that every file in this repository has identical licensing terms; 
 
 Unless a file or component states otherwise, changes to GPL-licensed portions are distributed under the terms required by GPL-2.0.
 
-This source-code license does not grant rights to EA SPORTS UFC 4, its DLC, trademarks, or any other game assets.
+This source-code license does not grant rights to EA SPORTS UFC 4, its additional content, trademarks, or any other game assets.
 
 ## ⚠️ Disclaimer
 

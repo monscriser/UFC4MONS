@@ -70,6 +70,14 @@ uintptr_t runtime_time_resolve(const char *name);
 void runtime_content_configure(const uint32_t values[5]);
 uintptr_t runtime_content_resolve(const char *name);
 void runtime_content_report(void);
+/* Built-in roster/Career unlock patches and AppContent add-on hooks (ufc4_addcont.c). */
+void u4_addon_manager_init(void);
+uintptr_t ufc4_content_resolve(const char *name);
+/* Loaded guest image, published by probe.c for built-in image patches. */
+extern unsigned char *runtime_guest_image;
+extern size_t runtime_guest_image_size;
+/* Writes bytes at an offset in the loaded guest image; 1 on success. */
+int runtime_guest_patch(uint64_t offset, const void *bytes, size_t length);
 typedef struct { const char *name; void *function; } RuntimeExport;
 #define RUNTIME_LOOKUP(table, nid) runtime_lookup(table, sizeof(table)/sizeof(*(table)), nid)
 const char *runtime_symbol(const char *nid);

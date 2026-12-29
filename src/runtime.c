@@ -225,7 +225,7 @@ uintptr_t runtime_resolve(const char *name, int is_data) {
     if (mutex) return mutex;
     uintptr_t thread = runtime_thread_resolve(name);
     if (thread) return thread;
-    uintptr_t content=runtime_content_resolve(name);
+    uintptr_t content=ufc4_content_resolve(name);
     if (content) return content;
     uintptr_t timer = runtime_time_resolve(name);
     if (timer) return timer;
