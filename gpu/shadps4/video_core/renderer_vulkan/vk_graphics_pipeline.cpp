@@ -247,8 +247,31 @@ GraphicsPipeline::GraphicsPipeline(
     const vk::PipelineShaderStageRequiredSubgroupSizeCreateInfo subgroup_size_ci = {
         .requiredSubgroupSize = 64,
     };
-    for (auto& stage : shader_stages) {
-        stage.pNext = instance.IsSubgroupSize64Supported() ? &subgroup_size_ci : nullptr;
+    static const bool allow_wave32_gfx = [] {
+        const char* env = std::getenv("BB_WAVE32_GFX");
+        const bool on = env && env[0] == '1';
+        if (on) {
+            std::printf("GPU: RDNA3 native Wave32 enabled for non-subgroup graphics shaders (BB_WAVE32_GFX=1)\n");
+        }
+        return on;
+    }();
+    for (auto& st : shader_stages) {
+        bool need_wave64 = instance.IsSubgroupSize64Supported();
+        if (need_wave64 && allow_wave32_gfx) {
+            const Shader::Info* info = nullptr;
+            switch (st.stage) {
+            case vk::ShaderStageFlagBits::eVertex: info = infos[u32(Shader::SwStage::Vertex)]; break;
+            case vk::ShaderStageFlagBits::eFragment: info = infos[u32(Shader::SwStage::Fragment)]; break;
+            case vk::ShaderStageFlagBits::eGeometry: info = infos[u32(Shader::SwStage::Geometry)]; break;
+            case vk::ShaderStageFlagBits::eTessellationControl: info = infos[u32(Shader::SwStage::TessellationControl)]; break;
+            case vk::ShaderStageFlagBits::eTessellationEvaluation: info = infos[u32(Shader::SwStage::TessellationEval)]; break;
+            default: break;
+            }
+            if (!info || (!info->uses_lane_id && !info->uses_group_ballot)) {
+                need_wave64 = false;
+            }
+        }
+        st.pNext = need_wave64 ? &subgroup_size_ci : nullptr;
     }
 
     const auto depth_format =

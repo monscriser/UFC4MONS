@@ -25,8 +25,20 @@ ComputePipeline::ComputePipeline(const Instance& instance, Scheduler& scheduler,
     const vk::PipelineShaderStageRequiredSubgroupSizeCreateInfo subgroup_size_ci = {
         .requiredSubgroupSize = 64,
     };
+    static const bool allow_wave32_cs = [] {
+        const char* env = std::getenv("BB_WAVE32_CS");
+        const bool on = env && env[0] == '1';
+        if (on) {
+            std::printf("GPU: RDNA3 native Wave32 enabled for non-subgroup compute shaders (BB_WAVE32_CS=1)\n");
+        }
+        return on;
+    }();
+    bool need_wave64 = instance.IsSubgroupSize64Supported();
+    if (need_wave64 && allow_wave32_cs && !info->uses_lane_id && !info->uses_group_ballot) {
+        need_wave64 = false;
+    }
     const vk::PipelineShaderStageCreateInfo shader_ci = {
-        .pNext = instance.IsSubgroupSize64Supported() ? &subgroup_size_ci : nullptr,
+        .pNext = need_wave64 ? &subgroup_size_ci : nullptr,
         .stage = vk::ShaderStageFlagBits::eCompute,
         .module = module,
         .pName = "main",
