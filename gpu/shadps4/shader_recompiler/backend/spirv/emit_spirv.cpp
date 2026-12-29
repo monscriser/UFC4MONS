@@ -430,6 +430,12 @@ void DefineEntryPoint(const Info& info, EmitContext& ctx, Id main) {
         if (info.stores.GetAny(IR::Attribute::Depth)) {
             ctx.AddExecutionMode(main, spv::ExecutionMode::DepthReplacing);
         }
+        // ufc4mons (shadPS4 #5264 / GNSB cf2b117b): DEPTH_BEFORE_SHADER enables EarlyFragmentTests
+        // when the shader does not export depth (opt-in BB_BP5264=1).
+        if (ctx.runtime_info.hw.fs.depth_before_shader &&
+            !info.stores.GetAny(IR::Attribute::Depth)) {
+            ctx.AddExecutionMode(main, spv::ExecutionMode::EarlyFragmentTests);
+        }
         break;
     case SwStage::Geometry:
         execution_model = spv::ExecutionModel::Geometry;
