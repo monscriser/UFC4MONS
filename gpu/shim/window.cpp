@@ -258,9 +258,6 @@ bool WindowSDL::PollEvents() {
             UpdateTextTitle();
         }
     }
-    if (!text_active) {
-        BbOverlay::UpdateTextInput(window);
-    }
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
         if (event.type == SDL_EVENT_MOUSE_MOTION) {
@@ -280,9 +277,6 @@ bool WindowSDL::PollEvents() {
                 SDL_StopTextInput(window);
             }
             UpdateTextTitle();
-            continue;
-        }
-        if (BbOverlay::HandleEvent(event)) {
             continue;
         }
         switch (event.type) {
@@ -307,11 +301,10 @@ bool WindowSDL::PollEvents() {
 }
 
 // Issue #3: the OS cursor over the game. Hidden in fullscreen, and in a window after 3 s without
-// moving the mouse; always shown while the settings menu is open.
+// moving the mouse.
 void WindowSDL::UpdateCursor() {
     const bool fullscreen = (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0;
-    const bool hide = !BbOverlay::MenuOpen() &&
-                      (fullscreen || SDL_GetTicks() - last_mouse_motion_ms > 3000);
+    const bool hide = fullscreen || SDL_GetTicks() - last_mouse_motion_ms > 3000;
     if (hide != cursor_hidden) {
         cursor_hidden = hide;
         hide ? SDL_HideCursor() : SDL_ShowCursor();

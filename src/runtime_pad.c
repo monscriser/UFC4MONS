@@ -313,26 +313,23 @@ static SDL_Gamepad *current_gamepad(void) {
      * sometimes shows a controller connected after launch only to a fresh enumeration. While the
      * chosen gamepad is missing, port 1 has no pad at all or a named port 2..4 is unfulfilled, the
      * gamepad subsystem is restarted every 5 s, which enumerates devices afresh (open handles are
-     * dropped and reopened by the scans below); the in-game menu's "Rescan controllers" button does
-     * it at once. */
+     * dropped and reopened by the scans below); */
     static uint64_t last_reinit; static unsigned reinits;
 #define attempts pad_rescan_attempts
     /* Only ports with a controller bound to them are looked for (ports 2..4 without one are not
      * in use); port 1 always is, so it is looked for while it has no pad at all. After
      * PAD_RESCAN_ATTEMPTS misses in a row the bound controller counts as disconnected and the
-     * rescans stop until the button, a binding change or a connected pad starts them again. */
+     * rescans stop until a binding change or a connected pad starts them again. */
     enum { PAD_RESCAN_ATTEMPTS=6 };
     int port_missing=0;
     for (int p=1;p<PORTS;++p) if (ports[p].want[0] && !ports[p].pad) port_missing=1;
-    const int requested=bbgpu_pad_rescan_take();
-    if (requested) attempts=0;
     const int rescan_due=now-last_reinit>5000000 && attempts<PAD_RESCAN_ATTEMPTS;
-    if (!gamepad || requested || (port_missing && rescan_due) || (want && !on_preferred && now-last_scan>1000000)) {
+    if (!gamepad || (port_missing && rescan_due) || (want && !on_preferred && now-last_scan>1000000)) {
         last_scan=now;
         int count=0, pick=-1;
         SDL_JoystickID *ids=SDL_GetGamepads(&count);
         for (int i=0; want && ids && i<count && pick<0; ++i) if (is_preferred(ids[i],want) && !claimed_by_other_port(ids[i],0)) pick=i;
-        if (requested || (((want ? pick<0 : count==0) || port_missing) && rescan_due)) { /* the plain scan found nothing usable */
+        if (((want ? pick<0 : count==0) || port_missing) && rescan_due) { /* the plain scan found nothing usable */
             last_reinit=now;
 #ifdef _WIN32
             SDL_free(ids); ids=NULL;
@@ -346,8 +343,7 @@ static SDL_Gamepad *current_gamepad(void) {
              * udev_monitor_get_fd() and segfaults. Just re-query the current gamepad list. */
             SDL_free(ids); ids=SDL_GetGamepads(&count);
 #endif
-            if (requested) printf("Runtime: controllers re-enumerated on request: %d found\n",count);
-            else if (reinits++<3) printf("Runtime: %s; devices re-enumerated: %d found\n",want && pick<0 ? "chosen gamepad not seen" : "no gamepad or a port's controller missing",count);
+            if (reinits++<3) printf("Runtime: %s; devices re-enumerated: %d found\n",want && pick<0 ? "chosen gamepad not seen" : "no gamepad or a port's controller missing",count);
             for (int i=0; want && ids && i<count && pick<0; ++i) if (is_preferred(ids[i],want)) pick=i;
             /* Found what was missing: attempts start over; else one more miss, the last one reported. */
             int still_missing=(want ? pick<0 : count==0);
@@ -357,7 +353,7 @@ static SDL_Gamepad *current_gamepad(void) {
             }
             if (!still_missing) attempts=0;
             else if (++attempts==PAD_RESCAN_ATTEMPTS)
-                printf("Runtime: a bound controller was not found in %d rescans: treated as disconnected (the in-game menu's Rescan controllers tries again)\n",PAD_RESCAN_ATTEMPTS);
+                printf("Runtime: a bound controller was not found in %d rescans: treated as disconnected\n",PAD_RESCAN_ATTEMPTS);
         }
         if (pick<0 && !gamepad && ids) for (int i=0;i<count && pick<0;++i) if (!claimed_by_other_port(ids[i],0)) pick=i;
         if (pick>=0 && (!gamepad || SDL_GetGamepadID(gamepad)!=ids[pick])) {
@@ -553,7 +549,7 @@ static void sample_host_from(PadData *d, SDL_Gamepad *g, int keyboard, PadCal *c
     d->connected=1; d->connected_count=connected_count ? connected_count : 1;
     d->timestamp=now_us();
     if (!bindings_ready) { load_bindings(); bindings_ready=1; }
-    if (bbgpu_overlay_captures_input()) return; /* settings menu open: neutral input */
+    if (bbgpu_overlay_captures_input()) return; /* the text dialog is open: neutral input */
     const bool *k=keyboard && SDL_WasInit(SDL_INIT_VIDEO) ? SDL_GetKeyboardState(NULL) : NULL;
     if (g) {
         int touch_right=0;

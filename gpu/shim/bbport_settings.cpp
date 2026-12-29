@@ -36,13 +36,6 @@ void Set(Values& v, const std::string& key, const std::string& value) {
         std::lock_guard lk{PortsMutex()};
         auto& slot = v.ports[size_t(key[5] - '1')];
         std::snprintf(slot.data(), slot.size(), "%s", value.c_str());
-    } else if (key == "menu_lang") { // "menu_language" was written without being chosen: ignored
-        for (int l = 0; l < MenuLanguageCount; ++l) {
-            if (value == LanguageCodes[l]) {
-                v.menu_language = MenuLanguage(l);
-                v.menu_language_auto = false;
-            }
-        }
     } else if (key == "upscaler") {
         for (int u = 0; u < UpscalerCount; ++u) {
             if (value == UpscalerName(u)) {
@@ -168,7 +161,7 @@ void Load() {
     for (int e = 0; e < EffectCount; ++e) {
         v.effects[e] = Effects[e].default_on;
     }
-    // The menu's language until one is chosen in it (menu_lang in bbport.ini).
+    // The language of what the overlay writes.
     v.menu_language = SystemMenuLanguage();
     if (FILE* file = std::fopen(Path(), "r")) {
         char line[256];
@@ -298,9 +291,6 @@ void Save() {
         for (int p = 0; p < ControllerPorts; ++p) {
             put(("port." + std::to_string(p + 1)).c_str(), std::string(v.ports[size_t(p)].data()));
         }
-    }
-    if (!v.menu_language_auto) {
-        put("menu_lang", LanguageCodes[size_t(v.menu_language.load())]);
     }
     put("upscaler", UpscalerName(v.upscaler));
     put("preset", std::to_string(v.preset.load()));

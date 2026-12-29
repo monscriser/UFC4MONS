@@ -70,7 +70,6 @@ constexpr int ControllerPorts = 4;
 struct Values {
     std::array<std::array<char, 64>, ControllerPorts> ports{}; ///< guarded by PortsMutex()
     std::atomic<MenuLanguage> menu_language{MenuLanguage::English};
-    std::atomic<bool> menu_language_auto{true}; ///< the launcher's (or the system's) language
     std::atomic<int> upscaler{UpscalerFsr3};
     std::atomic<int> preset{NativeAA};
     std::atomic<bool> sharpen{true};

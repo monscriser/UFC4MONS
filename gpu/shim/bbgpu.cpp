@@ -425,10 +425,6 @@ extern "C" int bbgpu_overlay_captures_input(void) {
     return BbOverlay::CapturesInput() ? 1 : 0;
 }
 
-extern "C" int bbgpu_pad_rescan_take(void) {
-    return BbOverlay::TakePadRescan() ? 1 : 0;
-}
-
 extern "C" void bbgpu_notify_trophy(int32_t trophy_id) {
     BbOverlay::NotifyTrophy(trophy_id);
 }
