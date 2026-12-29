@@ -381,16 +381,21 @@ int RunSelfTest(const Config& cfg, const fs::path& exe_dir) {
     const fs::path tmp_ud = fs::temp_directory_path() / "ufc4mons_steam_selftest";
     fs::remove_all(tmp_ud, ec);
     fs::create_directories(tmp_ud / "123456" / "config", ec);
-    const std::string sres = steam::AddToSteamLinux(exe_dir, WritableBaseDir(), tmp_ud);
+    const std::string sres = steam::AddToSteamLinux(exe_dir, tmp_ud / "data", tmp_ud);
     const auto entries = steam::ReadShortcutsVdf(tmp_ud / "123456" / "config" / "shortcuts.vdf");
+    const bool steam_icon = !entries.empty() && entries[0].strings.count("icon") &&
+                            fs::is_regular_file(entries[0].strings.at("icon"), ec);
+    int covers = 0;
+    for (const auto& e : fs::directory_iterator(tmp_ud / "123456" / "config" / "grid", ec)) covers += e.is_regular_file(ec);
     fs::remove_all(tmp_ud, ec);
-    std::printf("UFC4MONS SelfTest: steam=%s (entries=%zu)\n", sres.c_str(), entries.size());
+    std::printf("UFC4MONS SelfTest: steam=%s (entries=%zu, icon=%s, covers=%d)\n", sres.c_str(), entries.size(),
+                steam_icon ? "ok" : "MISSING", covers);
 
     if (!has_x11 && !has_wayland) {
         std::fprintf(stderr, "UFC4MONS SelfTest FAILED: SDL3 built without x11/wayland!\n");
         return 2;
     }
-    if (rt.empty() || bg.empty() || fnt.empty() || entries.empty()) {
+    if (rt.empty() || bg.empty() || fnt.empty() || !steam_icon) {
         std::fprintf(stderr, "UFC4MONS SelfTest FAILED: missing runtime, assets, or Steam VDF.\n");
         return 3;
     }

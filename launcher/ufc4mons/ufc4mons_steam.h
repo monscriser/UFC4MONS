@@ -187,7 +187,12 @@ inline std::string AddToSteamLinux(const fs::path& exe_dir,
     const std::string start_dir = "\"" + target_exe.parent_path().string() + "\"";
     const uint32_t app_id = ComputeShortcutAppId(exe_quoted, app_name);
 
-    const fs::path art_dir = exe_dir / "../share/ufc4mons";
+    fs::path art_dir = exe_dir / "../share/ufc4mons/assets";
+    if (!fs::is_directory(art_dir, ec)) art_dir = exe_dir / "../../launcher/ufc4mons/assets"; // build tree
+    // Steam reads the icon at every start; the AppImage's own files are gone when it closes.
+    const fs::path icon = data_dir / "steam_icon.png";
+    fs::create_directories(data_dir, ec);
+    fs::copy_file(art_dir / "cover_icon.png", icon, fs::copy_options::overwrite_existing, ec);
     int profiles = 0;
     for (const auto& udir : user_dirs) {
         const fs::path cfg_dir = udir / "config";
@@ -207,7 +212,7 @@ inline std::string AddToSteamLinux(const fs::path& exe_dir,
         entry.strings["AppName"] = app_name;
         entry.strings["Exe"] = exe_quoted;
         entry.strings["StartDir"] = start_dir;
-        entry.strings["icon"] = (art_dir / "cover_icon.png").string();
+        entry.strings["icon"] = icon.string();
         entry.strings["ShortcutPath"] = "";
         entry.strings["LaunchOptions"] = "";
         entry.strings["DevkitGameID"] = "";
@@ -240,7 +245,6 @@ inline std::string AddToSteamLinux(const fs::path& exe_dir,
         copy_art("cover_hero.png", std::to_string(app_id) + "_hero.png");
         ++profiles;
     }
-    (void)data_dir;
     return "Adicionado à Steam (" + std::to_string(profiles) +
            " perfil) com capas UFC 4. Reinicie a Steam para aparecer no Game Mode.";
 }
