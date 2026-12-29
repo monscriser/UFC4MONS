@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-2.0-or-later
-# make_kit.sh [DEST_DIR]: everything needed to go on with UFC4MONS on another computer, in one zip.
-# No game file, save, shader cache or key goes in (checked at the end).
+# make_kit.sh [--with-save] [DEST_DIR]: everything needed to go on with UFC4MONS on another computer, in one zip.
+# No game file, shader cache or key goes in, and no save either (checked at the end) unless the
+# player asks for a copy of the save with --with-save: such a kit is private, never publish it.
 set -euo pipefail
 cd -- "$(dirname -- "$0")/.."
 src=$PWD
+with_save=0; [[ ${1:-} == --with-save ]] && { with_save=1; shift; }
 work=$(dirname "$src")
 dest=${1:-$HOME/Projetos}
 name=UFC4MONS_kit_PC
@@ -56,6 +58,15 @@ sed "s/@COMMIT@/$commit/g; s/@DATA@/$(date +%d\\/%m\\/%Y)/g" docs/KIT_PC.md > "$
 bad=$( { find "$kit" -type f; for t in "$kit"/*.tar.gz; do tar -tzf "$t"; done; } |
        grep -iE 'eboot\.bin|CAREERSAVE|/savedata/|\.pkg$|\.self$|\.sprx$|\.prx$|boot-linked|/\.env$|\.toc$|\.cas$' || true)
 if [[ -n $bad ]]; then echo "make_kit: forbidden files, no kit made:" >&2; echo "$bad" >&2; exit 1; fi
+if (( with_save )); then
+    save=$data/user/savedata/1/CUSA14209
+    mkdir -p "$kit/save_PRIVADO"
+    cp -a "$save" "$kit/save_PRIVADO/"
+    diff -r "$save" "$kit/save_PRIVADO/CUSA14209" >/dev/null || { echo 'make_kit: the save copy differs' >&2; exit 1; }
+    cp docs/KIT_CHEATS.md "$kit/save_PRIVADO/LEIA_CHEATS.md"
+    chmod -R a-w "$kit/save_PRIVADO/CUSA14209"
+    trap 'chmod -R u+w -- "${tmp:?}"; rm -rf -- "${tmp:?}"' EXIT
+fi
 (cd "$kit" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
 mkdir -p "$dest"
 rm -f "$dest/$name.zip"

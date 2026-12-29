@@ -9,7 +9,9 @@ Gerado em @DATA@, commit `@COMMIT@`, branch `ufc4mons/auditoria`. Leia primeiro 
 - `docs/`, `launcher_referencia/`: regras, matrizes de referência e as imagens do launcher.
 - `pgo_ally_gcc.tar.gz`: perfil de otimização, só para GCC no Linux e na mesma pasta `/home/monscriser/UFC4MONS_WORK/source`.
 
-O jogo e os saves **não** estão aqui: use a instalação que já existe nesse PC e nunca a duplique.
+- `save_PRIVADO/` (só se pedido com `--with-save`): cópia do save real e `LEIA_CHEATS.md`. Não publique nem envie este kit.
+
+O jogo **não** está aqui: use a instalação que já existe nesse PC e nunca a duplique.
 
 ## Restaurar
 **Já tem o repositório (Windows, `E:\UFC4MONS_WORK\source`):** guarde antes o que não foi commitado e, dentro dele:
