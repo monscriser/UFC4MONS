@@ -245,19 +245,27 @@ bool g_window_ready;
 } // namespace
 
 #ifdef BB_PGO_GENERATE
+#ifdef __clang__
+extern "C" int __llvm_profile_write_file(void);
+#else
 extern "C" void __gcov_dump(void);
 extern "C" void __gcov_reset(void);
+#endif
 // Instrumented build (BB_PGO=generate): the game often ends through _exit (watchdog, guest
-// exit), which skips the profile write at exit. Write every 30 s and reset: the files sum the
-// intervals.
+// exit), which skips the profile write at exit. Write every 30 s so the profile is always flushed.
 static void StartProfileWriter() {
     std::thread([] {
         Common::SetCurrentThreadName("bb:pgo");
         for (;;) {
             std::this_thread::sleep_for(std::chrono::seconds(30));
+#ifdef __clang__
+            __llvm_profile_write_file();
+#else
             __gcov_dump();
             __gcov_reset();
+#endif
             std::printf("PGO: profile written\n");
+            std::fflush(stdout);
         }
     }).detach();
 }
