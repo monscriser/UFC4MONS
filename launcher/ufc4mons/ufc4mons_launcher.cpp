@@ -1150,33 +1150,6 @@ int main(int argc, char** argv) {
                     T(Text::SceneResolutionDesc),
                     true, [&](int) { cfg.scene_1080p = !cfg.scene_1080p; SaveConfigAtomic(cfg); }
                 });
-                static int aniso16 = ReadGameSetting("aniso16");
-                static int antialiasing = ReadGameSetting("antialiasing", kAntiAliasingDefault);
-                static Uint64 settings_read = 0;
-                if (const Uint64 now = SDL_GetTicks(); now - settings_read > 500) {
-                    aniso16 = ReadGameSetting("aniso16");
-                    antialiasing = std::clamp(ReadGameSetting("antialiasing", kAntiAliasingDefault), 0, kAntiAliasingCount - 1);
-                    settings_read = now;
-                }
-                const char* aa_names[kAntiAliasingCount] = {
-                    T(Text::MsaaOriginal),
-                    "MSAA 2x", "SMAA", "FXAA", T(Text::AntiAliasingOff)};
-                rows.push_back({
-                    T(Text::AntiAliasing),
-                    aa_names[antialiasing],
-                    T(Text::AntiAliasingDesc),
-                    true, [&](int d) {
-                        const int next = (antialiasing + (d < 0 ? kAntiAliasingCount - 1 : 1)) % kAntiAliasingCount;
-                        if (WriteGameSetting("antialiasing", next)) antialiasing = next;
-                    }
-                });
-                rows.push_back({
-                    T(Text::TextureFilter),
-                    aniso16 ? T(Text::Aniso16)
-                                      : T(Text::GameOwn),
-                    T(Text::TextureFilterDesc),
-                    true, [&](int) { if (WriteGameSetting("aniso16", !aniso16)) aniso16 = !aniso16; }
-                });
                 static int show_fps = ReadGameSetting("show_fps");
                 rows.push_back({
                     T(Text::FpsCounter),
@@ -1223,88 +1196,45 @@ int main(int argc, char** argv) {
                 });
             } else if (active_tab == Tab::Performance) {
                 tab_title = T(Text::PerformanceTitle);
+                static int aniso16 = ReadGameSetting("aniso16");
+                static int antialiasing = ReadGameSetting("antialiasing", kAntiAliasingDefault);
+                static Uint64 settings_read = 0;
+                if (const Uint64 now = SDL_GetTicks(); now - settings_read > 500) {
+                    aniso16 = ReadGameSetting("aniso16");
+                    antialiasing = std::clamp(ReadGameSetting("antialiasing", kAntiAliasingDefault), 0, kAntiAliasingCount - 1);
+                    settings_read = now;
+                }
+                const char* aa_names[kAntiAliasingCount] = {
+                    T(Text::MsaaOriginal),
+                    "MSAA 2x", "SMAA", "FXAA", T(Text::AntiAliasingOff)};
                 rows.push_back({
-                    T(Text::DeferredReadback),
-                    cfg.deferred_readback ? T(Text::EnabledFps5)
-                                          : T(Text::Disabled),
-                    T(Text::DeferredReadbackDesc),
-                    true, [&](int) { cfg.deferred_readback = !cfg.deferred_readback; SaveConfigAtomic(cfg); }
-                });
-                rows.push_back({
-                    T(Text::LinearReadback),
-                    cfg.readback_linear_s ? T(Text::LinearStorage)
-                                          : T(Text::LinearAll),
-                    T(Text::LinearReadbackDesc),
-                    true, [&](int) { cfg.readback_linear_s = !cfg.readback_linear_s; SaveConfigAtomic(cfg); }
-                });
-                rows.push_back({
-                    T(Text::WriteWindow),
-                    cfg.write_window ? T(Text::Enabled256)
-                                     : T(Text::Disabled),
-                    T(Text::WriteWindowDesc),
-                    true, [&](int) { cfg.write_window = !cfg.write_window; cfg.write_step = cfg.write_window; SaveConfigAtomic(cfg); }
-                });
-                rows.push_back({
-                    T(Text::PrepWorkers),
-                    (cfg.prep_workers < 0 ? std::string(T(Text::Automatic))
-                                             : std::to_string(cfg.prep_workers)),
-                    T(Text::PrepWorkersDesc),
+                    T(Text::AntiAliasing),
+                    aa_names[antialiasing],
+                    T(Text::AntiAliasingDesc),
                     true, [&](int d) {
-                        const int vals[] = {4, 2, 0, 8};
-                        int idx = 0;
-                        for (int k = 0; k < 4; ++k) if (vals[k] == cfg.prep_workers) idx = k;
-                        idx = (idx + (d < 0 ? 3 : 1)) % 4;
-                        cfg.prep_workers = vals[idx]; SaveConfigAtomic(cfg);
+                        const int next = (antialiasing + (d < 0 ? kAntiAliasingCount - 1 : 1)) % kAntiAliasingCount;
+                        if (WriteGameSetting("antialiasing", next)) antialiasing = next;
                     }
                 });
                 rows.push_back({
-                    T(Text::WarmShaders),
-                    (cfg.driver_pipeline_cache && cfg.parallel_warmup)
-                        ? T(Text::EnabledFastBoot)
-                        : T(Text::Disabled),
-                    T(Text::WarmShadersDesc),
-                    true, [&](int) {
-                        bool on = !(cfg.driver_pipeline_cache && cfg.parallel_warmup);
-                        cfg.driver_pipeline_cache = on;
-                        cfg.parallel_warmup = on;
-                        SaveConfigAtomic(cfg);
-                    }
+                    T(Text::TextureFilter),
+                    aniso16 ? T(Text::Aniso16)
+                                      : T(Text::GameOwn),
+                    T(Text::TextureFilterDesc),
+                    true, [&](int) { if (WriteGameSetting("aniso16", !aniso16)) aniso16 = !aniso16; }
                 });
-                rows.push_back({
-                    T(Text::TimerSleep),
-                    cfg.timer_sleep ? T(Text::EnabledNoSpin)
-                                    : T(Text::Disabled),
-                    T(Text::TimerSleepDesc),
-                    true, [&](int) { cfg.timer_sleep = !cfg.timer_sleep; SaveConfigAtomic(cfg); }
-                });
-                rows.push_back({
-                    T(Text::Dcc),
-                    cfg.radv_dcc_opt ? T(Text::EnabledLow63)
-                                     : T(Text::Disabled),
-                    T(Text::DccDesc),
-                    true, [&](int) { cfg.radv_dcc_opt = !cfg.radv_dcc_opt; SaveConfigAtomic(cfg); }
-                });
-                rows.push_back({
-                    T(Text::FusedMad),
-                    cfg.fused_mad ? T(Text::Enabled)
-                                  : T(Text::Disabled),
-                    T(Text::FusedMadDesc),
-                    true, [&](int) { cfg.fused_mad = !cfg.fused_mad; SaveConfigAtomic(cfg); }
-                });
-                rows.push_back({
-                    T(Text::Wave32),
-                    cfg.wave32_gfx ? T(Text::EnabledP99)
-                                   : T(Text::DisabledDefault),
-                    T(Text::Wave32Desc),
-                    true, [&](int) { cfg.wave32_gfx = !cfg.wave32_gfx; SaveConfigAtomic(cfg); }
-                });
-                rows.push_back({
-                    T(Text::EarlyZ),
-                    cfg.early_z_5264 ? T(Text::EnabledExperimental)
-                                     : T(Text::DisabledDefault),
-                    T(Text::EarlyZDesc),
-                    true, [&](int) { cfg.early_z_5264 = !cfg.early_z_5264; SaveConfigAtomic(cfg); }
-                });
+                const auto effect = [&](Text name, Text description, bool Config::*option) {
+                    rows.push_back({
+                        T(name), cfg.*option ? T(Text::Enabled) : T(Text::Disabled), T(description),
+                        true, [&cfg, option](int) { cfg.*option = !(cfg.*option); SaveConfigAtomic(cfg); }
+                    });
+                };
+                effect(Text::Shadows, Text::ShadowsDesc, &Config::shadows);
+                effect(Text::Crowd, Text::CrowdDesc, &Config::crowd);
+                effect(Text::Bloom, Text::BloomDesc, &Config::bloom);
+                effect(Text::MotionBlur, Text::MotionBlurDesc, &Config::motion_blur);
+                effect(Text::FilmGrain, Text::FilmGrainDesc, &Config::film_grain);
+                effect(Text::Vignette, Text::VignetteDesc, &Config::vignette);
             } else if (active_tab == Tab::SaveEditor) {
                 tab_title = T(Text::SaveEditorTitle);
                 if (nav_reload) editor.loaded = false;

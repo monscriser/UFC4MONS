@@ -61,11 +61,13 @@ struct Config {
     int internal_height = 1080;
     bool fullscreen = true;
     int fps_limit = 0; // 0 = uncapped, 30 = fallback, 60
-    int graphics_preset = 3; // High
-    int texture_quality = 2;
-    int shadow_quality = 2;
-    int crowd_quality = 2;
+    // Effects of the game (src/ufc4_graphics.c); on: as the game draws them.
+    bool shadows = true;
+    bool crowd = true;
+    bool bloom = true;
     bool motion_blur = true;
+    bool film_grain = true;
+    bool vignette = true;
     bool frame_gen_fsr31 = false; // Optional, never required for real 60 FPS
 
     // Performance (validated C1.2 / C2 / D1 optimizations)
@@ -293,11 +295,12 @@ inline bool SaveConfigAtomic(const Config& cfg) {
       << "internal_height=" << cfg.internal_height << "\n"
       << "fullscreen=" << (cfg.fullscreen ? 1 : 0) << "\n"
       << "fps_limit=" << cfg.fps_limit << "\n"
-      << "graphics_preset=" << cfg.graphics_preset << "\n"
-      << "texture_quality=" << cfg.texture_quality << "\n"
-      << "shadow_quality=" << cfg.shadow_quality << "\n"
-      << "crowd_quality=" << cfg.crowd_quality << "\n"
+      << "shadows=" << (cfg.shadows ? 1 : 0) << "\n"
+      << "crowd=" << (cfg.crowd ? 1 : 0) << "\n"
+      << "bloom=" << (cfg.bloom ? 1 : 0) << "\n"
       << "motion_blur=" << (cfg.motion_blur ? 1 : 0) << "\n"
+      << "film_grain=" << (cfg.film_grain ? 1 : 0) << "\n"
+      << "vignette=" << (cfg.vignette ? 1 : 0) << "\n"
       << "frame_gen_fsr31=" << (cfg.frame_gen_fsr31 ? 1 : 0) << "\n"
       << "write_step=" << (cfg.write_step ? 1 : 0) << "\n"
       << "write_window=" << (cfg.write_window ? 1 : 0) << "\n"
@@ -369,11 +372,12 @@ inline Config LoadConfig() {
         else if (k == "fullscreen") cfg.fullscreen = as_int(1) != 0;
         else if (k == "schema_version") schema = as_int(1);
         else if (k == "fps_limit") cfg.fps_limit = as_int(0);
-        else if (k == "graphics_preset") cfg.graphics_preset = as_int(3);
-        else if (k == "texture_quality") cfg.texture_quality = as_int(2);
-        else if (k == "shadow_quality") cfg.shadow_quality = as_int(2);
-        else if (k == "crowd_quality") cfg.crowd_quality = as_int(2);
+        else if (k == "shadows") cfg.shadows = as_int(1) != 0;
+        else if (k == "crowd") cfg.crowd = as_int(1) != 0;
+        else if (k == "bloom") cfg.bloom = as_int(1) != 0;
         else if (k == "motion_blur") cfg.motion_blur = as_int(1) != 0;
+        else if (k == "film_grain") cfg.film_grain = as_int(1) != 0;
+        else if (k == "vignette") cfg.vignette = as_int(1) != 0;
         else if (k == "frame_gen_fsr31") cfg.frame_gen_fsr31 = as_int(0) != 0;
         else if (k == "write_step") cfg.write_step = as_int(1) != 0;
         else if (k == "write_window") cfg.write_window = as_int(1) != 0;
@@ -486,6 +490,12 @@ inline std::map<std::string, std::string> BuildRuntimeEnv(const Config& cfg,
     env["BB_WAVE32_GFX"] = cfg.wave32_gfx ? "1" : "0";
     env["BB_GC_STALE_SECONDS"] = "60";
     env["BB_BP5264"] = cfg.early_z_5264 ? "1" : "0";
+    env["UFC4_SHADOWS"] = cfg.shadows ? "1" : "0";
+    env["UFC4_CROWD"] = cfg.crowd ? "1" : "0";
+    env["UFC4_BLOOM"] = cfg.bloom ? "1" : "0";
+    env["UFC4_MOTION_BLUR"] = cfg.motion_blur ? "1" : "0";
+    env["UFC4_FILM_GRAIN"] = cfg.film_grain ? "1" : "0";
+    env["UFC4_VIGNETTE"] = cfg.vignette ? "1" : "0";
     env["UFC4_ROSTER_UNLOCK"] = cfg.dlc_unlock ? "1" : "0";
     env["UFC4_VANITY_UNLOCK"] = cfg.dlc_unlock ? "1" : "0";
     env["BB_GPU_WRITE_TWINS"] = "0";

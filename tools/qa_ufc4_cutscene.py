@@ -1,9 +1,12 @@
 """Windows QA of the fight's opening cutscenes: Cross up to the loading screen, then hands off.
 
 Run with the embedded Python from qa/ref132/<release> (the game stays minimized):
-  python -B qa_ufc4_cutscene.py GAME RUNTIME TAG [--seconds N] [--stop N] [--shots N] [NAME=VALUE ...]
+  python -B qa_ufc4_cutscene.py GAME RUNTIME TAG [--seconds N] [--stop N] [--shots N]
+      [--two T] [--every N] [NAME=VALUE ...]
 Uses the QA save and the options the launcher uses on the Ally; NAME=VALUE overrides them. Writes
 runtime.log, frames.csv, captures and cutscene.json (averages by draws per frame) to qa/cut-*.
+--two T connects a scripted second controller T seconds after the start. --stop past the loading
+screen keeps both pressing Cross every --every seconds (a fight instead of the cutscenes).
 Counts per frame (write faults, protect calls) carry over to the Ally; times do not.
 """
 import argparse, csv, json, subprocess, sys, time
@@ -35,6 +38,10 @@ def main():
     p.add_argument('--seconds', type=int, default=150)
     p.add_argument('--stop', type=float, default=77, help='last Cross, seconds after the start')
     p.add_argument('--shots', type=float, default=8, help='seconds between captures after --stop')
+    p.add_argument('--two', type=float, help='connect controller 2 at this time (seconds)')
+    p.add_argument('--every', type=float, default=3, help='seconds between Cross presses')
+    p.add_argument('--first-shot', type=float, help='first capture (default: after --stop)')
+    p.add_argument('--two-press', type=float, nargs='*', default=[], help='extra times controller 2 presses Right')
     p.add_argument('env', nargs='*')
     a = p.parse_args()
     if q.qa.name != 'qa' or q.root.parent.name != 'ref132' or not a.runtime.is_file():
@@ -45,7 +52,8 @@ def main():
     print(run, flush=True)
     pad, snap = run/'pad.txt', run/'snap'
     pad.write_bytes(b'')
-    env_over = dict(ALLY, **dict(e.split('=', 1) for e in a.env))
+    pad2 = run/'pad2.txt'
+    env_over = dict(ALLY, **({'BB_PAD_FILE2': str(pad2)} if a.two is not None else {}), **dict(e.split('=', 1) for e in a.env))
     launcher.ensure_videoheap_config = launcher.apply_button_icon_style = launcher.restore_clean_dodads_if_modified = lambda *x, **k: None
     launcher.load_tuning = lambda _: dict(frame_stats=True, runtime_env={
         'BB_PAD_FILE': str(pad), 'BB_FRAME_LOG': str(run/'frames.csv'), 'BB_DUMP_DIR': str(run),
@@ -62,7 +70,8 @@ def main():
         proc = real([str(a.runtime.resolve()), *args[1:]], startupinfo=info, **kw)
         wait = proc.wait
         def supervise(timeout=None):
-            press, shot, seen = 28.0, a.stop+a.shots, False
+            press, shot, seen = 28.0, a.stop+a.shots if a.first_shot is None else a.first_shot, False
+            extra = sorted(a.two_press)
             while proc.poll() is None:
                 t = time.monotonic()-start
                 ok = q.watch(proc.pid)
@@ -71,9 +80,15 @@ def main():
                 if t > a.seconds+20 or (t > 15 and not seen):
                     proc.kill()
                     return wait()
+                if a.two is not None and t >= a.two and not pad2.exists(): pad2.write_bytes(b'')
+                if extra and t >= extra[0]:
+                    extra.pop(0); pad2.write_bytes(b'right'); time.sleep(.19); pad2.write_bytes(b'')
                 if press <= t and press <= a.stop:
-                    pad.write_bytes(b'cross'); time.sleep(.19); pad.write_bytes(b'')
-                    press += 3
+                    pads = [pad, pad2] if pad2.exists() else [pad]
+                    for f in pads: f.write_bytes(b'cross')
+                    time.sleep(.19)
+                    for f in pads: f.write_bytes(b'')
+                    press += a.every
                 if a.shots and t >= shot and t < a.seconds-5:
                     snap.touch(); shot += a.shots
                 time.sleep(.05)
@@ -89,9 +104,9 @@ def main():
                                    prepare_only=False, addons='', timeout=a.seconds, no_dialog=True))
         finally:
             sys.stdout, sys.stderr = saved
-    result = dict(tag=a.tag, code=code, runtime=q.digest(a.runtime), env=env_over, lost=len(lost), draws=summary(run))
+    result = dict(tag=a.tag, code=code, runtime=q.digest(a.runtime), env=env_over, lost=lost, draws=summary(run))
     (run/'cutscene.json').write_text(json.dumps(result, indent=1))
-    print(json.dumps(dict(code=code, lost=len(lost), draws=result['draws']), indent=1))
+    print(json.dumps(dict(code=code, lost=lost[:1]+lost[-1:]), indent=1))
     return 0 if code in (0, 142) else 2
 
 if __name__ == '__main__':

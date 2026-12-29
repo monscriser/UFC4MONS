@@ -179,35 +179,18 @@ inline const LanguageInfo& ResolveLanguage(int language) {
     X(GraphicsPresetDesc, "Preserva a integridade visual completa (pele, sangue, suor, sombras).", "Preserves the full visual fidelity (skin, blood, sweat, shadows).", "Conserva toda la calidad visual (piel, sangre, sudor, sombras).") \
     /* performance */ \
     X(PerformanceTitle, "DESEMPENHO", "PERFORMANCE", "RENDIMIENTO") \
-    X(DeferredReadback, "Leitura adiada de imagens", "Deferred image readback", "Lectura diferida de imágenes") \
-    X(EnabledFps5, "Ativado (+5% FPS)", "Enabled (+5% FPS)", "Activado (+5% FPS)") \
-    X(DeferredReadbackDesc, "Adia a leitura de imagens até a CPU realmente precisar delas (validado por 240 s no Ally).", "Delays image readbacks until the CPU really reads them (validated for 240 s on the Ally).", "Aplaza la lectura de imágenes hasta que la CPU las necesita de verdad (validado 240 s en el Ally).") \
-    X(LinearReadback, "Leitura linear de imagens", "Linear image readback", "Lectura lineal de imágenes") \
-    X(LinearStorage, "Storage-only (Max FPS)", "Storage-only (Max FPS)", "Storage-only (máx. FPS)") \
-    X(LinearAll, "Todos (compat. Carreira)", "All (Career compat.)", "Todas (compat. Carrera)") \
-    X(LinearReadbackDesc, "Storage-only maximiza os FPS em combate; 'Todos' melhora a compatibilidade no modo Carreira.", "Storage-only gives the most FPS in fights; 'All' improves compatibility in Career mode.", "Storage-only maximiza los FPS en combate; 'Todas' mejora la compatibilidad en el modo Carrera.") \
-    X(WriteWindow, "Escrita rápida na memória", "Fast memory writes", "Escritura rápida en memoria") \
-    X(Enabled256, "Ativado (256 B seguro)", "Enabled (256 B safe)", "Activado (256 B seguro)") \
-    X(WriteWindowDesc, "Elimina o falso compartilhamento de páginas de 4 KiB sem risco de travamento.", "Removes false sharing of 4 KiB pages without a risk of crashes.", "Elimina la compartición falsa de páginas de 4 KiB sin riesgo de cierres.") \
-    X(PrepWorkers, "Núcleos auxiliares da CPU", "CPU helper cores", "Núcleos auxiliares de la CPU") \
-    X(PrepWorkersDesc, "4 núcleos venceram em 240 s no Z1 Extreme (69-71 FPS contra 66 FPS com 0).", "4 cores won the 240 s benchmark on the Z1 Extreme (69-71 FPS against 66 FPS with 0).", "4 núcleos ganaron la prueba de 240 s en el Z1 Extreme (69-71 FPS frente a 66 FPS con 0).") \
-    X(WarmShaders, "Preparar shaders ao abrir", "Prepare shaders at start", "Preparar shaders al abrir") \
-    X(EnabledFastBoot, "Ativado (início rápido)", "Enabled (fast boot)", "Activado (inicio rápido)") \
-    X(WarmShadersDesc, "Salva o cache de shaders do driver e prepara os shaders em paralelo, em segundo plano.", "Saves the driver's shader cache and prepares the shaders in parallel, in the background.", "Guarda la caché de shaders del controlador y prepara los shaders en paralelo, en segundo plano.") \
-    X(TimerSleep, "Economia de energia da CPU", "CPU power saving", "Ahorro de energía de la CPU") \
-    X(EnabledNoSpin, "Ativado (sem espera ativa)", "Enabled (no busy wait)", "Activado (sin espera activa)") \
-    X(TimerSleepDesc, "A CPU dorme enquanto espera: sobra energia e calor para a GPU RDNA3 em 20 W e 15 W.", "The CPU sleeps while it waits: more power and heat budget for the RDNA3 GPU at 20 W and 15 W.", "La CPU duerme mientras espera: queda más energía y margen térmico para la GPU RDNA3 a 20 W y 15 W.") \
-    X(Dcc, "Compressão de cor da GPU (DCC)", "GPU colour compression (DCC)", "Compresión de color de la GPU (DCC)") \
-    X(EnabledLow63, "Ativado (+6,3% 1% low)", "Enabled (+6.3% 1% low)", "Activado (+6,3% 1% low)") \
-    X(DccDesc, "Ativa a compressão DCC da GPU nas imagens com MSAA 4x (reduz o P99 em 1,3 ms no Ally).", "Enables the GPU's DCC compression on 4x MSAA images (-1.3 ms P99 on the Ally).", "Activa la compresión DCC de la GPU en las imágenes con MSAA 4x (reduce el P99 en 1,3 ms en el Ally).") \
-    X(FusedMad, "Shaders com MAD fundido", "Fused MAD shaders", "Shaders con MAD fusionado") \
-    X(FusedMadDesc, "Uma instrução por MAD do PS4 (~1% de FPS). Trocar refaz o cache de shaders.", "One instruction per PS4 MAD (~1% FPS). Changing it rebuilds the shader cache.", "Una instrucción por cada MAD de la PS4 (~1% de FPS). Cambiarlo rehace la caché de shaders.") \
-    X(Wave32, "Shaders Wave32 (RDNA3)", "Wave32 shaders (RDNA3)", "Shaders Wave32 (RDNA3)") \
-    X(EnabledP99, "Ativado (menor P99)", "Enabled (lower P99)", "Activado (menor P99)") \
-    X(Wave32Desc, "Opcional: Wave32 na RDNA3 para shaders sem operações de subgrupo (reduz o P99 para 21,2 ms).", "Optional: RDNA3 Wave32 for shaders without subgroup operations (lowers P99 to 21.2 ms).", "Opcional: Wave32 en RDNA3 para shaders sin operaciones de subgrupo (reduce el P99 a 21,2 ms).") \
-    X(EarlyZ, "Teste de profundidade antecipado", "Early depth test", "Prueba de profundidad anticipada") \
-    X(EnabledExperimental, "Ativado (experimental)", "Enabled (experimental)", "Activado (experimental)") \
-    X(EarlyZDesc, "Opção experimental; desligada por padrão após o teste A/B no Z1 Extreme.", "Experimental option; off by default after the A/B test on the Z1 Extreme.", "Opción experimental; desactivada por defecto tras la prueba A/B en el Z1 Extreme.") \
+    X(Shadows, "Sombras", "Shadows", "Sombras") \
+    X(ShadowsDesc, "Sombras projetadas pelos lutadores e pela luz da arena. Desligar alivia a GPU e a CPU. Vale na próxima vez que o jogo abrir.", "Shadows cast by the fighters and the arena lights. Off takes load from the GPU and CPU. Applies the next time the game starts.", "Sombras de los luchadores y de las luces de la arena. Desactivarlas alivia la GPU y la CPU. Se aplica la próxima vez que se abra el juego.") \
+    X(Crowd, "Público", "Crowd", "Público") \
+    X(CrowdDesc, "Torcida nas arquibancadas. Desligar deixa a arena vazia e reduz os desenhos por quadro. Vale na próxima vez que o jogo abrir.", "People in the stands. Off leaves the arena empty and lowers the draws per frame. Applies the next time the game starts.", "Gente en las gradas. Desactivarlo deja la arena vacía y reduce los dibujos por cuadro. Se aplica la próxima vez que se abra el juego.") \
+    X(Bloom, "Brilho das luzes (bloom)", "Bloom", "Brillo de las luces (bloom)") \
+    X(BloomDesc, "Halo ao redor das luzes fortes. Vale na próxima vez que o jogo abrir.", "Glow around bright lights. Applies the next time the game starts.", "Halo alrededor de las luces fuertes. Se aplica la próxima vez que se abra el juego.") \
+    X(MotionBlur, "Desfoque de movimento", "Motion blur", "Desenfoque de movimiento") \
+    X(MotionBlurDesc, "Borra a imagem em movimentos rápidos. Vale na próxima vez que o jogo abrir.", "Blurs the picture in fast movement. Applies the next time the game starts.", "Difumina la imagen en movimientos rápidos. Se aplica la próxima vez que se abra el juego.") \
+    X(FilmGrain, "Granulado de filme", "Film grain", "Grano de película") \
+    X(FilmGrainDesc, "Ruído de câmera sobre a imagem. Vale na próxima vez que o jogo abrir.", "Camera noise over the picture. Applies the next time the game starts.", "Ruido de cámara sobre la imagen. Se aplica la próxima vez que se abra el juego.") \
+    X(Vignette, "Bordas escurecidas (vinheta)", "Vignette", "Bordes oscurecidos (viñeta)") \
+    X(VignetteDesc, "Escurece os cantos da tela. Vale na próxima vez que o jogo abrir.", "Darkens the corners of the screen. Applies the next time the game starts.", "Oscurece las esquinas de la pantalla. Se aplica la próxima vez que se abra el juego.") \
     X(DlcUnlock, "Desbloquear DLC e itens da loja", "Unlock DLC and store items", "Desbloquear DLC y objetos de la tienda") \
     X(DlcUnlockDesc, "Libera lutadores de DLC e roupas e acessórios da loja, ignorando a checagem de compra do jogo.", "Unlocks DLC fighters and store clothing and accessories by skipping the game's ownership check.", "Libera luchadores de DLC y ropa y accesorios de la tienda, omitiendo la comprobación de compra del juego.") \
     /* measurement */ \
