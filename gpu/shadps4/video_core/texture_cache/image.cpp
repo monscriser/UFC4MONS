@@ -179,22 +179,28 @@ Image::Image(const Vulkan::Instance& instance, Vulkan::Runtime& runtime_,
         const char* e = std::getenv("BB_RADV_DCC_OPT");
         return e && e[0] == '1';
     }();
-    std::array<vk::Format, 2> dcc_format_list{};
-    vk::ImageFormatListCreateInfo dcc_format_list_ci{};
-    bool use_dcc_format_list = false;
+    // Static storage: backing->image.image_ci keeps the pNext and SetBackingSamples creates
+    // another image from it after this constructor has returned.
+    static constexpr std::array rgba8_formats{vk::Format::eR8G8B8A8Unorm,
+                                              vk::Format::eR8G8B8A8Srgb};
+    static constexpr std::array bgra8_formats{vk::Format::eB8G8R8A8Unorm,
+                                              vk::Format::eB8G8R8A8Srgb};
+    static const vk::ImageFormatListCreateInfo rgba8_list{
+        .viewFormatCount = u32(rgba8_formats.size()), .pViewFormats = rgba8_formats.data()};
+    static const vk::ImageFormatListCreateInfo bgra8_list{
+        .viewFormatCount = u32(bgra8_formats.size()), .pViewFormats = bgra8_formats.data()};
+    const vk::ImageFormatListCreateInfo* dcc_format_list = nullptr;
     if (radv_dcc_opt && !info.props.is_depth && !info.props.is_block && info.num_samples > 1) {
         usage_flags &= ~vk::ImageUsageFlagBits::eStorage;
         switch (info.pixel_format) {
         case vk::Format::eR8G8B8A8Unorm:
         case vk::Format::eR8G8B8A8Srgb:
-            dcc_format_list = {vk::Format::eR8G8B8A8Unorm, vk::Format::eR8G8B8A8Srgb};
-            use_dcc_format_list = true;
+            dcc_format_list = &rgba8_list;
             flags &= ~vk::ImageCreateFlagBits::eExtendedUsage;
             break;
         case vk::Format::eB8G8R8A8Unorm:
         case vk::Format::eB8G8R8A8Srgb:
-            dcc_format_list = {vk::Format::eB8G8R8A8Unorm, vk::Format::eB8G8R8A8Srgb};
-            use_dcc_format_list = true;
+            dcc_format_list = &bgra8_list;
             flags &= ~vk::ImageCreateFlagBits::eExtendedUsage;
             break;
         case vk::Format::eB10G11R11UfloatPack32:
@@ -206,10 +212,6 @@ Image::Image(const Vulkan::Instance& instance, Vulkan::Runtime& runtime_,
             break;
         default:
             break;
-        }
-        if (use_dcc_format_list) {
-            dcc_format_list_ci.viewFormatCount = 2;
-            dcc_format_list_ci.pViewFormats = dcc_format_list.data();
         }
     }
     format_features = FormatFeatureFlags(usage_flags);
@@ -272,7 +274,7 @@ Image::Image(const Vulkan::Instance& instance, Vulkan::Runtime& runtime_,
                             : vk::SampleCountFlagBits::e1;
 
     const vk::ImageCreateInfo image_ci = {
-        .pNext = use_dcc_format_list ? &dcc_format_list_ci : nullptr,
+        .pNext = dcc_format_list,
         .flags = flags,
         .imageType = ConvertImageType(info.type),
         .format = supported_format,

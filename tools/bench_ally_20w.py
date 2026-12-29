@@ -183,6 +183,21 @@ PRESETS = {
         "BB_BP5264": "0",
         "BB_INTERNAL_WIDTH": "1920", "BB_INTERNAL_HEIGHT": "1080",
     },
+    # PS4 Pro mode. With BB_NEO=0 UFC 4 renders its 3D scene at 1600x900 whatever
+    # BB_INTERNAL_WIDTH/HEIGHT say (BB_GPU_PROFILE, 2026-12-29).
+    "N1_neo": {
+        "BB_NEO": "1",
+        "BB_WRITE_WINDOW": "1", "BB_WRITE_WINDOW_MAX_BYTES": "256", "BB_WRITE_STEP": "1",
+        "BB_READBACK_LINEAR_ONLY": "s", "BB_DEFERRED_READBACK": "1",
+        "BB_DRIVER_PIPELINE_CACHE": "1", "BB_PARALLEL_WARMUP": "1", "BB_BACKGROUND_WARMUP": "1",
+        "BB_HONEST_LABELS": "1",
+        "BB_PREUPLOAD": "0", "BB_COPY_THREADS": "1",
+        "BB_PREP_WORKERS": "2",
+        "BB_TIMER_SLEEP": "1", "BB_TIMER_SPIN_US": "0",
+        "BB_PIPE_SPIN_US": "0", "BB_GPU_SPIN_US": "0", "BB_RECORD_SPIN_US": "0",
+        "BB_BP5264": "0",
+        "BB_INTERNAL_WIDTH": "1920", "BB_INTERNAL_HEIGHT": "1080",
+    },
     "C_inplace": {
         "BB_GUEST_IN_PLACE": "1", "BB_GUEST_GPU_MEMORY": "1",
         "BB_WRITE_WINDOW": "0", "BB_WRITE_STEP": "0",

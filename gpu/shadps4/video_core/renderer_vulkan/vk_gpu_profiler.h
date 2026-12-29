@@ -52,7 +52,7 @@ public:
         return other == &scheduler;
     }
 
-    /// At the display pass: closes the frame's last segment, reads an old frame's results.
+    /// At the flip: closes the frame's last segment, reads an old frame's results.
     void BeginFrame();
 
 private:
