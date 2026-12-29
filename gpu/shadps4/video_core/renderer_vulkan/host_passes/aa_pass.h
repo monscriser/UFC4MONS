@@ -41,7 +41,8 @@ public:
     /// The image behind a view this pass returned (tests read it back); null for any other view.
     [[nodiscard]] vk::Image ImageOf(vk::ImageView view) const {
         for (const auto& output : outputs) {
-            if (output.view && *output.view == view) {
+            if ((output.view && *output.view == view) ||
+                (output.srgb_view && *output.srgb_view == view)) {
                 return output.image;
             }
         }
@@ -66,14 +67,15 @@ private:
     struct Target {
         VideoCore::UniqueImage image;
         vk::UniqueImageView view;
+        vk::UniqueImageView srgb_view; ///< how an 8-bit sRGB output is read
     };
 
     bool EnsureFxaa();
     bool EnsureSmaa();
     vk::UniquePipeline MakePipeline(std::span<const u32> code, const char* name);
-    void RecreateTargets(vk::Extent2D size, bool smaa);
+    void RecreateTargets(vk::Extent2D size, bool smaa, bool linear);
     void MakeTarget(Target& target, vk::Extent2D size, vk::Format format, vk::ImageUsageFlags usage,
-                    const char* name);
+                    const char* name, bool srgb = false);
     bool UploadTables(vk::CommandBuffer cmdbuf);
     void Dispatch(vk::CommandBuffer cmdbuf, vk::Pipeline pipeline, vk::Extent2D size,
                   const Constants& constants, std::span<const vk::DescriptorImageInfo> images,
@@ -100,6 +102,7 @@ private:
     Target weights;
     vk::Extent2D target_size{};
     bool targets_have_smaa = false;
+    bool targets_linear = false;
 
     // SMAA lookup textures, uploaded once through a staging buffer kept until the pass is destroyed.
     Target area_texture;

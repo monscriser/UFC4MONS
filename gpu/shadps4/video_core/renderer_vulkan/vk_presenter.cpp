@@ -328,6 +328,7 @@ Frame* Presenter::PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& 
     if (auto* profiler = GpuProfiler::Get();
         profiler && profiler->Records(&draw_scheduler)) {
         profiler->BeginFrame();
+        profiler->Mark(0x9E53ull, [] { return std::string{"(presenter: anti-aliasing and output)"}; });
     }
     // bbport: scaled upscaler presets: the output-size display buffer drawn by the port.
     TemporalUpscaler::Display display{};

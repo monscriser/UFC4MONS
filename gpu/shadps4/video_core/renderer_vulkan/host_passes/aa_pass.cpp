@@ -168,10 +168,17 @@ bool AaPass::EnsureSmaa() {
 }
 
 void AaPass::MakeTarget(Target& target, vk::Extent2D size, vk::Format format,
-                        vk::ImageUsageFlags usage, const char* name) {
+                        vk::ImageUsageFlags usage, const char* name, bool srgb) {
+    // The list keeps the image compressible although it has a second view.
+    static constexpr std::array formats{vk::Format::eR8G8B8A8Unorm, vk::Format::eR8G8B8A8Srgb};
+    const vk::ImageFormatListCreateInfo list{.viewFormatCount = formats.size(),
+                                             .pViewFormats = formats.data()};
+    target.srgb_view.reset();
     target.view.reset();
     target.image = VideoCore::UniqueImage(device, allocator); // frees the previous image
     target.image.Create({
+        .pNext = srgb ? &list : nullptr,
+        .flags = srgb ? vk::ImageCreateFlagBits::eMutableFormat : vk::ImageCreateFlags{},
         .imageType = vk::ImageType::e2D,
         .format = format,
         .extent = {size.width, size.height, 1},
@@ -188,9 +195,19 @@ void AaPass::MakeTarget(Target& target, vk::Extent2D size, vk::Format format,
         .format = format,
         .subresourceRange = ColorRange,
     }));
+    if (srgb) {
+        const vk::ImageViewUsageCreateInfo sampled{.usage = vk::ImageUsageFlagBits::eSampled};
+        target.srgb_view = Check<"create anti-aliasing sRGB view">(device.createImageViewUnique({
+            .pNext = &sampled,
+            .image = target.image,
+            .viewType = vk::ImageViewType::e2D,
+            .format = vk::Format::eR8G8B8A8Srgb,
+            .subresourceRange = ColorRange,
+        }));
+    }
 }
 
-void AaPass::RecreateTargets(vk::Extent2D size, bool smaa) {
+void AaPass::RecreateTargets(vk::Extent2D size, bool smaa, bool linear) {
     // The images being replaced may still be read by frames in flight.
     // ufc4mons (from SpartanPort): exclude queue submissions through the wait and target replacement.
     if (bool(outputs.front().image)) {
@@ -201,17 +218,18 @@ void AaPass::RecreateTargets(vk::Extent2D size, bool smaa) {
         vk::ImageUsageFlagBits::eSampled | vk::ImageUsageFlagBits::eStorage;
     for (auto& output : outputs) {
         // TransferSrc: frame dumps and the test read the result back.
-        MakeTarget(output, size, vk::Format::eR16G16B16A16Sfloat,
-                   output_usage | vk::ImageUsageFlagBits::eTransferSrc, "AA output");
+        MakeTarget(output, size,
+                   linear ? vk::Format::eR8G8B8A8Unorm : vk::Format::eA2B10G10R10UnormPack32,
+                   output_usage | vk::ImageUsageFlagBits::eTransferSrc, "AA output", linear);
     }
     if (smaa) {
-        // Storage images of a format every device supports for it (the edges use two channels).
-        MakeTarget(edges, size, vk::Format::eR8G8B8A8Unorm, output_usage, "SMAA edges");
+        MakeTarget(edges, size, vk::Format::eR8G8Unorm, output_usage, "SMAA edges");
         MakeTarget(weights, size, vk::Format::eR8G8B8A8Unorm, output_usage, "SMAA weights");
     }
     current_output = 0;
     target_size = size;
     targets_have_smaa = smaa;
+    targets_linear = linear;
 }
 
 bool AaPass::UploadTables(vk::CommandBuffer cmdbuf) {
@@ -343,8 +361,8 @@ vk::ImageView AaPass::Render(vk::CommandBuffer cmdbuf, vk::ImageView input, vk::
     if (smaa && !UploadTables(cmdbuf)) {
         return input;
     }
-    if (size != target_size || (smaa && !targets_have_smaa) || !bool(outputs.front().image)) {
-        RecreateTargets(size, smaa);
+    if (size != target_size || (smaa && !targets_have_smaa) || linear_input != targets_linear || !bool(outputs.front().image)) {
+        RecreateTargets(size, smaa, linear_input);
     }
     Target& output = outputs[current_output];
     current_output = (current_output + 1) % u32(outputs.size());
@@ -445,7 +463,7 @@ vk::ImageView AaPass::Render(vk::CommandBuffer cmdbuf, vk::ImageView input, vk::
         .subresourceRange = ColorRange,
     };
     cmdbuf.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &to_read});
-    return *output.view;
+    return output.srgb_view ? *output.srgb_view : *output.view;
 }
 
 } // namespace Vulkan::HostPasses

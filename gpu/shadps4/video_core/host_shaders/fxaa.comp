@@ -15,7 +15,7 @@
 layout(local_size_x = 8, local_size_y = 8) in;
 
 layout(set = 0, binding = 0) uniform sampler2D InputTexture; // bilinear, clamp to edge (immutable sampler)
-layout(set = 0, binding = 4, rgba16f) uniform writeonly image2D OutputTexture;
+layout(set = 0, binding = 4) uniform writeonly image2D OutputTexture;
 
 layout(push_constant) uniform Constants {
     vec4 metrics;           // 1 / width, 1 / height, width, height
@@ -24,6 +24,16 @@ layout(push_constant) uniform Constants {
     float subpixel;         // 0..1, how much isolated pixels are blended
     uint linear_input;      // 1: the values are linear light, 0: already perceptual
 } pc;
+
+// ufc4mons: the output keeps the game's own precision (8 bits sRGB, or 10 bits) instead of 16-bit
+// floats: half the memory traffic, and a pixel left alone comes out unchanged.
+vec4 stored(vec3 c) {
+    if (pc.linear_input != 0u) {
+        c = clamp(c, 0.0, 1.0);
+        c = mix(1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, c * 12.92, lessThanEqual(c, vec3(0.0031308)));
+    }
+    return vec4(c, 1.0);
+}
 
 const int SEARCH_STEPS = 12;
 // Distance in pixels the search moves on each step: fine near the pixel, coarse far away.
@@ -69,7 +79,7 @@ void main() {
     const float l_min = min(l_m, min(min(l_n, l_s), min(l_w, l_e)));
     const float range = l_max - l_min;
     if (range < max(pc.edge_threshold_min, l_max * pc.edge_threshold)) {
-        imageStore(OutputTexture, p, vec4(rgb_m, 1.0));
+        imageStore(OutputTexture, p, stored(rgb_m));
         return;
     }
 
@@ -145,5 +155,5 @@ void main() {
     const float sub_smooth = (-2.0 * sub + 3.0) * sub * sub;
     offset = max(offset, sub_smooth * sub_smooth * pc.subpixel);
 
-    imageStore(OutputTexture, p, vec4(sample_at(uv + normal_step * offset), 1.0));
+    imageStore(OutputTexture, p, stored(sample_at(uv + normal_step * offset)));
 }
