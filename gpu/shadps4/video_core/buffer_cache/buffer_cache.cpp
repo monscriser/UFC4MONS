@@ -767,7 +767,13 @@ bool BufferCache::DecideWriteStep(VAddr device_addr, u64 size, bool assume_locks
 void BufferCache::RunGuestCopy(const BbCopy::Item& item) {
     auto* cache = static_cast<BufferCache*>(item.context);
     auto* dst = reinterpret_cast<u8*>(item.destination);
+    const double start = BbStats::big_upload_log ? BbStats::LogMs() : 0.0;
     cache->memory->CopySparseMemory(item.source, dst, item.size);
+    if (BbStats::big_upload_log && item.size >= 1_MB) {
+        const double end = BbStats::LogMs();
+        std::printf("BIG %.1f copy %.2f ms %#llx\n", end, end - start,
+                    (unsigned long long)item.source);
+    }
     auto* buffer = reinterpret_cast<Buffer*>(item.extra);
     buffer->Flush(dst - buffer->mapped_data.data(), item.size);
 }

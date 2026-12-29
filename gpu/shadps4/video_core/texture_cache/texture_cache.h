@@ -204,7 +204,9 @@ public:
     [[nodiscard]] ImageId ExpandImage(const ImageInfo& info, ImageId image_id);
 
     /// Reuploads image contents.
-    void RefreshImage(Image& image);
+    /// Uploads a dirty image from guest memory, from level first_mip on (the levels before it are
+    /// about to be overwritten).
+    void RefreshImage(Image& image, u32 first_mip = 0);
     void WatchImage(const Image& image, const char* what);
 
     /// Retrieves the sampler that matches the provided S# descriptor.

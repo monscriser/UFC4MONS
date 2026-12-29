@@ -1278,6 +1278,26 @@ std::tuple<ImageId, int, int> TextureCache::ResolveOverlap(const ImageInfo& imag
     return {merged_image_id, -1, -1};
 }
 
+/// ufc4mons: the first level of `dst` that a copy of `src` does not write whole (0: upload it all).
+/// The game renders level 0 and generates the others one by one, each through a view with one level
+/// more: every one of them uploaded the whole chain again from guest memory, levels the copy then
+/// overwrote (2048x2048: 12 x 22 MB in a frame, a 250 ms stutter). BB_EXPAND_TAIL=0: as before.
+static u32 FirstUncopiedMip(const ImageInfo& src, const ImageInfo& dst) {
+    static const bool enabled = [] {
+        const char* env = std::getenv("BB_EXPAND_TAIL");
+        return !env || env[0] != '0';
+    }();
+    if (!enabled || src.type != AmdGpu::ImageType::Color2D || dst.type != src.type ||
+        src.props.is_depth || dst.props.is_depth || src.props.is_block != dst.props.is_block ||
+        src.size != dst.size || src.num_bits != dst.num_bits || src.num_samples != 1 ||
+        dst.num_samples != 1 || src.guest_samples != 1 || dst.guest_samples != 1 ||
+        src.resources.layers != dst.resources.layers ||
+        src.resources.levels >= dst.resources.levels) {
+        return 0;
+    }
+    return src.resources.levels;
+}
+
 ImageId TextureCache::ExpandImage(const ImageInfo& info, ImageId image_id) {
     const auto new_image_id = slot_images.insert(instance, runtime, slot_image_views, info);
     RegisterImage(new_image_id);
@@ -1285,7 +1305,7 @@ ImageId TextureCache::ExpandImage(const ImageInfo& info, ImageId image_id) {
     auto& src_image = slot_images[image_id];
     auto& new_image = slot_images[new_image_id];
 
-    RefreshImage(new_image);
+    RefreshImage(new_image, FirstUncopiedMip(src_image.info, new_image.info));
     runtime.CopyImage(&src_image, &new_image);
 
     if (src_image.binding.is_bound || src_image.binding.is_target) {
@@ -1701,7 +1721,7 @@ ImageView& TextureCache::FindDepthTarget(ImageId image_id, const ImageDesc& desc
     return image.FindView(desc.view_info, false);
 }
 
-void TextureCache::RefreshImage(Image& image) {
+void TextureCache::RefreshImage(Image& image, u32 first_mip) {
     WatchImage(image, "refresh entered");
     if (False(image.flags & ImageFlagBits::Dirty) || image.info.guest_samples > 1) {
         return;
@@ -1780,9 +1800,12 @@ void TextureCache::RefreshImage(Image& image) {
             window_start = now;
         }
     }
-    BbStats::image_upload_bytes.fetch_add(image.info.guest_size, std::memory_order_relaxed);
+    // The levels before first_mip stay out of the upload: it starts at that level's memory.
+    const u32 skipped = first_mip < num_mips ? image.info.mips_layout[first_mip].offset : 0;
+    BbStats::image_upload_bytes.fetch_add(image.info.guest_size - skipped,
+                                          std::memory_order_relaxed);
     boost::container::small_vector<vk::BufferImageCopy, 14> image_copies;
-    for (u32 m = 0; m < num_mips; m++) {
+    for (u32 m = skipped != 0 ? first_mip : 0; m < num_mips; m++) {
         const u32 width = std::max(image.info.size.width >> m, 1u);
         const u32 height = std::max(image.info.size.height >> m, 1u);
         const u32 depth =
@@ -1802,7 +1825,7 @@ void TextureCache::RefreshImage(Image& image) {
         const u32 extent_width = mip_pitch ? std::min(mip_pitch, width) : width;
         const u32 extent_height = mip_height ? std::min(mip_height, height) : height;
         image_copies.push_back({
-            .bufferOffset = mip_offset,
+            .bufferOffset = mip_offset - skipped,
             .bufferRowLength = mip_pitch,
             .bufferImageHeight = mip_height,
             .imageSubresource{
@@ -1825,9 +1848,40 @@ void TextureCache::RefreshImage(Image& image) {
 
     scheduler.EndRendering();
 
-    const auto [in_buffer, in_offset] =
-        buffer_cache.ObtainBufferForImage(image.info.guest_address, image.info.guest_size);
-    const auto [buffer, offset] = tile_manager.DetileImage(in_buffer, in_offset, image.info);
+    if (BbStats::big_upload_log && image.info.guest_size >= 8_MB) {
+        u64 filled = 0, pages = image.info.guest_size / 4096;
+        if (image.info.guest_size >= 32_MB) {
+            for (u64 p = 0; p < pages; ++p) {
+                const auto* w = std::bit_cast<const u64*>(image.info.guest_address + p * 4096);
+                filled += std::any_of(w, w + 512, [&](u64 v) { return v != w[0]; }) || w[0] != 0;
+            }
+        }
+        std::printf("BIG %.1f upload %#llx %ux%ux%u layers %u mips %u fmt %u tile %u: %.1f MB, "
+                    "%llu of %llu pages not zero, flags %#x, %zu mips copied\n",
+                    BbStats::LogMs(), (unsigned long long)image.info.guest_address,
+                    image.info.size.width, image.info.size.height, image.info.size.depth,
+                    num_layers, num_mips, u32(image.info.pixel_format), u32(image.info.tile_mode),
+                    (image.info.guest_size - skipped) / 1e6, (unsigned long long)filled,
+                    (unsigned long long)pages, u32(image.flags), image_copies.size());
+    }
+    const auto [in_buffer, in_offset] = buffer_cache.ObtainBufferForImage(
+        image.info.guest_address + skipped, image.info.guest_size - skipped);
+    const auto [buffer, offset] = [&] {
+        if (skipped == 0) {
+            return tile_manager.DetileImage(in_buffer, in_offset, image.info);
+        }
+        ImageInfo tail = image.info;
+        tail.guest_address += skipped;
+        tail.guest_size -= skipped;
+        tail.resources.levels = num_mips - first_mip;
+        tail.micro_tiled_mips >>= first_mip;
+        for (u32 m = first_mip; m < num_mips; ++m) {
+            auto& mip = tail.mips_layout[m - first_mip];
+            mip = image.info.mips_layout[m];
+            mip.offset -= skipped;
+        }
+        return tile_manager.DetileImage(in_buffer, in_offset, tail);
+    }();
     for (auto& copy : image_copies) {
         copy.bufferOffset += offset;
     }

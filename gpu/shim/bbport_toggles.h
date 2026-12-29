@@ -198,6 +198,12 @@ inline std::atomic<std::uint64_t> present_wait_ns{0};
 inline std::atomic<std::uint32_t> frame_number{0};
 inline std::atomic<std::uint64_t> preupload_bytes{0};
 /// Device memory allocated (VMA blocks, arena residency) and freed, bytes.
+/// BB_BIG_UPLOAD_LOG=1: allocations, texture uploads and guest copies of 32 MB or more, in ms.
+inline const bool big_upload_log = std::getenv("BB_BIG_UPLOAD_LOG") != nullptr;
+inline double LogMs() {
+    return std::chrono::duration<double, std::milli>(
+               std::chrono::steady_clock::now().time_since_epoch()).count();
+}
 inline std::atomic<std::uint64_t> device_alloc_bytes{0}, device_free_bytes{0};
 /// Memory statistics: registered images (their guest size) and how many; the buffer cache's VRAM
 /// for guest blocks (allocated, never returned to the driver), and the part of it unused (its

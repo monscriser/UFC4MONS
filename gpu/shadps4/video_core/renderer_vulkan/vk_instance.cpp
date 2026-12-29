@@ -764,10 +764,16 @@ void Instance::CreateAllocator() {
     };
     // bbport: new device memory per frame (BB_FRAME_LOG alloc_mb).
     static const VmaDeviceMemoryCallbacks memory_callbacks = {
-        .pfnAllocate = [](VmaAllocator, uint32_t, VkDeviceMemory, VkDeviceSize size, void*) {
+        .pfnAllocate = [](VmaAllocator, uint32_t type, VkDeviceMemory, VkDeviceSize size, void*) {
+            if (BbStats::big_upload_log && size >= 32_MB) {
+                std::printf("BIG %.1f alloc %.1f MB type %u\n", BbStats::LogMs(), size / 1e6, type);
+            }
             BbStats::device_alloc_bytes.fetch_add(size, std::memory_order_relaxed);
         },
-        .pfnFree = [](VmaAllocator, uint32_t, VkDeviceMemory, VkDeviceSize size, void*) {
+        .pfnFree = [](VmaAllocator, uint32_t type, VkDeviceMemory, VkDeviceSize size, void*) {
+            if (BbStats::big_upload_log && size >= 32_MB) {
+                std::printf("BIG %.1f free %.1f MB type %u\n", BbStats::LogMs(), size / 1e6, type);
+            }
             BbStats::device_free_bytes.fetch_add(size, std::memory_order_relaxed);
         },
     };
