@@ -237,12 +237,18 @@ struct Info : InfoPersistent {
         bnd.user_data += ud_mask.NumRegs();
     }
 
+    /// ufc4mons: the shader whose constants this thread is reading (BB_READBACK_LOG names it when
+    /// the read has to wait for the GPU).
+    static inline thread_local const Info* walking = nullptr;
+
     void RefreshFlatBuf() {
         flattened_ud_buf.resize(srt_info.flattened_bufsize_dw);
         ASSERT(user_data.size() <= NUM_USER_DATA_REGS);
         std::memcpy(flattened_ud_buf.data(), user_data.data(), user_data.size_bytes());
         if (srt_info.walker_func) {
+            walking = this;
             srt_info.walker_func(user_data.data(), flattened_ud_buf.data());
+            walking = nullptr;
         }
     }
 

@@ -54,6 +54,8 @@ struct Profile {
     bool needs_unorm_fixup{};
     bool needs_clip_distance_emulation{};
     bool supports_shader_stencil_export{};
+    /// ufc4mons (BB_FUSED_MAD): part of the profile so the shader cache never mixes the two forms.
+    bool fuse_mad{};
 
     bool operator==(const Profile&) const = default;
 };

@@ -604,6 +604,10 @@ PipelineCache::PipelineCache(const Instance& instance_, Scheduler& scheduler_,
         .needs_unorm_fixup = instance.GetDriverID() == vk::DriverId::eMesaKosmickrisp,
         .needs_clip_distance_emulation = instance.GetDriverID() == vk::DriverId::eNvidiaProprietary,
         .supports_shader_stencil_export = instance_.IsShaderStencilExportSupported(),
+        .fuse_mad = [] {
+            const char* env = std::getenv("BB_FUSED_MAD");
+            return env && env[0] == '1';
+        }(),
     };
     CreateDriverCache();
     WarmUp();

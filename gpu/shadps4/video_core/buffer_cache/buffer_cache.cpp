@@ -33,6 +33,8 @@
 #include "video_core/wait_watch.h"
 
 #include <mutex>
+#include <dlfcn.h>
+#include <execinfo.h>
 #include <pthread.h>
 #include <x86intrin.h>
 #include <vk_mem_alloc.h>
@@ -810,6 +812,28 @@ void BufferCache::ReadMemory(VAddr device_addr, u64 size, bool is_write, bool as
     std::array<char, 16> requester{};
     if (Readbacks()) {
         pthread_getname_np(pthread_self(), requester.data(), requester.size());
+        static std::atomic<u32> read_sites{0};
+        if (!is_write && std::strcmp(requester.data(), "RenderThread") != 0 &&
+            read_sites.fetch_add(1, std::memory_order_relaxed) % 64 < 8) {
+            const auto* info = Shader::Info::walking;
+            std::scoped_lock lk{Readbacks()->mutex};
+            std::fprintf(Readbacks()->file, "# read at %#llx by %s: %s\n",
+                         static_cast<unsigned long long>(device_addr), requester.data(),
+                         info ? fmt::format("constants of shader {:#x} stage {}", info->pgm_hash,
+                                            u32(info->sw_stage)).c_str()
+                              : "not a constant walk");
+            void* frames[24];
+            const int depth = backtrace(frames, 24);
+            for (int i = 0; i < depth; ++i) {
+                Dl_info where{};
+                if (dladdr(frames[i], &where) && where.dli_fbase) {
+                    std::fprintf(Readbacks()->file, "#   %s+%#llx\n", where.dli_fname,
+                                 static_cast<unsigned long long>(
+                                     static_cast<char*>(frames[i]) -
+                                     static_cast<char*>(where.dli_fbase)));
+                }
+            }
+        }
     }
     (void)step; // ufc3: steps are decided before (DecideWriteStep)
     const auto flush_request = [this, device_addr, size, is_write, requester] {
@@ -2341,6 +2365,42 @@ u64 BufferCache::NoteSteppedWrite(VAddr addr, std::vector<u8> bytes, bool from_w
     (from_window ? window_writes : stepped_writes).emplace_back(addr, std::move(bytes));
     late_writes_pending.store(true, std::memory_order_release);
     return taken;
+}
+
+bool BufferCache::DecideReadStep(VAddr device_addr) {
+    static const bool enabled = [] {
+        const char* env = std::getenv("BB_READ_STEP");
+        const bool on = !env || env[0] != '0';
+        std::printf("GPU: single-stepped reads beside GPU data %s (BB_READ_STEP)\n", on ? "on" : "off");
+        return on;
+    }();
+    if (!enabled || TwinsEnabled() || GuestInPlace()) {
+        return false;
+    }
+    // The widest load is 64 bytes; the fault names the first byte of it on this page.
+    constexpr u64 Reach = 64;
+    const VAddr page = Common::AlignDown(device_addr, TRACKER_BYTES_PER_PAGE);
+    u64 gpu_bytes = 0;
+    bool near = false;
+    {
+        std::shared_lock rl{gpu_ranges_mutex};
+        gpu_modified_ranges.ForEachInRange(page, TRACKER_BYTES_PER_PAGE, [&](VAddr a, VAddr b) {
+            gpu_bytes += b - a;
+            near |= a < device_addr + Reach && b > device_addr;
+        });
+    }
+    if (gpu_bytes == 0 || near) {
+        return false; // a page protected for another reason, or a read of GPU data
+    }
+    // A copy of the whole page is one readback rather than a step per load.
+    static std::mutex burst_mutex;
+    static std::unordered_map<VAddr, std::pair<u64, u32>> bursts;
+    std::scoped_lock lk{burst_mutex};
+    auto& burst = bursts[page];
+    if (const u64 tick = scheduler.CurrentTick(); burst.first != tick) {
+        burst = {tick, 0};
+    }
+    return ++burst.second <= 16;
 }
 
 std::vector<std::pair<VAddr, VAddr>> BufferCache::GpuModifiedRangesIn(VAddr addr, u64 size) const {

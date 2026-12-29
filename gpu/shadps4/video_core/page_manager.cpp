@@ -311,6 +311,7 @@ struct StepSlot {
     u32 count = 0;
     VAddr pages[2]{};
     std::array<u8, TRACKER_BYTES_PER_PAGE> before[2];
+    std::array<bool, 2> read_only{}; ///< opened for a read (ArmReadStep): `before` is not taken
 };
 std::array<StepSlot, 64> step_slots;
 
@@ -913,6 +914,9 @@ struct PageManager::Impl {
         } else {
             BbStats::read_faults.fetch_add(1, std::memory_order_relaxed);
             BbStats::Timer timer{BbStats::t_read_faults};
+            if (rasterizer->MayStepRead(addr) && ArmReadStep(context, addr)) {
+                return true;
+            }
             return rasterizer->ReadMemory(addr, 8, is_gpu_thread);
         }
         return false;
@@ -970,11 +974,49 @@ struct PageManager::Impl {
                 return false;
             }
             runtime_memory_read_backing(page, slot->before[slot->count].data(), PM_PAGE_SIZE);
+            slot->read_only[slot->count] = false;
             slot->pages[slot->count++] = page;
+        } else {
+            for (u32 i = 0; i < slot->count; ++i) {
+                if (slot->pages[i] == page && slot->read_only[i]) { // read first, now written
+                    runtime_memory_read_backing(page, slot->before[i].data(), PM_PAGE_SIZE);
+                    slot->read_only[i] = false;
+                }
+            }
         }
         // UFC-48: also when the page is open already: a second fault there means it was
         // protected again meanwhile (the GPU thread's watchers), and the step would never end.
         self->Protect(page, PM_PAGE_SIZE, Core::MemoryPermission::ReadWrite);
+        Common::SetTrapFlag(context, true);
+        return true;
+    }
+
+    /// ufc4mons (BB_READ_STEP): the same for a read. The page opens read-only, so a write by any
+    /// thread meanwhile still faults, and nothing has to be compared after the instruction.
+    static bool ArmReadStep(void* context, VAddr addr) {
+        if (!self) {
+            return false;
+        }
+        const VAddr page = addr & ~VAddr(PM_PAGE_SIZE - 1);
+        StepSlot* slot = FindStepSlot(StepTid(), true);
+        if (!slot) {
+            return false;
+        }
+        for (u32 i = 0; i < slot->count; ++i) {
+            if (slot->pages[i] == page) {
+                self->Protect(page, PM_PAGE_SIZE,
+                              slot->read_only[i] ? Core::MemoryPermission::Read
+                                                 : Core::MemoryPermission::ReadWrite);
+                Common::SetTrapFlag(context, true);
+                return true;
+            }
+        }
+        if (slot->count >= 2) {
+            return false;
+        }
+        slot->read_only[slot->count] = true;
+        slot->pages[slot->count++] = page;
+        self->Protect(page, PM_PAGE_SIZE, Core::MemoryPermission::Read);
         Common::SetTrapFlag(context, true);
         return true;
     }
@@ -1178,9 +1220,11 @@ struct PageManager::Impl {
         std::array<u8, TRACKER_BYTES_PER_PAGE> after;
         for (u32 i = 0; i < slot->count; ++i) {
             const VAddr page = slot->pages[i];
-            runtime_memory_read_backing(page, after.data(), PM_PAGE_SIZE);
+            if (!slot->read_only[i]) {
+                runtime_memory_read_backing(page, after.data(), PM_PAGE_SIZE);
+            }
             const auto& before = slot->before[i];
-            for (u64 at = 0; at < PM_PAGE_SIZE;) {
+            for (u64 at = 0; at < PM_PAGE_SIZE && !slot->read_only[i];) {
                 if (std::memcmp(after.data() + at, before.data() + at, 4) == 0) {
                     at += 4;
                     continue;

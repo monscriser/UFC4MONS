@@ -195,6 +195,18 @@ void Scheduler::BeginRendering(const RenderState& new_state) {
     CarrySuspend(false);
     is_rendering = true;
     render_state = new_state;
+    // ufc4mons (BB_HOIST_COPIES): room before the pass's first command for hoisted copies.
+    if (HoistCopies() && IsRecordingDeferred()) {
+        void* room = CurrentChunk().Allocate(PassAnchorRoom, 64);
+        if (!room) {
+            RetireChunk();
+            room = CurrentChunk().Allocate(PassAnchorRoom, 64);
+        }
+        if (room) {
+            pass_anchor = {record_chunk.get(), record_chunk->LastCommand(),
+                           static_cast<std::byte*>(room), PassAnchorRoom};
+        }
+    }
 
     std::array<vk::RenderingAttachmentInfo, 8> color_attachments;
     for (u32 i = 0; i < render_state.num_color_attachments; ++i) {
@@ -263,7 +275,17 @@ void Scheduler::BeginRendering(const RenderState& new_state) {
     CarryResume(true);
 }
 
+bool Scheduler::HoistCopies() {
+    static const bool enabled = [] {
+        const char* env = std::getenv("BB_HOIST_COPIES");
+        return !env || env[0] != '0';
+    }();
+    return enabled && !BbToggle::Experiment(2);
+}
+
 void Scheduler::EndRendering() {
+    pass_anchor = {};
+    ++pass_anchor_generation;
     if (!is_rendering) {
         return;
     }
@@ -480,6 +502,10 @@ void Scheduler::KickRecording(bool force) {
         LeaveDirectSegment();
     }
     direct_mode = false;
+    // A pass that may still get hoisted copies keeps its chunks until it ends.
+    if (!force && pass_anchor.chunk && is_rendering) {
+        return;
+    }
     if (!force) {
         MaybeSplit();
     }
@@ -544,6 +570,8 @@ void Scheduler::HandOver() {
             ordered_chunk = AcquireChunk();
         }
     }
+    pass_anchor = {}; // its chunk goes to a recording thread
+    ++pass_anchor_generation;
     const bool commands = !full_chunks.empty() || !record_chunk->Empty();
     const bool ordered = !ordered_full.empty() || !ordered_chunk->Empty();
     if (!commands && !ordered) {

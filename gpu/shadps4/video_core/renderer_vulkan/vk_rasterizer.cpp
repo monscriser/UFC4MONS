@@ -857,7 +857,9 @@ void Rasterizer::NotePendingGpuWrite(VAddr address, u64 size) {
     // Numbered by packet (a position, the packet's start, counted as reached once the packet
     // before it had run, while this one was not recorded yet), in hashed granules: a lookup per
     // constant binding instead of a scan of the writes (a list scan was ~5% of this thread).
-    pending_write_table.Note(address, size, draw_pipe->NextPacket());
+    const u64 packet = draw_pipe->NextPacket();
+    pending_write_table.Note(address, size, packet);
+    recent_writes[recent_write_count++ % recent_writes.size()] = {address, address + size, packet};
 }
 
 void Rasterizer::NotePendingRead(VAddr address, u64 size) {
@@ -2324,6 +2326,7 @@ bool Rasterizer::BindResources(const Pipeline* pipeline) {
     }
 
     if (uses_dma) {
+        scheduler.NoteUntrackedReads();
         buffer_cache.SynchronizeDmaBuffers();
         fault_process_pending = true;
     }
@@ -4488,6 +4491,30 @@ bool Rasterizer::ReadMemory(VAddr addr, u64 size, bool assume_locks) {
     texture_cache.ResolveReadbacks(addr, size, false); // UFC-91
     buffer_cache.ReadMemory(addr, size, false, assume_locks);
     return true;
+}
+
+bool Rasterizer::MayStepRead(VAddr addr) {
+    if (BbToggle::Experiment(1)) {
+        return false; // live A/B (tools/live_ab_ally.py exp:1): as BB_READ_STEP=0
+    }
+    if (draw_pipe && OnStageA()) {
+        // Writes of packets the recording thread has not reached are not in the ranges yet: the
+        // newest ones are kept exactly (the pending table's granules would hit every time here).
+        const u64 kept = std::min<u64>(recent_write_count, recent_writes.size());
+        bool covered = kept < recent_writes.size();
+        for (u64 i = 0; i < kept; ++i) {
+            const auto& write = recent_writes[i];
+            if (draw_pipe->ReachedPacket(write.packet)) {
+                covered = true; // older ones, overwritten in the ring, are recorded too
+            } else if (write.begin < addr + 64 && write.end > addr) {
+                return false;
+            }
+        }
+        if (!covered) {
+            DrainDrawPipe();
+        }
+    }
+    return buffer_cache.DecideReadStep(addr);
 }
 
 bool Rasterizer::ResolveReadbackFault(VAddr addr, bool write) {

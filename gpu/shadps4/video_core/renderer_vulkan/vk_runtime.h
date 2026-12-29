@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <memory>
 #include "common/types.h"
 #include "video_core/buffer_cache/buffer.h"
 #include "video_core/renderer_vulkan/vk_barrier_tracker.h"
@@ -44,6 +45,9 @@ public:
 
     void CopyBuffer(const VideoCore::Buffer* src, const VideoCore::Buffer* dst,
                     std::span<const vk::BufferCopy> copies);
+    /// Records the copies before the open render pass; false when they must split it.
+    bool CopyBufferBeforePass(const VideoCore::Buffer* src, const VideoCore::Buffer* dst,
+                              std::span<const vk::BufferCopy> copies);
 
     void FillBuffer(const VideoCore::Buffer* dst, u64 offset, u64 size, u32 value);
 
@@ -138,6 +142,9 @@ private:
     };
     std::array<AccessMemo, 512> access_memo{};
     u32 access_epoch = 1;
+    struct HoistBatch;
+    std::shared_ptr<HoistBatch> hoist_batch;
+    u64 hoist_generation = ~0ull;
 };
 
 } // namespace Vulkan

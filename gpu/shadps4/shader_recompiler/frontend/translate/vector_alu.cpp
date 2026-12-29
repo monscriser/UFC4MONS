@@ -734,14 +734,14 @@ void Translator::V_MAC_F32(const GcnInst& inst) {
     const auto src0 = GetSrc<IR::F32>(inst.src[0]);
     const auto src1 = GetSrc<IR::F32>(inst.src[1]);
     const auto dst0 = GetSrc<IR::F32>(inst.dst[0]);
-    SetDst(inst.dst[0], ir.FPAdd(ir.FPMul(src0, src1), dst0));
+    SetDst(inst.dst[0], FPMad(src0, src1, dst0));
 }
 
 void Translator::V_MADMK_F32(const GcnInst& inst) {
     const IR::F32 src0{GetSrc<IR::F32>(inst.src[0])};
     const IR::F32 src1{GetSrc<IR::F32>(inst.src[1])};
     const IR::F32 k{GetSrc<IR::F32>(inst.src[2])};
-    SetDst(inst.dst[0], ir.FPAdd(ir.FPMul(src0, k), src1));
+    SetDst(inst.dst[0], FPMad(src0, k, src1));
 }
 
 void Translator::V_BCNT_U32_B32(const GcnInst& inst) {
@@ -1382,7 +1382,7 @@ void Translator::V_MAD_F32(const GcnInst& inst) {
     const IR::F32 src0{GetSrc<IR::F32>(inst.src[0])};
     const IR::F32 src1{GetSrc<IR::F32>(inst.src[1])};
     const IR::F32 src2{GetSrc<IR::F32>(inst.src[2])};
-    SetDst(inst.dst[0], ir.FPAdd(ir.FPMul(src0, src1), src2));
+    SetDst(inst.dst[0], FPMad(src0, src1, src2));
 }
 
 void Translator::V_MAD_I32_I24(const GcnInst& inst, bool is_signed) {
@@ -2019,6 +2019,18 @@ void Translator::SetCarryOut(const GcnInst& inst, const IR::U1& carry) {
         ir.SetVccLo(lo);
         ir.SetVccHi(hi);
     }
+}
+
+// ufc4mons (BB_FUSED_MAD): GCN's mad is one instruction that rounds the product; RDNA3 has only the
+// fused form, so the exact pair costs two there. Pixel and compute shaders take the fused one (one
+// rounding less, as V_MADAK already does). Vertex stages keep the pair: a position has to be
+// the same bits in the depth prepass and in the passes that test for equal depth.
+IR::F32 Translator::FPMad(const IR::F32& a, const IR::F32& b, const IR::F32& c) {
+    if (profile.fuse_mad && (info.sw_stage == SwStage::Fragment ||
+                             info.sw_stage == SwStage::Compute)) {
+        return IR::F32{ir.FPFma(a, b, c)};
+    }
+    return IR::F32{ir.FPAdd(ir.FPMul(a, b), c)};
 }
 
 IR::F32 Translator::LegacyMul(const IR::F32& a, const IR::F32& b) {

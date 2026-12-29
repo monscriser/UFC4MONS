@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: Copyright 2025 shadPS4 Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <atomic>
+#include <map>
 #include <boost/container/small_vector.hpp>
 #include "bbport_toggles.h"
 #include "video_core/buffer_cache/buffer.h"
@@ -138,8 +140,119 @@ void Runtime::TickFrame() {
     staging_pool.TickFrame();
 }
 
+/// ufc4mons (BB_HOIST_COPIES, from bloodborne-runtime): copies recorded before the same render
+/// pass share one command list and one barrier, unless one touches what an earlier one wrote.
+struct Runtime::HoistBatch {
+    struct Copy {
+        vk::Buffer src, dst;
+        std::vector<vk::BufferCopy> regions;
+    };
+    using Set = std::map<u64, u64>; ///< merged ranges, start -> end
+    std::vector<Copy> copies;
+    Set written, read;
+
+    static bool Overlaps(const Set& set, u64 start, u64 end) {
+        auto it = set.upper_bound(start);
+        if (it != set.begin() && std::prev(it)->second > start) {
+            return true;
+        }
+        return it != set.end() && it->first < end;
+    }
+    static void Insert(Set& set, u64 start, u64 end) {
+        auto it = set.upper_bound(start);
+        if (it != set.begin() && std::prev(it)->second >= start) {
+            --it;
+            start = it->first;
+            end = std::max(end, it->second);
+            it = set.erase(it);
+        }
+        while (it != set.end() && it->first <= end) {
+            end = std::max(end, it->second);
+            it = set.erase(it);
+        }
+        set.emplace(start, end);
+    }
+};
+
+// Inside a render pass whose draws did not touch the ranges since the last barrier (a pass
+// cannot contain one), the copies run before the pass, then a barrier: splitting the pass
+// instead flushes and reloads all its targets. UFC 4 split its scene pass ~27 times a frame.
+bool Runtime::CopyBufferBeforePass(const VideoCore::Buffer* src, const VideoCore::Buffer* dst,
+                                   std::span<const vk::BufferCopy> copies) {
+    if (copies.empty() || !scheduler.CanRecordBeforePass()) {
+        return false;
+    }
+    static std::atomic<u64> hoisted{0}, conflicts{0}, unplaced{0};
+    static const bool stats = std::getenv("BB_PASS_BREAK_TRACE") != nullptr;
+    const auto count = [&](std::atomic<u64>& counter) {
+        if (stats) {
+            ++counter;
+            if ((hoisted + conflicts + unplaced) % 20000 == 0) {
+                std::printf("Copies in passes: %llu hoisted, %llu touched by the pass, %llu "
+                            "not placeable\n",
+                            (unsigned long long)hoisted.load(), (unsigned long long)conflicts.load(),
+                            (unsigned long long)unplaced.load());
+            }
+        }
+    };
+    for (const auto& copy : copies) {
+        if (IsBufferAccessed(src, copy.srcOffset, copy.size) ||
+            IsBufferAccessed(dst, copy.dstOffset, copy.size, true)) {
+            count(conflicts);
+            return false;
+        }
+    }
+    // Handles whose low bits collide only look like overlaps.
+    const u64 base_src = reinterpret_cast<u64>(static_cast<VkBuffer>(src->Handle())) << 40;
+    const u64 base_dst = reinterpret_cast<u64>(static_cast<VkBuffer>(dst->Handle())) << 40;
+    bool joins = hoist_batch && hoist_generation == scheduler.PassAnchorGeneration();
+    for (const auto& copy : copies) {
+        if (!joins) {
+            break;
+        }
+        const u64 s = base_src + copy.srcOffset, d = base_dst + copy.dstOffset;
+        joins = !HoistBatch::Overlaps(hoist_batch->written, s, s + copy.size) &&
+                !HoistBatch::Overlaps(hoist_batch->written, d, d + copy.size) &&
+                !HoistBatch::Overlaps(hoist_batch->read, d, d + copy.size);
+    }
+    auto target = joins ? hoist_batch : std::make_shared<HoistBatch>();
+    if (!joins) {
+        const bool placed = scheduler.RecordBeforePass([target](vk::CommandBuffer cmdbuf) {
+            for (const auto& copy : target->copies) {
+                cmdbuf.copyBuffer(copy.src, copy.dst, copy.regions);
+            }
+            const vk::MemoryBarrier2 barrier = {
+                .srcStageMask = vk::PipelineStageFlagBits2::eCopy,
+                .srcAccessMask = vk::AccessFlagBits2::eTransferWrite,
+                .dstStageMask = vk::PipelineStageFlagBits2::eAllCommands,
+                .dstAccessMask =
+                    vk::AccessFlagBits2::eMemoryRead | vk::AccessFlagBits2::eMemoryWrite,
+            };
+            cmdbuf.pipelineBarrier2(vk::DependencyInfo{
+                .memoryBarrierCount = 1, .pMemoryBarriers = &barrier});
+        });
+        if (!placed) {
+            count(unplaced);
+            return false;
+        }
+        hoist_batch = target;
+        hoist_generation = scheduler.PassAnchorGeneration();
+    }
+    target->copies.push_back({src->Handle(), dst->Handle(), {copies.begin(), copies.end()}});
+    for (const auto& copy : copies) {
+        const u64 s = base_src + copy.srcOffset, d = base_dst + copy.dstOffset;
+        HoistBatch::Insert(target->read, s, s + copy.size);
+        HoistBatch::Insert(target->written, d, d + copy.size);
+    }
+    count(hoisted);
+    return true;
+}
+
 void Runtime::CopyBuffer(const VideoCore::Buffer* src, const VideoCore::Buffer* dst,
                          std::span<const vk::BufferCopy> copies) {
+    if (CopyBufferBeforePass(src, dst, copies)) {
+        return;
+    }
     scheduler.EndRendering();
 
     // bbport: many regions (HLE copy shaders) are tracked as one bounding range per buffer:
@@ -913,7 +1026,10 @@ void Runtime::AccessBuffer(const VideoCore::Buffer* handle, u64 offset, u64 size
     // at a new offset every draw; rounded, they land in ranges already present and the
     // insert returns early instead of growing the tree until the next barrier flush.
     // Wider read ranges only add barriers, never drop one.
-    if (!(src_access & WRITE_MASK) && !BbToggle::Disabled(BbToggle::CoarseReadTracking)) {
+    // ufc4mons: with copies hoisted before the pass, rounded reads look like conflicts and split
+    // it after all: exact ranges then.
+    if (!(src_access & WRITE_MASK) && !Scheduler::HoistCopies() &&
+        !BbToggle::Disabled(BbToggle::CoarseReadTracking)) {
         range.range_start &= ~u64{0xFFF};
         range.range_end |= 0xFFF;
     }

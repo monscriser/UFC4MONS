@@ -238,6 +238,8 @@ public:
     /// UFC-48: the GPU-modified ranges in [addr, addr + size) (BufferCache::GpuModifiedRangesIn).
     std::vector<std::pair<VAddr, VAddr>> GpuModifiedRangesIn(VAddr addr, u64 size) const;
     bool ReadMemory(VAddr addr, u64 size, bool assume_locks = false);
+    /// ufc4mons (BB_READ_STEP): see BufferCache::DecideReadStep.
+    bool MayStepRead(VAddr addr);
     /// ufc3 (UFC-91, BB_DEFERRED_READBACK): a fault on a page a pending image readback guards
     /// (any thread); true when the access may run again.
     bool ResolveReadbackFault(VAddr addr, bool write);
@@ -626,6 +628,12 @@ private:
         }
     };
     PendingReads pending_reads;
+    struct PendingWrite {
+        VAddr begin, end;
+        u64 packet;
+    };
+    std::array<PendingWrite, 256> recent_writes{}; ///< the newest GPU writes noted, exact (stage A)
+    u64 recent_write_count = 0;
     PendingReads pending_write_table; ///< the same per granule for GPU writes queued (NotePendingGpuWrite)
     u64 untracked_reads_packet = 0; ///< newest packet reading guest memory it does not list
     u64 constram_waits_skipped = 0; ///< statistics: CPU writes that did not have to wait

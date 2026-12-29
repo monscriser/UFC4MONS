@@ -634,6 +634,42 @@ public:
         return storage + offset;
     }
 
+    /// The last command so far (an insertion point for PlaceAfter), or null.
+    [[nodiscard]] void* LastCommand() const noexcept {
+        return last;
+    }
+
+    /// ufc4mons (from bloodborne-runtime): constructs `func` in `room` (raw storage of this
+    /// chunk, `left` bytes) and links it after `prev` (null: first). Returns the command and the
+    /// bytes used, or null when it does not fit.
+    template <typename Func>
+    void* PlaceAfter(void* prev, std::byte* room, size_t left, Func&& func, size_t* used_bytes) {
+        using Command = TypedCommand<std::decay_t<Func>>;
+        const uintptr_t at = (reinterpret_cast<uintptr_t>(room) + alignof(Command) - 1) &
+                             ~uintptr_t(alignof(Command) - 1);
+        const size_t skip = at - reinterpret_cast<uintptr_t>(room);
+        if (skip + sizeof(Command) > left) {
+            return nullptr;
+        }
+        auto* command = new (reinterpret_cast<void*>(at)) Command(std::forward<Func>(func));
+        auto* before = static_cast<CommandBase*>(prev);
+        if (before) {
+            command->next = before->next;
+            before->next = command;
+            if (last == before) {
+                last = command;
+            }
+        } else {
+            command->next = first;
+            first = command;
+            if (!last) {
+                last = command;
+            }
+        }
+        *used_bytes = skip + sizeof(Command);
+        return static_cast<CommandBase*>(command);
+    }
+
     void Execute(vk::CommandBuffer cmdbuf) {
         for (CommandBase* command = first; command;) {
             CommandBase* const next = command->next;
@@ -887,6 +923,45 @@ public:
         auto* dst = static_cast<T*>(CurrentChunk().Allocate(bytes, alignof(T)));
         std::memcpy(dst, data.data(), bytes);
         return {dst, data.size()};
+    }
+
+    /// ufc4mons BB_HOIST_COPIES (default on, experiment bit 2 turns it off live): buffer copies
+    /// that the open render pass did not touch run before it instead of splitting it.
+    static bool HoistCopies();
+
+    /// Records `func` before the open render pass began. False when it cannot be placed there
+    /// (its first chunk went to a recording thread, no room, no deferred recording).
+    template <typename Func>
+    bool RecordBeforePass(Func&& func) {
+        if (!CanRecordBeforePass()) {
+            return false;
+        }
+        size_t used = 0;
+        void* node = pass_anchor.chunk->PlaceAfter(pass_anchor.prev, pass_anchor.room,
+                                                   pass_anchor.left, std::forward<Func>(func), &used);
+        if (!node) {
+            return false;
+        }
+        pass_anchor.prev = node;
+        pass_anchor.room += used;
+        pass_anchor.left -= used;
+        return true;
+    }
+
+    [[nodiscard]] bool CanRecordBeforePass() const {
+        return pass_anchor.chunk && is_rendering && IsRecordingDeferred() &&
+               untracked_reads_tick != CurrentTick();
+    }
+
+    /// Changes whenever the place RecordBeforePass records to changes.
+    [[nodiscard]] u64 PassAnchorGeneration() const noexcept {
+        return pass_anchor_generation;
+    }
+
+    /// A shader reads buffers by address, unknown to the barrier tracker: no hoisting for the
+    /// rest of this submission.
+    void NoteUntrackedReads() {
+        untracked_reads_tick = CurrentTick();
     }
 
     /// Hands recorded commands to the recording threads. Called at points where no caller holds
@@ -1166,6 +1241,17 @@ private:
     void* pass_end_caller = nullptr;   ///< BB_PASS_BREAK_TRACE: who ended the last render pass
     std::unique_ptr<RecordChunk> record_chunk;
     std::vector<std::unique_ptr<RecordChunk>> full_chunks;
+    /// Room reserved ahead of the open render pass's begin (RecordBeforePass), valid until the
+    /// chunk that holds it is handed over.
+    struct PassAnchor {
+        RecordChunk* chunk = nullptr;
+        void* prev = nullptr;
+        std::byte* room = nullptr;
+        size_t left = 0;
+    } pass_anchor;
+    static constexpr size_t PassAnchorRoom = 4096;
+    u64 pass_anchor_generation = 0;
+    u64 untracked_reads_tick = ~0ull;
     std::unique_ptr<RecordChunk> ordered_chunk;
     std::vector<std::unique_ptr<RecordChunk>> ordered_full;
     std::mutex recorder_mutex;

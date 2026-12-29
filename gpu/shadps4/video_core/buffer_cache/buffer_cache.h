@@ -203,6 +203,9 @@ public:
     /// words reach VRAM whole. Returns the GPU bytes a window's words took over (0 otherwise).
     u64 NoteSteppedWrite(VAddr addr, std::vector<u8> bytes, bool from_window = false);
     /// UFC-48: the GPU-modified ranges in [addr, addr + size), clipped (gpu_ranges_mutex).
+    /// ufc4mons (BB_READ_STEP): a CPU read on a GPU-written page that touches none of its GPU bytes
+    /// (nor queued ones): it runs with the page open instead of waiting for the GPU.
+    bool DecideReadStep(VAddr device_addr);
     std::vector<std::pair<VAddr, VAddr>> GpuModifiedRangesIn(VAddr addr, u64 size) const;
     /// bbport, without write tracking (any thread): the CPU wrote [addr, addr + size) next to data
     /// the GPU keeps in VRAM. Exactly those bytes are copied into VRAM from the game's memory at the
