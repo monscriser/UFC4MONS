@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "bbport_settings.h"
+#include "bbport_menu_text.h"
 
+#include <cctype>
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -15,6 +17,8 @@
 namespace BbSettings {
 
 namespace {
+constexpr const char* LanguageCodes[] = {"en", "ru", "pt", "es", "fr", "it", "de"};
+
 
 const char* Path() {
     const char* env = std::getenv("BB_CONFIG");
@@ -32,10 +36,13 @@ void Set(Values& v, const std::string& key, const std::string& value) {
         std::lock_guard lk{PortsMutex()};
         auto& slot = v.ports[size_t(key[5] - '1')];
         std::snprintf(slot.data(), slot.size(), "%s", value.c_str());
-    } else if (key == "menu_language") {
-        if (value == "en") v.menu_language = MenuLanguage::English;
-        else if (value == "ru") v.menu_language = MenuLanguage::Russian;
-        else std::printf("Settings: unknown menu_language '%s' (expected en or ru)\n", value.c_str());
+    } else if (key == "menu_lang") { // "menu_language" was written without being chosen: ignored
+        for (int l = 0; l < MenuLanguageCount; ++l) {
+            if (value == LanguageCodes[l]) {
+                v.menu_language = MenuLanguage(l);
+                v.menu_language_auto = false;
+            }
+        }
     } else if (key == "upscaler") {
         for (int u = 0; u < UpscalerCount; ++u) {
             if (value == UpscalerName(u)) {
@@ -115,7 +122,45 @@ Values& Get() {
 }
 
 const char* MenuText(const char* english, const char* russian) {
-    return Get().menu_language == MenuLanguage::Russian ? russian : english;
+    const MenuLanguage language = Get().menu_language;
+    if (language == MenuLanguage::English) {
+        return english;
+    }
+    if (language == MenuLanguage::Russian) {
+        return russian;
+    }
+    const auto& table = BbMenuText::Table();
+    const auto row = table.find(english);
+    return row == table.end() ? english : row->second[size_t(language) - 2];
+}
+
+MenuLanguage SystemMenuLanguage() {
+    // The launcher's, as the game itself has it (BB_LANGUAGE, SCE_SYSTEM_PARAM_LANG).
+    const char* lang = std::getenv("BB_MENU_LANGUAGE");
+    if (const char* game = std::getenv("BB_LANGUAGE"); (!lang || !*lang) && game && *game) {
+        switch (std::atoi(game)) {
+        case 2: case 22: return MenuLanguage::French;
+        case 3: case 20: return MenuLanguage::Spanish;
+        case 4: return MenuLanguage::German;
+        case 5: return MenuLanguage::Italian;
+        case 7: case 17: return MenuLanguage::Portuguese;
+        case 8: return MenuLanguage::Russian;
+        default: return MenuLanguage::English;
+        }
+    }
+    for (const char* key : {"LC_ALL", "LC_MESSAGES", "LANG", "LANGUAGE"}) {
+        if (lang && *lang) {
+            break;
+        }
+        lang = std::getenv(key);
+    }
+    for (int l = 0; lang && l < MenuLanguageCount; ++l) {
+        if (std::tolower((unsigned char)(lang[0])) == LanguageCodes[l][0] && lang[0] &&
+            std::tolower((unsigned char)(lang[1])) == LanguageCodes[l][1]) {
+            return MenuLanguage(l);
+        }
+    }
+    return MenuLanguage::English;
 }
 
 void Load() {
@@ -123,22 +168,8 @@ void Load() {
     for (int e = 0; e < EffectCount; ++e) {
         v.effects[e] = Effects[e].default_on;
     }
-    // bbport: the menu's language until one is chosen in it (menu_language in bbport.ini): the
-    // launcher's (BB_MENU_LANGUAGE), else the system's, as the launcher picks its own.
-    {
-        const char* lang = std::getenv("BB_MENU_LANGUAGE");
-        if (!lang || !*lang) {
-            for (const char* key : {"LC_ALL", "LC_MESSAGES", "LANG", "LANGUAGE"}) {
-                if (const char* value = std::getenv(key); value && *value) {
-                    lang = value;
-                    break;
-                }
-            }
-        }
-        v.menu_language = lang && (lang[0] == 'r' || lang[0] == 'R') && (lang[1] == 'u' || lang[1] == 'U')
-                              ? MenuLanguage::Russian
-                              : MenuLanguage::English;
-    }
+    // The menu's language until one is chosen in it (menu_lang in bbport.ini).
+    v.menu_language = SystemMenuLanguage();
     if (FILE* file = std::fopen(Path(), "r")) {
         char line[256];
         while (std::fgets(line, sizeof(line), file)) {
@@ -268,7 +299,9 @@ void Save() {
             put(("port." + std::to_string(p + 1)).c_str(), std::string(v.ports[size_t(p)].data()));
         }
     }
-    put("menu_language", v.menu_language == MenuLanguage::Russian ? "ru" : "en");
+    if (!v.menu_language_auto) {
+        put("menu_lang", LanguageCodes[size_t(v.menu_language.load())]);
+    }
     put("upscaler", UpscalerName(v.upscaler));
     put("preset", std::to_string(v.preset.load()));
     put("sharpen", flag(v.sharpen));

@@ -22,7 +22,8 @@ enum Preset : int { NativeAA = 0, Quality, Balanced, Performance, UltraPerforman
 /// those images with fewer samples, and SMAA/FXAA then filter the finished frame.
 enum AntiAliasing : int { AaMsaa4 = 0, AaMsaa2, AaSmaa, AaFxaa, AaOff, AaCount };
 enum DebugView : int { DebugNone = 0, DebugReactive = 1, DebugMotion = 2, DebugViewCount };
-enum class MenuLanguage { English, Russian };
+enum class MenuLanguage { English, Russian, Portuguese, Spanish, French, Italian, German };
+constexpr int MenuLanguageCount = 7;
 
 /// Game effects switched by the community patches at start (patches.py EFFECTS): ini key,
 /// menu label, default (the game's own behaviour).
@@ -68,7 +69,8 @@ inline constexpr int OutputDefault = 1; ///< 1920x1080, the game's own size
 constexpr int ControllerPorts = 4;
 struct Values {
     std::array<std::array<char, 64>, ControllerPorts> ports{}; ///< guarded by PortsMutex()
-    std::atomic<MenuLanguage> menu_language{MenuLanguage::Russian};
+    std::atomic<MenuLanguage> menu_language{MenuLanguage::English};
+    std::atomic<bool> menu_language_auto{true}; ///< the launcher's (or the system's) language
     std::atomic<int> upscaler{UpscalerFsr3};
     std::atomic<int> preset{NativeAA};
     std::atomic<bool> sharpen{true};
@@ -125,6 +127,7 @@ Values& Get();
 std::mutex& PortsMutex();
 /// Localized overlay text; the Language selector itself stays in English.
 const char* MenuText(const char* english, const char* russian);
+MenuLanguage SystemMenuLanguage();
 
 /// Reads the file, then the environment overrides. Called once at start.
 void Load();

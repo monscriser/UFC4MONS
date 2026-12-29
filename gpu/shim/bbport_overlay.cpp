@@ -215,12 +215,15 @@ void Menu() {
             dirty = true;
         }
     }
-    // Always readable, even when the rest of the menu is in Russian.
-    static const char* languages[] = {"English", "Русский"};
-    int language = s.menu_language == BbSettings::MenuLanguage::Russian ? 1 : 0;
-    if (ImGui::Combo("Language", &language, languages, 2)) {
-        s.menu_language =
-            language == 1 ? BbSettings::MenuLanguage::Russian : BbSettings::MenuLanguage::English;
+    // Each language in its own name: always readable.
+    const char* languages[] = {BbSettings::MenuText("Automatic", "Автоматически"), "English", "Русский",
+                               "Português (Brasil)", "Español", "Français", "Italiano", "Deutsch"};
+    int language = s.menu_language_auto ? 0 : 1 + int(s.menu_language.load());
+    if (ImGui::Combo((std::string(BbSettings::MenuText("Language", "Язык")) + "###language").c_str(),
+                     &language, languages, 1 + BbSettings::MenuLanguageCount)) {
+        s.menu_language_auto = language == 0;
+        s.menu_language = language == 0 ? BbSettings::SystemMenuLanguage()
+                                        : BbSettings::MenuLanguage(language - 1);
         BbSettings::Save();
     }
     ImGui::Text(BbSettings::MenuText("%.0f FPS  (%.1f ms)", "%.0f FPS  (%.1f мс)"),
@@ -250,7 +253,7 @@ void Menu() {
                               "на 3-4%. Применяется сразу."));
 
     // sacredfire: bbport's temporal upscalers, reactive mask and output scaling read the scene of
-    // the game bbport was built for and stay off here (bbport_settings.cpp); their sections show
+    // the game bbport was built for and stay off here (bbport_settings.cpp); their sections (and the patches of the other game) show
     // only with BB_UPSCALER_MENU=1, for experiments.
     static const bool upscaler_menu = std::getenv("BB_UPSCALER_MENU") != nullptr;
     if (upscaler_menu) {
@@ -517,7 +520,6 @@ void Menu() {
         "остаётся в 1080p — на Steam Deck и старых видеокартах это заметно медленнее. "
         "Выключена: всё рисуется в разрешении пресета, смена — через перезапуск. Авто включает "
         "её на мощных дискретных видеокартах. Применяется после перезапуска игры."));
-    }
     // Game patches (patches/CrashTeamRacing.xml): bbport's own game-effect patches went with its
     // Bloodborne profile (removed 2026-10-09).
     ImGui::SeparatorText(BbSettings::MenuText("Game patches (restart required)",
@@ -533,6 +535,8 @@ void Menu() {
     Checkbox(BbSettings::MenuText("Unlocked frame rate (with 60 FPS unlock)", "Без ограничения кадров (с 60 FPS)"), s.fps_unlocked);
     Hint(BbSettings::MenuText("Off: 60 FPS. On: as fast as it renders; above 60 FPS the game's physics misbehave (slopes, ledges).",
                               "Выкл: 60 FPS. Вкл: без ограничения; выше 60 FPS физика игры ведёт себя неверно (склоны, уступы)."));
+
+    }
 
     bool restart =
         s.object_motion != s.startup_object_motion || s.model_lod != s.startup_model_lod ||
@@ -557,7 +561,7 @@ void Menu() {
 
     // SacredFire: controller ports for split screen. Each port takes one connected gamepad; the
     // runtime logs the matching user in and reads that pad for it. Port 1 is the player.
-    ImGui::SeparatorText(BbSettings::MenuText("Controllers (split screen)", "Контроллеры (разделённый экран)"));
+    ImGui::SeparatorText(BbSettings::MenuText("Controllers", "Контроллеры"));
     {
         int count = 0;
         SDL_JoystickID* ids = SDL_GetGamepads(&count);
@@ -570,7 +574,7 @@ void Menu() {
         }
         SDL_free(ids);
         bool changed = false;
-        for (int p = 0; p < BbSettings::ControllerPorts; ++p) {
+        for (int p = 0; p < 2; ++p) { // UFC 4: two players on one screen
             std::string current;
             {
                 std::lock_guard lk{BbSettings::PortsMutex()};
@@ -581,7 +585,7 @@ void Menu() {
                 if (guid == current) label = text;
             }
             char title[32];
-            std::snprintf(title, sizeof title, "%s %d", BbSettings::MenuText("Port", "Порт"), p + 1);
+            std::snprintf(title, sizeof title, "%s %d", BbSettings::MenuText("Player", "Игрок"), p + 1);
             if (ImGui::BeginCombo(title, label.c_str())) {
                 if (ImGui::Selectable(p == 0 ? BbSettings::MenuText("(first / last used)", "(первый / последний использованный)") : BbSettings::MenuText("(none)", "(нет)"), current.empty())) {
                     std::lock_guard lk{BbSettings::PortsMutex()};
@@ -601,20 +605,19 @@ void Menu() {
         if (changed) {
             BbSettings::Save();
         }
-        ImGui::TextDisabled("%s", BbSettings::MenuText("Ports 2-4 log in as Player 2-4 while their gamepad is connected",
-                                                 "Порты 2-4 входят как Player 2-4, пока подключён их геймпад"));
+        ImGui::TextDisabled("%s", BbSettings::MenuText("Player 2 joins while their controller is connected",
+                                                 "Игрок 2 участвует, пока подключён его геймпад"));
     }
 
-    ImGui::SeparatorText(BbSettings::MenuText("UFC4MONS — Conquistas & Cheats Offline",
-                                              "UFC4MONS — Conquistas & Cheats Offline"));
+    ImGui::SeparatorText(BbSettings::MenuText("Trophies and Career", "Трофеи и карьера"));
     if (&ufc4_trophies_unlocked_count) {
         const unsigned cnt = ufc4_trophies_unlocked_count();
-        ImGui::Text("Conquistas locais: %u / 28 (Online -> Offline: ATIVO)", cnt);
+        ImGui::Text(BbSettings::MenuText("Local trophies: %u of 28", "Локальные трофеи: %u из 28"), cnt);
         if (&ufc4_trophies_list_unlocked && cnt > 0) {
             int32_t ids[64];
             const int n = ufc4_trophies_list_unlocked(ids, 64);
             if (n > 0) {
-                std::string list = "Desbloqueadas: ";
+                std::string list = BbSettings::MenuText("Unlocked: ", "Получены: ");
                 for (int i = 0; i < n && i < 12; ++i) {
                     if (i > 0) list += ", ";
                     list += "#" + std::to_string(ids[i]);
@@ -624,8 +627,8 @@ void Menu() {
             }
         }
     }
-    ImGui::TextDisabled("Cheats Carreira (CAREERSAVE0): disponiveis na aba Trofeus/Cheats do Launcher");
-    ImGui::TextDisabled("Runtime: Native Linux (PGO + LTO + UFC-89/90/91)");
+    ImGui::TextDisabled("%s", BbSettings::MenuText("Career cheats are in the launcher (Trophies/Cheats tab).",
+                                                   "Читы карьеры — в лаунчере (вкладка трофеев и читов)."));
 
     ImGui::SeparatorText(BbSettings::MenuText("Other", "Прочее"));
     Checkbox(BbSettings::MenuText("FPS counter in corner", "Счётчик FPS в углу"), s.show_fps);
@@ -662,8 +665,8 @@ void Menu() {
         quit_armed = false;
     }
     ImGui::SameLine();
-    ImGui::TextDisabled("%s", BbSettings::MenuText("Settings are saved to bbport.ini",
-                                             "Настройки сохраняются в bbport.ini"));
+    ImGui::TextDisabled("%s", BbSettings::MenuText("Settings are saved automatically",
+                                             "Настройки сохраняются автоматически"));
     ImGui::End();
     if (!keep_open) {
         SetOpen(false);
@@ -713,7 +716,8 @@ void TextPrompt() {
     ImGui::Separator();
     ImGui::Text("%s_", text.c_str());
     ImGui::Separator();
-    ImGui::TextUnformatted("Keyboard: type, Backspace = delete, Enter = OK, Esc = cancel");
+    ImGui::TextUnformatted(BbSettings::MenuText("Keyboard: type, Backspace = delete, Enter = OK, Esc = cancel",
+                                                "Клавиатура: ввод, Backspace = удалить, Enter = OK, Esc = отмена"));
     ImGui::End();
 }
 
@@ -783,6 +787,9 @@ void Init(const Vulkan::Instance& instance, vk::Format format, u32 image_count) 
         std::printf("Overlay: ImGui Vulkan backend init failed\n");
         ImGui::DestroyContext();
         return;
+    }
+    if (std::getenv("BB_MENU_OPEN")) { // tests: the menu open from the start
+        SetOpen(true);
     }
     initialized = true;
     std::printf("Overlay: menu ready (Insert or L3+R3)\n");
@@ -922,7 +929,7 @@ static void DrawTrophyToast(vk::Extent2D extent) {
                      ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoSavedSettings);
     ImGui::TextColored(ImVec4(0.95f, 0.78f, 0.25f, 1.0f), "UFC4MONS");
     ImGui::SameLine();
-    ImGui::Text("Trofeu #%d desbloqueado", id);
+    ImGui::Text(BbSettings::MenuText("Trophy #%d unlocked", "Трофей №%d получен"), id);
     ImGui::End();
 }
 
