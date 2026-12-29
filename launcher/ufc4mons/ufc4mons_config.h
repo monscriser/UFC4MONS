@@ -484,8 +484,6 @@ inline std::map<std::string, std::string> BuildRuntimeEnv(const Config& cfg,
     env["BB_BP5264"] = cfg.early_z_5264 ? "1" : "0";
     env["BB_GPU_WRITE_TWINS"] = "0";
     env["BB_ALPHA_TO_MASK"] = "1";
-    env["UFC4_DLC_UNLOCK"] = "0";
-    env["UFC4_VANITY_UNLOCK"] = "0";
 
     env["BB_WRITE_STEP"] = cfg.write_step ? "1" : "0";
     env["BB_WRITE_WINDOW"] = (cfg.write_step && cfg.write_window) ? "1" : "0";

@@ -2,7 +2,6 @@
 /* UFC 4 additions, linked normally in a full build or into the measured donor's
  * identified call sites by tools/link_runtime_extension.py. No generic success stubs.
  * PftFlag mirrors shadPS4 app_content.cpp's explicitly logged compatibility stub.
- * It does not mount DLC, return entitlements, or alter license data.
  */
 #ifndef _POSIX_C_SOURCE
 #define _POSIX_C_SOURCE 200809L
@@ -16,6 +15,8 @@
 
 #define GUEST __attribute__((sysv_abi))
 #define U4_TIME_ABI GUEST
+unsigned char *runtime_guest_image;
+size_t runtime_guest_image_size;
 #include "ufc4_time.h"
 #include "ufc4_file_diag.c"
 extern uintptr_t runtime_kernel_resolve(const char *name);
@@ -32,6 +33,9 @@ uintptr_t ufc4_kernel_lookup(const void *table,size_t count,const char *name) {
 #include "ufc4_savedata.c"
 #include "ufc4_dialog.c"
 #include "ufc4_net.c"
+#if !defined(UFC4_DONOR_V015) && !defined(UFC4_EXTENSION_TEST)
+#include "ufc4_addcont.c"
+#endif
 extern uintptr_t bbgpu_resolve(const char *name);
 extern uint64_t platform_monotonic_ns(void);
 extern int platform_sleep_ns(uint64_t ns);

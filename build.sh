@@ -107,6 +107,8 @@ if [[ ${1:-} == --test ]]; then
     out/deterministic-fp-test
     "$CC" -std=c11 -D_GNU_SOURCE -O2 -g -Wall -Wextra -Werror -I. -Isrc tests/test_content.c src/runtime_content.c -o out/content-test
     out/content-test
+    "$CC" -std=c11 -O2 -g -Wall -Wextra -Werror -pthread -I. -Isrc tests/test_addon.c src/platform/platform_posix.c -o out/addon-test
+    out/addon-test
     "$CC" -std=c11 -O2 -g -Wall -Wextra -Werror -pthread -I. -Isrc tests/test_eventflag.c "${runtime[@]}" out/libatrac9.a -lm -lZydis "${gpu[@]}" "${libraries[@]}" -o out/eventflag-test
     out/eventflag-test
     # ufc3 online: the PS4 network ABI (without the local server) and the Blaze/EASO server.

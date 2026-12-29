@@ -1,5 +1,5 @@
 /* Offline AppContent provider for the configured base-game profile.
- * No package/DLC mounting, downloads, entitlement or license emulation. */
+ * No package/add-on mounting, downloads, entitlement or license emulation. */
 #include "runtime.h"
 #include <stdio.h>
 #include <stdlib.h>

@@ -177,8 +177,6 @@ class Launcher:Form {
   info.EnvironmentVariables["BB_BP5240"]="1";
   info.EnvironmentVariables["BB_GC_STALE_SECONDS"]="60";
   info.EnvironmentVariables["BB_PREP_WORKERS"]="4";
-  info.EnvironmentVariables["UFC4_DLC_UNLOCK"]="0";
-  info.EnvironmentVariables["UFC4_VANITY_UNLOCK"]="0";
   running=Process.Start(info);
   if(p.minimize)WindowState=FormWindowState.Minimized;
   Invalidate();

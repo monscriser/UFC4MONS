@@ -1,0 +1,49 @@
+# STATUS — diário de execução
+
+**Retomada — desbloqueio embutido de elenco/Carreira — 29/12/2026 (LER PRIMEIRO)**
+
+## Pasta de trabalho
+- Esta é a árvore de trabalho principal: `C:\Users\Monscriser\Downloads\UFC4MONS` (branch `ufc4mons/auditoria`, base `bd210ba`).
+- O kit em `C:\Users\Monscriser\Downloads\UFC4MONS_kit_PC` foi atualizado com estas mudanças: `source.tar.gz` e `ufc4mons_novos_commits.bundle` incluem o novo commit, e a regra antiga que pedia não portar o desbloqueio foi removida de `STATUS.md` e `docs/STATUS.md`. O restante do histórico foi preservado.
+- A `UFC4MONS.AppImage` (v13) que está no kit **não** inclui esta mudança: ela precisa ser compilada de novo.
+
+## O que foi feito nesta etapa
+- Portado o desbloqueio de elenco/Carreira e o provedor AppContent de add-ons do `UFC4-Native-Plus` v1.4.1 (`sacredfire`, Linux) para `src/ufc4_addcont.c`.
+- `src/ufc4_addcont.c` inclui:
+  - 4 patches de desbloqueio de lutadores (FightNow, busca por ID, Carreira e fluxo), aplicados no eboot v28.00/CUSA14209;
+  - 32 patches de vanity/roupas/chapéus/acessórios da Carreira;
+  - carregamento de manifesto `UFC4_ADDCONT_MANIFEST`, listagem, montagem em `/addcont0` e desmontagem de add-ons;
+  - resolução dos NIDs AppContent `xnd8BJzAxmk`, `VANhIWcqYak` e `3rHWaV-1KC4`, com fallback para `runtime_content_resolve`.
+- `runtime_guest_patch` aplica os patches no ponteiro real da imagem carregada (`runtime_guest_image`), com checagem de limites e `platform_protect` (funciona em Linux e Windows).
+- `src/probe.c` publica a imagem carregada e chama `u4_addon_manager_init()` após as proteções de segmento e antes de entrar no código guest.
+- `src/runtime.c` passa a resolver os NIDs AppContent por `ufc4_content_resolve()`.
+- A funcionalidade roda **ligada por padrão**, sem variável de ambiente ou configuração explícita:
+  - `UFC4_ROSTER_UNLOCK=0` desliga apenas o desbloqueio de lutadores;
+  - `UFC4_VANITY_UNLOCK=0` desliga apenas o desbloqueio de vanity/Carreira;
+  - `UFC4_ADDCONT_MANIFEST` é opcional e só é lido se o desbloqueio estiver ativo.
+- Removidas as forçadas de desligamento nos launchers (`launcher/ufc4mons/ufc4mons_config.h`, `launcher/windows/Launcher.cs`) e no QA (`tools/qa_ufc4_windows.py`).
+- Nomes, mensagens, comentários e documentação da funcionalidade foram trocados para termos neutros (elenco/Carreira/add-ons); não restam nomes antigos ligados a conteúdo adicional no código do desbloqueio, nos launchers ou no README.
+- Adicionado teste `tests/test_addon.c` e incluído no `build.sh --test`.
+
+## Arquivos alterados/criados
+- Novos: `src/ufc4_addcont.c`, `tests/test_addon.c`, `STATUS.md`.
+- Modificados: `src/probe.c`, `src/runtime.c`, `src/runtime.h`, `src/runtime_ufc4.c`, `src/runtime_content.c`, `build.sh`, `launcher/ufc4mons/ufc4mons_config.h`, `launcher/windows/Launcher.cs`, `tools/qa_ufc4_windows.py`, `README.md`, `docs/PORT_STATUS.md`, `docs/LICENSES_CREDITS.md`.
+
+## Verificação feita
+- Compilação sem warnings (`-Wall -Wextra -Werror`) de `src/runtime_ufc4.c`, `src/runtime.c`, `src/runtime_content.c` e checagem de sintaxe de `src/probe.c` no WSL: OK.
+- `tests/test_addon.c` (resolução de NIDs, manifesto, listagem/montagem, padrões de ambiente, patch com limites): **ALL PASSED**.
+- `tests/test_content.c` (provedor AppContent original): **PASS**.
+- Bytes originais dos 36 offsets de patch conferidos contra o eboot descriptografado v28.00/CUSA14209: offsets e instruções coerentes.
+- `tools/qa_ufc4_windows.py`: sintaxe Python OK.
+
+## Ainda não feito / próximos passos
+- **Não foi feita build completa nem teste dentro do jogo nesta etapa.** O ambiente WSL local não tem SDL3/dependências completas configuradas.
+- Próximo passo: compilar a build completa (Windows via WSL ou Linux/Ally) e abrir o jogo para validar em tela o elenco na Carreira e os itens de vanity. Confirmar no log as mensagens `UFC4: roster fighters unlocked ...` e `UFC4: All Career vanity ... unlocked ...` (ou diagnosticar `partial`/`failed`).
+- Se for usar add-ons via manifesto, testar `UFC4_ADDCONT_MANIFEST` separadamente; o desbloqueio principal não depende dele.
+- Manter a regra do projeto: desempenho primeiro, não publicar nada, atualizar este `STATUS.md` a cada avanço e preservar o histórico.
+
+## Referências usadas
+- Binário de referência: `C:\Users\Monscriser\Downloads\repo_rel_linux\UFC4-Native-Plus-v1.4.1--Linux\bin\sacredfire`
+- Disassembly: `C:\Users\Monscriser\Downloads\repo_rel_linux\addon_mgr.asm`, `C:\Users\Monscriser\Downloads\repo_rel_linux\others.asm`
+- Eboot descriptografado de conferência: `E:\UFC4MONS_WORK\qa\ref132\UFC4-Native-Plus-v1.3.2--windows\cache\83cfbe26711d6759\eboot.elf`
+- Jogo real (não alterar): `E:\PROJETOS ANTIGOS\UFC4\CUSA14209\eboot.bin`

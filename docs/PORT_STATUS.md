@@ -11,7 +11,7 @@
 ## Known gaps
 
 - Full Career/campaign completion has not been validated.
-- Every fighter, arena, DLC, and extended sessions have not been tested.
+- Every fighter, arena, add-on content, and extended sessions have not been tested.
 - The base source documentation and build flow still need UFC 4-specific cleanup before a community-ready release.
 - The exact tested game edition/update and supported hardware matrix need to be published from reproducible local metadata.
 
