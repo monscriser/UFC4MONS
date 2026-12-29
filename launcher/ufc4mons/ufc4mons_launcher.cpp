@@ -666,10 +666,20 @@ int main(int argc, char** argv) {
                     true, [&](int) { cfg.fullscreen = !cfg.fullscreen; SaveConfigAtomic(cfg); }
                 });
                 rows.push_back({
-                    L(cfg.language, "Resolucao interna", "Internal resolution", "Resolucion interna"),
+                    L(cfg.language, "Resolucao da cena 3D", "3D scene resolution", "Resolucion de la escena 3D"),
+                    cfg.scene_1080p ? L(cfg.language, "1920x1080 (PS4 Pro)", "1920x1080 (PS4 Pro)", "1920x1080 (PS4 Pro)")
+                                    : L(cfg.language, "1600x900 (PS4 base)", "1600x900 (base PS4)", "1600x900 (PS4 base)"),
+                    L(cfg.language, "1080p nativo real, ou 900p como no PS4 base (mais FPS, menos nitidez).",
+                      "Real native 1080p, or 900p as on a base PS4 (more FPS, less sharp).",
+                      "1080p nativo real, o 900p como en PS4 base (mas FPS, menos nitidez)."),
+                    true, [&](int) { cfg.scene_1080p = !cfg.scene_1080p; SaveConfigAtomic(cfg); }
+                });
+                rows.push_back({
+                    L(cfg.language, "Resolucao de saida", "Output resolution", "Resolucion de salida"),
                     std::to_string(cfg.internal_width) + "x" + std::to_string(cfg.internal_height),
-                    L(cfg.language, "Meta UFC4MONS: 1920x1080 nativo sem upscaling.",
-                      "UFC4MONS target: 1920x1080 native.", "Meta UFC4MONS: 1920x1080 nativo."),
+                    L(cfg.language, "Tamanho da janela e da interface; a cena 3D tem a opcao acima.",
+                      "Size of the window and the interface; the 3D scene has the option above.",
+                      "Tamano de la ventana y la interfaz; la escena 3D tiene la opcion de arriba."),
                     true, [&](int d) {
                         if (cfg.internal_height == 1080) { cfg.internal_width = 1280; cfg.internal_height = 720; }
                         else { cfg.internal_width = 1920; cfg.internal_height = 1080; }
@@ -778,6 +788,15 @@ int main(int argc, char** argv) {
                       "Enables hardware DCC on 4x MSAA render targets (-1.3 ms P99 on Ally).",
                       "Activa compresion DCC en hardware en 4x MSAA."),
                     true, [&](int) { cfg.radv_dcc_opt = !cfg.radv_dcc_opt; SaveConfigAtomic(cfg); }
+                });
+                rows.push_back({
+                    L(cfg.language, "Shaders com MAD fundido", "Fused MAD shaders", "Shaders con MAD fusionado"),
+                    cfg.fused_mad ? L(cfg.language, "Ativado", "Enabled", "Activado")
+                                  : L(cfg.language, "Desativado", "Disabled", "Desactivado"),
+                    L(cfg.language, "Experimental: uma instrucao por MAD do PS4 (~1% de FPS). Trocar refaz o cache de shaders.",
+                      "Experimental: one instruction per PS4 mad (~1% FPS). Changing it rebuilds the shader cache.",
+                      "Experimental: una instruccion por MAD de PS4 (~1% FPS). Cambiarlo rehace la cache de shaders."),
+                    true, [&](int) { cfg.fused_mad = !cfg.fused_mad; SaveConfigAtomic(cfg); }
                 });
                 rows.push_back({
                     "RDNA3 Wave32 (BB_WAVE32_GFX)",

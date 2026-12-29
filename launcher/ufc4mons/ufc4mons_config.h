@@ -78,6 +78,8 @@ struct Config {
     bool driver_pipeline_cache = true;// BB_DRIVER_PIPELINE_CACHE=1 (GNSB UFC-90)
     bool parallel_warmup = true;      // BB_PARALLEL_WARMUP=1 + BB_BACKGROUND_WARMUP=1 (GNSB UFC-90)
     bool radv_dcc_opt = true;         // BB_RADV_DCC_OPT=1 + RADV_PERFTEST=dccmsaa (+6.3% 1% low, -1.32 ms P99)
+    bool scene_1080p = true;          // BB_NEO=1: the 3D scene at 1920x1080 (PS4 base mode draws it at 1600x900)
+    bool fused_mad = false;           // BB_FUSED_MAD=1: one instruction per GCN mad in pixel/compute shaders
     bool wave32_gfx = false;          // BB_WAVE32_GFX=1 (RDNA3 opt-in, best P99)
     bool early_z_5264 = false;        // BB_BP5264=1 (shadPS4 #5264 opt-in)
     int prep_workers = 2;             // 240s Ally 20W record: 7.42 us/draw, 42.09 1% low, 97.7% GPU
@@ -233,6 +235,8 @@ inline bool SaveConfigAtomic(const Config& cfg) {
       << "driver_pipeline_cache=" << (cfg.driver_pipeline_cache ? 1 : 0) << "\n"
       << "parallel_warmup=" << (cfg.parallel_warmup ? 1 : 0) << "\n"
       << "radv_dcc_opt=" << (cfg.radv_dcc_opt ? 1 : 0) << "\n"
+      << "scene_1080p=" << (cfg.scene_1080p ? 1 : 0) << "\n"
+      << "fused_mad=" << (cfg.fused_mad ? 1 : 0) << "\n"
       << "wave32_gfx=" << (cfg.wave32_gfx ? 1 : 0) << "\n"
       << "early_z_5264=" << (cfg.early_z_5264 ? 1 : 0) << "\n"
       << "prep_workers=" << cfg.prep_workers << "\n"
@@ -301,6 +305,8 @@ inline Config LoadConfig() {
         else if (k == "driver_pipeline_cache") cfg.driver_pipeline_cache = as_int(1) != 0;
         else if (k == "parallel_warmup") cfg.parallel_warmup = as_int(1) != 0;
         else if (k == "radv_dcc_opt") cfg.radv_dcc_opt = as_int(1) != 0;
+        else if (k == "scene_1080p") cfg.scene_1080p = as_int(1) != 0;
+        else if (k == "fused_mad") cfg.fused_mad = as_int(0) != 0;
         else if (k == "wave32_gfx") cfg.wave32_gfx = as_int(0) != 0;
         else if (k == "early_z_5264") cfg.early_z_5264 = as_int(0) != 0;
         else if (k == "prep_workers") cfg.prep_workers = as_int(2);
@@ -339,7 +345,8 @@ inline std::map<std::string, std::string> BuildRuntimeEnv(const Config& cfg,
     env["BB_CONFIG"] = (WritableBaseDir() / "ufc4.ini").string();
     env["BB_USER_DIR"] = user_dir.string();
     env["BB_GPU_USER_DIR"] = user_dir.string();
-    env["BB_NEO"] = "0";
+    env["BB_NEO"] = cfg.scene_1080p ? "1" : "0";
+    env["BB_FUSED_MAD"] = cfg.fused_mad ? "1" : "0";
     env["BB_HEAP_HOOKS"] = "0";
     env["BB_HEAP_SITES"] = "0";
     env["BB_FREE_CHECK"] = "0";

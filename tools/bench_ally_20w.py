@@ -15,7 +15,8 @@ from pathlib import Path
 BASE_DIR = Path("/home/monscriser/.local/share/UFC4MONS")
 CACHE_DIR = BASE_DIR / "cache/CUSA14209"
 GAME_DIR = Path("/home/monscriser/Games/CUSA14209")
-QA_USER_DIR = BASE_DIR / "user_qa"
+# BB_QA_USER: another profile, for a shader cache of its own ("user_qa" shares the player's).
+QA_USER_DIR = BASE_DIR / os.environ.get("BB_QA_USER", "user_qa")
 MAIN_USER_DIR = BASE_DIR / "user"
 MEAS_DIR = BASE_DIR / "measurements"
 
@@ -195,6 +196,21 @@ PRESETS = {
         "BB_PREP_WORKERS": "2",
         "BB_TIMER_SLEEP": "1", "BB_TIMER_SPIN_US": "0",
         "BB_PIPE_SPIN_US": "0", "BB_GPU_SPIN_US": "0", "BB_RECORD_SPIN_US": "0",
+        "BB_BP5264": "0",
+        "BB_INTERNAL_WIDTH": "1920", "BB_INTERNAL_HEIGHT": "1080",
+    },
+    # What the launcher starts by default: real 1080p and DCC.
+    "N2_release": {
+        "BB_NEO": "1", "BB_FUSED_MAD": "0",
+        "BB_WRITE_WINDOW": "1", "BB_WRITE_WINDOW_MAX_BYTES": "256", "BB_WRITE_STEP": "1",
+        "BB_READBACK_LINEAR_ONLY": "s", "BB_DEFERRED_READBACK": "1",
+        "BB_DRIVER_PIPELINE_CACHE": "1", "BB_PARALLEL_WARMUP": "1", "BB_BACKGROUND_WARMUP": "1",
+        "BB_HONEST_LABELS": "1",
+        "BB_PREUPLOAD": "0", "BB_COPY_THREADS": "1",
+        "BB_PREP_WORKERS": "2",
+        "BB_TIMER_SLEEP": "1", "BB_TIMER_SPIN_US": "0",
+        "BB_PIPE_SPIN_US": "0", "BB_GPU_SPIN_US": "0", "BB_RECORD_SPIN_US": "0",
+        "BB_RADV_DCC_OPT": "1", "RADV_PERFTEST": "dccmsaa",
         "BB_BP5264": "0",
         "BB_INTERNAL_WIDTH": "1920", "BB_INTERNAL_HEIGHT": "1080",
     },
