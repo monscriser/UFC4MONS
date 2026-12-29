@@ -848,7 +848,6 @@ int main(int argc, char** argv) {
                     T(Text::SceneResolutionDesc),
                     true, [&](int) { cfg.scene_1080p = !cfg.scene_1080p; SaveConfigAtomic(cfg); }
                 });
-                // Read again twice a second: the in-game menu may have changed it.
                 static int aniso16 = ReadGameSetting("aniso16");
                 static int antialiasing = ReadGameSetting("antialiasing", kAntiAliasingDefault);
                 static Uint64 settings_read = 0;
@@ -875,6 +874,13 @@ int main(int argc, char** argv) {
                                       : T(Text::GameOwn),
                     T(Text::TextureFilterDesc),
                     true, [&](int) { if (WriteGameSetting("aniso16", !aniso16)) aniso16 = !aniso16; }
+                });
+                static int show_fps = ReadGameSetting("show_fps");
+                rows.push_back({
+                    T(Text::FpsCounter),
+                    show_fps ? T(Text::Enabled) : T(Text::AntiAliasingOff),
+                    T(Text::FpsCounterDesc),
+                    true, [&](int) { if (WriteGameSetting("show_fps", !show_fps)) show_fps = !show_fps; }
                 });
                 rows.push_back({
                     T(Text::OutputResolution),
@@ -1012,8 +1018,8 @@ int main(int argc, char** argv) {
                     T(Text::AbPresetDesc),
                     true, [&](int d) {
                         int p = cfg.measure_preset + (d < 0 ? -1 : 1);
-                        if (p < 1) p = 7;
-                        if (p > 7) p = 1;
+                        if (p < 1) p = 8;
+                        if (p > 8) p = 1;
                         cfg.measure_preset = p; SaveConfigAtomic(cfg);
                     }
                 });
@@ -1118,6 +1124,26 @@ int main(int argc, char** argv) {
                                     (SDL_GetGamepadName(pads[0]) ? SDL_GetGamepadName(pads[0]) : "Gamepad") + ")"),
                     T(Text::GamepadsDesc),
                     false, [&](int) { scan_pads(); }
+                });
+                static std::string player2 = ReadGameText("port.2");
+                std::vector<std::pair<std::string, std::string>> choices{{"", T(Text::Player2PadNone)}};
+                for (SDL_Gamepad* g : pads) {
+                    char guid[33];
+                    SDL_GUIDToString(SDL_GetGamepadGUIDForID(SDL_GetGamepadID(g)), guid, sizeof guid);
+                    const char* name = SDL_GetGamepadName(g);
+                    choices.emplace_back(guid, name ? name : "Gamepad");
+                }
+                size_t chosen = 0;
+                while (chosen < choices.size() && choices[chosen].first != player2) ++chosen;
+                rows.push_back({
+                    T(Text::Player2Pad),
+                    chosen < choices.size() ? choices[chosen].second : player2.substr(0, 8), // not connected now
+                    T(Text::Player2PadDesc),
+                    true, [&, choices, chosen](int d) {
+                        const size_t n = choices.size();
+                        const size_t next = chosen >= n ? 0 : (chosen + (d < 0 ? n - 1 : 1)) % n;
+                        if (WriteGameText("port.2", choices[next].first)) player2 = choices[next].first;
+                    }
                 });
                 rows.push_back({
                     T(Text::Rumble),

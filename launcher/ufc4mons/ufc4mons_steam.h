@@ -4,6 +4,7 @@
 
 #include "ufc4mons_i18n.h"
 
+#include <strings.h>
 #include <algorithm>
 #include <cstdint>
 #include <cstdlib>
@@ -222,8 +223,15 @@ inline std::string AddToSteamLinux(const fs::path& exe_dir,
 
         bool replaced = false;
         for (auto& existing : entries) {
-            auto it = existing.strings.find("AppName");
-            if (it != existing.strings.end() && it->second == app_name) {
+            // Steam writes some keys back in lower case ("appname"). A shortcut of the same name to
+            // another program (another way to run the game) is the player's: kept.
+            std::string name, exe;
+            for (const auto& [key, value] : existing.strings) {
+                if (strcasecmp(key.c_str(), "AppName") == 0) name = value;
+                if (strcasecmp(key.c_str(), "Exe") == 0) exe = value;
+            }
+            if (name == app_name && (exe == exe_quoted || exe.find("UFC4MONS") != std::string::npos ||
+                                     exe.find("ufc4mons") != std::string::npos)) {
                 existing = entry;
                 replaced = true;
                 break;

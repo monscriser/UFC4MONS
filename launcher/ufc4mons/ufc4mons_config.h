@@ -4,6 +4,7 @@
 
 #include "ufc4mons_i18n.h"
 
+#include <cctype>
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -46,10 +47,11 @@ enum class MeasurePreset : int {
     C30_Timing = 5,
     D720_Diag = 6,
     B3_EarlyZ = 7,
+    Play = 8, ///< the player's own settings, only recorded
 };
 
 struct Config {
-    int schema_version = 1;
+    int schema_version = 2;
     int language = kLangAuto; // Language in ufc4mons_i18n.h
     std::string game_dir;
     std::string runtime_path; // optional override; auto-detected beside launcher if empty
@@ -58,7 +60,7 @@ struct Config {
     int internal_width = 1920;
     int internal_height = 1080;
     bool fullscreen = true;
-    int fps_limit = 60; // 0 = uncapped, 30 = fallback, 60 = target
+    int fps_limit = 0; // 0 = uncapped, 30 = fallback, 60
     int graphics_preset = 3; // High
     int texture_quality = 2;
     int shadow_quality = 2;
@@ -96,7 +98,7 @@ struct Config {
 #else
     bool measurement_mode = true;
 #endif
-    int measure_preset = static_cast<int>(MeasurePreset::B1_Opt);
+    int measure_preset = static_cast<int>(MeasurePreset::Play);
     std::string tdp_label = "25W";
 };
 
@@ -151,13 +153,12 @@ inline fs::path ConfigFilePath() {
     return WritableBaseDir() / "ufc4mons_config.ini";
 }
 
-/// Settings the in-game menu writes too (BB_CONFIG, gpu/shim/bbport_settings.cpp).
+/// Settings the game reads itself (BB_CONFIG, gpu/shim/bbport_settings.cpp).
 inline fs::path GameSettingsPath() {
     return WritableBaseDir() / "ufc4.ini";
 }
 
-/// Options kept only in the game's settings file, so the launcher and the in-game menu always
-/// show the same choice: "aniso16" (forced 16x filtering; 0: the game's own) and "antialiasing"
+/// Options kept only in the game's settings file: "aniso16" (forced 16x filtering; 0: the game's own) and "antialiasing"
 /// (BbSettings::AntiAliasing: 0 MSAA 4x, 1 MSAA 2x, 2 SMAA, 3 FXAA, 4 off).
 inline int ReadGameSetting(const std::string& key, int fallback = 0) {
     std::ifstream f(GameSettingsPath());
@@ -171,7 +172,7 @@ inline int ReadGameSetting(const std::string& key, int fallback = 0) {
     return value;
 }
 
-inline bool WriteGameSetting(const std::string& key, int value) {
+inline bool WriteGameText(const std::string& key, const std::string& value) {
     const fs::path path = GameSettingsPath();
     std::string out, line;
     {
@@ -182,7 +183,7 @@ inline bool WriteGameSetting(const std::string& key, int value) {
             }
         }
     }
-    out += key + "=" + std::to_string(value) + "\n";
+    out += key + "=" + value + "\n";
     std::error_code ec;
     fs::create_directories(path.parent_path(), ec);
     const fs::path tmp = path.string() + ".launcher.tmp";
@@ -196,6 +197,22 @@ inline bool WriteGameSetting(const std::string& key, int value) {
     }
     fs::rename(tmp, path, ec);
     return !ec;
+}
+
+inline bool WriteGameSetting(const std::string& key, int value) {
+    return WriteGameText(key, std::to_string(value));
+}
+
+/// The same file, a text value ("port.2": the GUID of player 2's controller; empty: none).
+inline std::string ReadGameText(const std::string& key) {
+    std::ifstream f(GameSettingsPath());
+    std::string line, value;
+    while (std::getline(f, line)) {
+        if (line.rfind(key + "=", 0) == 0) {
+            value = line.substr(key.size() + 1);
+        }
+    }
+    return value;
 }
 
 inline constexpr int kAntiAliasingCount = 5;
@@ -317,6 +334,7 @@ inline Config LoadConfig() {
         cfg.game_dir = AutoDetectGameDir();
         return cfg;
     }
+    int schema = 1;
     std::string line;
     while (std::getline(f, line)) {
         if (!line.empty() && line.back() == '\r') {
@@ -337,7 +355,8 @@ inline Config LoadConfig() {
         else if (k == "internal_width") cfg.internal_width = as_int(1920);
         else if (k == "internal_height") cfg.internal_height = as_int(1080);
         else if (k == "fullscreen") cfg.fullscreen = as_int(1) != 0;
-        else if (k == "fps_limit") cfg.fps_limit = as_int(60);
+        else if (k == "schema_version") schema = as_int(1);
+        else if (k == "fps_limit") cfg.fps_limit = as_int(0);
         else if (k == "graphics_preset") cfg.graphics_preset = as_int(3);
         else if (k == "texture_quality") cfg.texture_quality = as_int(2);
         else if (k == "shadow_quality") cfg.shadow_quality = as_int(2);
@@ -371,6 +390,15 @@ inline Config LoadConfig() {
     if (cfg.game_dir.empty()) {
         cfg.game_dir = AutoDetectGameDir();
     }
+    if (schema < 2) {
+        // Measuring replaced the player's settings by a preset's (no FPS limit, no timer spin): now
+        // it only records them, and those two are the defaults.
+        cfg.measurement_mode = true;
+        cfg.measure_preset = static_cast<int>(MeasurePreset::Play);
+        if (cfg.fps_limit == 60) cfg.fps_limit = 0;
+        if (cfg.timer_spin_us == 200) cfg.timer_spin_us = 0;
+    }
+    cfg.schema_version = 2;
     return cfg;
 }
 
@@ -383,6 +411,7 @@ inline const char* PresetName(MeasurePreset p) {
     case MeasurePreset::C30_Timing: return "C30_timing";
     case MeasurePreset::D720_Diag: return "D720_diag";
     case MeasurePreset::B3_EarlyZ: return "B3_earlyz";
+    case MeasurePreset::Play: return "jogo";
     default: return "custom";
     }
 }
@@ -455,13 +484,13 @@ inline std::map<std::string, std::string> BuildRuntimeEnv(const Config& cfg,
     env["BB_GUEST_MXCSR"] = cfg.guest_mxcsr ? "1" : "0";
     env["BB_BP5240"] = cfg.bp5240_first_page ? "1" : "0";
     env["BB_DEPTH_COLOR_ALWAYS"] = cfg.depth_as_color_reuse ? "0" : "1";
-    if (cfg.prep_workers >= 0) {
-        env["BB_PREP_WORKERS"] = std::to_string(cfg.prep_workers);
-    }
+    // 2: as measured at 20 W on the ROG Ally (4 take CPU time and power from the rest).
+    env["BB_PREP_WORKERS"] = std::to_string(cfg.prep_workers >= 0 ? cfg.prep_workers : 2);
 
     if (cfg.measurement_mode && !run_dir.empty()) {
         env["BB_FRAME_STATS"] = "1";
         env["BB_FRAME_LOG"] = (run_dir / "frames.csv").string();
+        env["BB_BIG_UPLOAD_LOG"] = "1"; // large allocations and texture uploads (stutters)
         const auto preset = static_cast<MeasurePreset>(cfg.measure_preset);
         if (preset == MeasurePreset::A_Control) {
             env["BB_FPS_LIMIT"] = "0";
@@ -619,7 +648,37 @@ inline void RunLinuxTelemetryLoop(const fs::path& telem_csv, std::atomic<bool>& 
         }
     }
     std::ofstream out(telem_csv, std::ios::trunc);
-    out << "t_s,gpu_busy_pct,vram_used_MiB,gtt_used_MiB,gtt_total_MiB,temp_mC,power_uW\n";
+    // Clocks, limits and memory: the reason of a slow stretch (heat, battery, another program).
+    auto active = [&](const char* file) -> std::string {
+        std::ifstream f(drm_dev / file);
+        for (std::string line; std::getline(f, line);) {
+            if (line.find('*') != std::string::npos) {
+                const auto colon = line.find(':');
+                std::string v = line.substr(colon + 1);
+                std::erase_if(v, [](unsigned char c) { return !std::isdigit(c); });
+                return v;
+            }
+        }
+        return "NA";
+    };
+    auto meminfo = [](const char* key) -> std::string {
+        std::ifstream f("/proc/meminfo");
+        for (std::string line; std::getline(f, line);) {
+            if (line.rfind(key, 0) == 0) {
+                return std::to_string(std::atol(line.c_str() + std::strlen(key)) / 1024);
+            }
+        }
+        return "NA";
+    };
+    fs::path cpu_temp, battery;
+    for (const auto& e : fs::directory_iterator("/sys/class/hwmon", ec)) {
+        if (ReadSysfsOneLine(e.path() / "name") == "k10temp") cpu_temp = e.path() / "temp1_input";
+    }
+    for (const auto& e : fs::directory_iterator("/sys/class/power_supply", ec)) {
+        if (e.path().filename().string().rfind("BAT", 0) == 0) battery = e.path();
+    }
+    out << "t_s,gpu_busy_pct,vram_used_MiB,gtt_used_MiB,gtt_total_MiB,temp_mC,power_uW,"
+           "limit_uW,gpu_hz,fclk_mhz,mclk_mhz,cpu_mC,ram_free_MB,swap_free_MB,battery_pct,battery\n";
     const auto t0 = std::chrono::steady_clock::now();
     while (!stop_flag.load(std::memory_order_relaxed)) {
         const auto dt = std::chrono::duration_cast<std::chrono::seconds>(
@@ -641,7 +700,12 @@ inline void RunLinuxTelemetryLoop(const fs::path& telem_csv, std::atomic<bool>& 
         const std::string temp = hwmon_dir.empty() ? "NA" : ReadSysfsOneLine(hwmon_dir / "temp1_input");
         const std::string pwr = hwmon_dir.empty() ? "NA" : ReadSysfsOneLine(hwmon_dir / "power1_average");
         out << dt << "," << gbusy << "," << vram << "," << gttu << "," << gttt << "," << temp << ","
-            << pwr << "\n";
+            << pwr << "," << ReadSysfsOneLine(hwmon_dir / "power1_cap") << ","
+            << ReadSysfsOneLine(hwmon_dir / "freq1_input") << "," << active("pp_dpm_fclk") << ","
+            << active("pp_dpm_mclk") << "," << ReadSysfsOneLine(cpu_temp) << ","
+            << meminfo("MemAvailable:") << "," << meminfo("SwapFree:") << ","
+            << ReadSysfsOneLine(battery / "capacity") << "," << ReadSysfsOneLine(battery / "status")
+            << "\n";
         out.flush();
         for (int i = 0; i < 10 && !stop_flag.load(std::memory_order_relaxed); ++i) {
             std::this_thread::sleep_for(std::chrono::milliseconds(100));
@@ -755,6 +819,22 @@ inline bool EnsureGamePrepared(const std::string& game_dir, const fs::path& exe_
 #endif
 }
 
+/// Keeps the newest `keep` recordings of played sessions (~40 MB an hour each).
+inline void PruneRecordings(size_t keep) {
+    std::error_code ec;
+    std::vector<fs::path> runs;
+    for (const auto& e : fs::directory_iterator(MeasurementsDir(), ec)) {
+        const std::string name = e.path().filename().string();
+        if (e.is_directory(ec) && name.size() == 20 && name.substr(15) == "_jogo") {
+            runs.push_back(e.path());
+        }
+    }
+    std::sort(runs.begin(), runs.end());
+    for (size_t i = 0; i + keep < runs.size(); ++i) {
+        fs::remove_all(runs[i], ec);
+    }
+}
+
 inline LaunchResult LaunchRuntimeSync(const Config& cfg, const fs::path& runtime_bin) {
     LaunchResult res;
     std::error_code ec;
@@ -774,7 +854,9 @@ inline LaunchResult LaunchRuntimeSync(const Config& cfg, const fs::path& runtime
         char stamp[32];
         std::strftime(stamp, sizeof(stamp), "%Y%m%d-%H%M%S", std::localtime(&now));
         const auto preset_name = PresetName(static_cast<MeasurePreset>(cfg.measure_preset));
-        run_dir = MeasurementsDir() / (std::string(stamp) + "_" + preset_name + "_" + cfg.tdp_label);
+        run_dir = MeasurementsDir() / (std::string(stamp) + "_" + preset_name +
+                                       (preset_name == std::string("jogo") ? "" : "_" + cfg.tdp_label));
+        PruneRecordings(20);
         fs::create_directories(run_dir, ec);
         res.run_dir = run_dir.string();
     }
