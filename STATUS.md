@@ -1,5 +1,13 @@
 # STATUS — diário de execução
 
+**Reconciliação no PC (`E:\UFC4MONS_WORK\source`) — 29/12/2026 (LER PRIMEIRO)**
+- Neste PC a árvore principal é `E:\UFC4MONS_WORK\source` (não `C:\...\Downloads\UFC4MONS`). O jogo único continua em `E:\PROJETOS ANTIGOS\UFC4\CUSA14209`; nada foi duplicado.
+- O ramo `ufc4mons/auditoria` havia divergido sobre `bd210ba`: de um lado `04a4b2a`→`69f614c` (porte do launcher para Windows — preparar/rodar o jogo com `boot-linked.bin`+args, ferramentas Python/PKG/cheats no Windows, lançamento minimizado via `UFC4MONS_MINIMIZED`, `tools/package_ufc4mons_windows.py`, `packaging/windows/ufc4mons-launcher.rc`); de outro `0bcb4b3` (este desbloqueio de elenco/Carreira). O `merge --ff-only` do kit recusaria.
+- Reconciliado por merge `9376987` (`--no-ff`, sem conflito real; `ufc4mons_config.h` auto-merge pela estratégia `ort`). Backups em `backup/pre-merge-elenco` e `backup/pre-launcher-20261229`. Nada foi enviado (sem push); reversível por `git revert -m 1 9376987` ou `git reset --hard backup/pre-merge-elenco`.
+- Verificado após o merge: `src/ufc4_addcont.c` e `tests/test_addon.c` presentes e ligados (`src/runtime_ufc4.c` inclui `ufc4_addcont.c`; `build.sh --test` compila `addon-test`), porte do launcher Windows intacto (`RunProcessWin`/`RunPythonToolWin`), e o desligamento forçado do desbloqueio nos launchers/QA permanece removido. Árvore limpa (só artefatos não rastreados: `out/`, `dist/`, submódulos de `third_party`).
+- **Próxima ação única** (inalterada): build Windows completa (WSL) + abrir o jogo minimizado para validar em tela o elenco na Carreira e os itens de vanity (`UFC4: roster fighters unlocked ...` / `... vanity ... unlocked ...`), e `BB_TROPHY_PREVIEW=11` para o aviso de troféu. Desempenho só no Ally.
+- Observação: o `STATUS.md` desta árvore e o `E:\PROJETOS ANTIGOS\UFC4\STATUS.md` (referenciado pelo `AGENTS.md`) divergiram; consolidá-los é uma pendência a decidir com o usuário.
+
 **Retomada — desbloqueio embutido de elenco/Carreira — 29/12/2026 (LER PRIMEIRO)**
 
 ## Pasta de trabalho
