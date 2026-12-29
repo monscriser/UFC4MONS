@@ -295,9 +295,9 @@ int main(int argc, char** argv) {
             ImGui::EndDisabled();
 
             ImGui::TextColored(kMuted, "%s", L(cfg.language,
-                "F1 ou START + SELECT por 3 s para abrir overlay",
-                "F1 or START + SELECT for 3 s to open overlay",
-                "F1 o START + SELECT por 3 s para abrir overlay"));
+                "As opções em jogo ficam integradas ao próprio menu do UFC 4 (estilo GOW3 Rehooked).",
+                "In-game options live inside UFC 4's native menu (GOW3 Rehooked style).",
+                "Las opciones en juego están integradas en el menú propio de UFC 4 (estilo GOW3 Rehooked)."));
 
             if (!last_status.empty()) {
                 ImGui::Spacing();
