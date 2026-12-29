@@ -334,11 +334,18 @@ static SDL_Gamepad *current_gamepad(void) {
         for (int i=0; want && ids && i<count && pick<0; ++i) if (is_preferred(ids[i],want) && !claimed_by_other_port(ids[i],0)) pick=i;
         if (requested || (((want ? pick<0 : count==0) || port_missing) && rescan_due)) { /* the plain scan found nothing usable */
             last_reinit=now;
+#ifdef _WIN32
             SDL_free(ids); ids=NULL;
             if (gamepad) { SDL_CloseGamepad(gamepad); gamepad=NULL; }
             SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
             if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) { sdl_ready=-1; return NULL; }
             ids=SDL_GetGamepads(&count);
+#else
+            /* On Linux/SDL3, WindowSDL::PollEvents pumps udev hotplug on the window thread;
+             * calling SDL_QuitSubSystem(SDL_INIT_GAMEPAD) from a guest thread races with
+             * udev_monitor_get_fd() and segfaults. Just re-query the current gamepad list. */
+            SDL_free(ids); ids=SDL_GetGamepads(&count);
+#endif
             if (requested) printf("Runtime: controllers re-enumerated on request: %d found\n",count);
             else if (reinits++<3) printf("Runtime: %s; devices re-enumerated: %d found\n",want && pick<0 ? "chosen gamepad not seen" : "no gamepad or a port's controller missing",count);
             for (int i=0; want && ids && i<count && pick<0; ++i) if (is_preferred(ids[i],want)) pick=i;
