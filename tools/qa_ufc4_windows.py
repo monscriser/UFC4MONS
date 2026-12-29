@@ -37,7 +37,7 @@ def watch(pid):
     return bool(seen) and all(seen)
 
 def run(game, duration, wait_trace=False, readback_trace=False, write_step=False, write_window=False,
-        runtime_override=None, window_max_bytes=None):
+        runtime_override=None, window_max_bytes=None, timer_sleep=False):
     if qa.name != 'qa' or root.parent.name != 'ref132' or game in root.parents or root in game.parents:
         raise RuntimeError('Use isolated qa/ref132/<release> and external game')
     if shutil.disk_usage(qa).free < 2**30 or not 245 <= duration <= 300:
@@ -85,6 +85,8 @@ def run(game, duration, wait_trace=False, readback_trace=False, write_step=False
         scenario += f'-write-window-{window_max_bytes}' if window_max_bytes else '-write-window'
     elif write_step:
         scenario += '-write-step'
+    if timer_sleep:
+        scenario += '-timer-sleep'
     if wait_trace:
         scenario += '-wait-trace'
     if readback_trace:
@@ -118,6 +120,11 @@ def run(game, duration, wait_trace=False, readback_trace=False, write_step=False
                 raise RuntimeError('Unexpected BB_WRITE_WINDOW in write-step')
         elif env.get('BB_WRITE_STEP') != '0' or env.get('BB_WRITE_WINDOW') != '0':
             raise RuntimeError('Unexpected write step/window in control')
+        if timer_sleep:
+            env['BB_TIMER_SLEEP']='1'
+            env['BB_TIMER_SPIN_US']='200'
+        else:
+            env.pop('BB_TIMER_SLEEP',None)
         if wait_trace:
             env['BB_WAIT_TRACE']='1'
         else:
@@ -253,4 +260,5 @@ if __name__ == '__main__':
     sys.exit(run(Path(sys.argv[1]).resolve(), int(sys.argv[2]),
                  '--wait-trace' in extra, '--readback-trace' in extra,
                  '--write-step' in extra, '--write-window' in extra,
-                 rt_ovr, int(wmax) if wmax is not None else None))
+                 rt_ovr, int(wmax) if wmax is not None else None,
+                 '--timer-sleep' in extra))

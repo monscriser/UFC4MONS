@@ -8,6 +8,7 @@ param(
     [switch]$WriteStep,
     [switch]$WriteWindow,
     [int]$WriteWindowMaxBytes = 0,
+    [switch]$TimerSleep,
     [string]$Runtime = ''
 )
 $ErrorActionPreference='Stop'
@@ -53,6 +54,7 @@ for($iteration=1;$iteration -le $Repeat;$iteration++){
     $traceArg=if($WaitTrace){" --wait-trace"}elseif($ReadbackTrace){" --readback-trace"}else{""}
     if($WriteWindow){$traceArg += " --write-window"}elseif($WriteStep){$traceArg += " --write-step"}
     if($WriteWindowMaxBytes -gt 0){$traceArg += " --window-max-bytes $WriteWindowMaxBytes"}
+    if($TimerSleep){$traceArg += " --timer-sleep"}
     $expectedRuntime = if($Runtime){(Resolve-Path -LiteralPath $Runtime).Path}else{"$rt\bin\ufc4-runtime.exe"}
     if($Runtime){$traceArg += (' --runtime "' + $expectedRuntime + '"')}
     $process=Start-Process -FilePath $python -WindowStyle Hidden -WorkingDirectory $rt -ArgumentList ('-B "' + $entry + '" "' + $game + '" 255' + $traceArg) -PassThru
