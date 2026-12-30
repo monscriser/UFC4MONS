@@ -7,6 +7,8 @@
 #include "shader_recompiler/runtime_info.h"
 #include "video_core/renderer_vulkan/vk_common.h"
 
+#include <atomic>
+#include <chrono>
 #include <boost/container/small_vector.hpp>
 
 namespace Shader {
@@ -33,7 +35,14 @@ public:
              bool is_compute = false);
     virtual ~Pipeline();
 
+    /// ufc4mons: the driver's compile may still run on a worker (PipelineCache::CompileDeferred): waits for it.
+    /// Called where commands are recorded, so the thread that reads the game's draws goes on meanwhile.
     vk::Pipeline Handle() const noexcept {
+        if (compiling.load(std::memory_order_acquire)) [[unlikely]] {
+            const auto start = std::chrono::steady_clock::now();
+            compiling.wait(true, std::memory_order_acquire);
+            waited_ns += u64(std::chrono::nanoseconds(std::chrono::steady_clock::now() - start).count());
+        }
         return *pipeline;
     }
 
@@ -78,6 +87,15 @@ protected:
     std::array<const Shader::Info*, Shader::MaxStageTypes> stages{};
     bool uses_push_descriptors{};
     bool is_compute;
+    std::atomic<bool> compiling{false};
+    static inline std::atomic<u64> waited_ns{0};
+};
+
+/// How a pipeline object is made: whole; without the driver's compile (Deferred: layouts and serialized
+/// state only); or that compile alone, for the layout of a deferred one.
+struct PipelineBuild {
+    bool defer = false;
+    vk::PipelineLayout layout{};
 };
 
 } // namespace Vulkan

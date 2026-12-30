@@ -26,6 +26,13 @@ bool IsDirectDraw(AmdGpu::PM4ItOpcode opcode) {
            opcode == PM4ItOpcode::DrawIndexAuto;
 }
 
+bool IsIndirectDraw(AmdGpu::PM4ItOpcode opcode) {
+    using AmdGpu::PM4ItOpcode;
+    return opcode == PM4ItOpcode::DrawIndirect || opcode == PM4ItOpcode::DrawIndirectMulti ||
+           opcode == PM4ItOpcode::DrawIndexIndirect || opcode == PM4ItOpcode::DrawIndexIndirectMulti ||
+           opcode == PM4ItOpcode::DrawIndexIndirectCountMulti;
+}
+
 /// Walks the type-3 packets of a command buffer (type-2 padding skipped).
 template <typename Func>
 void ForEachPacket(std::span<const u32> commands, Func&& func) {
@@ -341,6 +348,7 @@ void DrawPreparation::ScannerLoop(std::stop_token stop) {
         next_seq = baseline_seq;
     }
     AmdGpu::RegDirty dirty;
+    AmdGpu::ComputeProgram compute{}; ///< ufc4mons: only to translate new compute shaders ahead
     while (!stop.stop_requested()) {
         std::shared_ptr<Submission> submission;
         {
@@ -355,6 +363,7 @@ void DrawPreparation::ScannerLoop(std::stop_token stop) {
             if (next_seq < tail_seq) {
                 // Rebased by the GPU thread: continue from its state.
                 *regs = *tail_regs;
+                compute = {};
                 checksum = tail_checksum;
                 next_seq = tail_seq;
                 continue;
@@ -366,6 +375,20 @@ void DrawPreparation::ScannerLoop(std::stop_token stop) {
         dirty.Clear();
         ForEachPacket(submission->commands, [&](const AmdGpu::PM4Header* header) {
             AmdGpu::Liverpool::ApplyGraphicsRegisterPacket(*regs, header, checksum, &dirty);
+            using AmdGpu::PM4ItOpcode;
+            if (header->type3.opcode == PM4ItOpcode::SetShReg) {
+                const u32 offset = reinterpret_cast<const AmdGpu::PM4CmdSetData*>(header)->reg_offset;
+                const u32 words = header->type3.NumWords() - 1;
+                if (offset >= 0x200 && offset - 0x200 + words <= sizeof(compute) / sizeof(u32)) {
+                    std::memcpy(reinterpret_cast<u32*>(&compute) + (offset - 0x200),
+                                reinterpret_cast<const u32*>(header + 2), words * sizeof(u32));
+                }
+            } else if (header->type3.opcode == PM4ItOpcode::DispatchDirect ||
+                       header->type3.opcode == PM4ItOpcode::DispatchIndirect) {
+                pipeline_cache.TranslateComputeAhead(compute);
+            } else if (IsDirectDraw(header->type3.opcode) || IsIndirectDraw(header->type3.opcode)) {
+                pipeline_cache.TranslateDrawAhead(*regs);
+            }
         });
         submission->delta.Capture(*regs, dirty);
         submission->end_checksum = checksum;

@@ -3,6 +3,9 @@
 
 #pragma once
 
+#include <vector>
+#include <mutex>
+#include <unordered_set>
 #include <memory>
 #include <future>
 #include <functional>
@@ -117,6 +120,13 @@ struct PrepWorker {
     std::unordered_map<const Program*, Shader::Info> infos;
     boost::container::static_vector<Stage, MaxShaderStages> stages;
     bool failed = false;
+    /// ufc4mons: a program was not translated yet (PipelineCache::TranslateAhead).
+    bool missing = false;
+    /// ufc4mons: set in a translation job: missing programs are translated, not reported.
+    Shader::Pools* pools = nullptr;
+    const AmdGpu::ComputeProgram* cs = nullptr; ///< the job is this compute program
+    std::deque<Shader::Info> early_infos;
+    std::deque<Shader::StageSpecialization> early_specs;
 };
 
 struct PreparedDraw;
@@ -148,6 +158,9 @@ public:
     /// bbport: worker side of draw preparation: selects the pipeline key for `sel.regs` without
     /// creating anything. False when a program or permutation does not exist yet.
     bool PrepareGraphicsPipeline(PipelineSelection& sel);
+    /// ufc4mons: a dispatch the GPU thread has yet to reach, seen by the draw-preparation scanner.
+    void TranslateComputeAhead(const AmdGpu::ComputeProgram& program);
+    void TranslateDrawAhead(const AmdGpu::Regs& regs);
 
     /// bbport: GPU-thread side: the pipeline for a prepared draw after checking that registers
     /// and flattened user data match; null to take the regular path.
@@ -205,6 +218,32 @@ private:
     }
 
 private:
+    /// ufc4mons: a shader translated ahead of the GPU thread by a job of `translators`. Written by its
+    /// job until `state` leaves Busy, constant after it; the GPU thread adopts it (GetProgram)
+    /// only when its specialization is the one the draw needs. BB_TRANSLATE_AHEAD=0: off.
+    struct EarlyModule;
+    std::shared_ptr<EarlyModule> FindEarly(const Shader::ShaderParams& params,
+                                           const Shader::RuntimeInfo& runtime_info,
+                                           const Shader::Backend::Bindings& start,
+                                           Shader::Info& info, Shader::StageSpecialization& spec,
+                                           std::shared_ptr<EarlyModule>* create);
+    void AdoptEarly(const std::shared_ptr<EarlyModule>& early, u64 hash, size_t perm_idx,
+                    Shader::Backend::Bindings& binding);
+    Result TranslateEarly(PrepWorker& worker, Shader::HwStage hw_stage, Shader::SwStage sw_stage,
+                          const Shader::ShaderParams& params, const Shader::RuntimeInfo& runtime_info,
+                          Shader::Backend::Bindings& binding);
+    void TranslateAhead(const PipelineSelection& worker_sel);
+    static bool TranslatesAhead();
+    PipelineCompiler& Translators();
+    void SubmitAhead(const AmdGpu::Regs& regs);
+    struct AheadJob;
+    std::unordered_set<u64> early_compute, early_draws; ///< scanner thread only
+    std::mutex early_mutex; ///< early, early_requested, translators
+    std::unordered_map<u64, std::vector<std::shared_ptr<EarlyModule>>> early;
+    std::unordered_map<u64, u32> early_requested;
+    u64 early_used = 0, early_missed = 0, early_missed_compute = 0, early_missed_ns = 0;
+    u64 early_waits = 0, early_wait_ns = 0;
+
     const Instance& instance;
     Scheduler& scheduler;
     AmdGpu::Liverpool* liverpool;
@@ -251,7 +290,15 @@ private:
     const GraphicsPipeline* FinishPipeline(const GraphicsPipelineKey& key, PendingPipeline& job);
     tsl::robin_map<GraphicsPipelineKey, std::shared_ptr<PendingPipeline>> pending_graphics;
     u64 async_started = 0, async_skipped = 0, async_waited = 0; ///< statistics
+    /// ufc4mons: the driver's compile of a pipeline needed now runs on a worker; whoever records the first
+    /// command that binds it waits (Pipeline::Handle). Many new ones in one frame (a scene's first
+    /// frames) then compile side by side. BB_DEFERRED_PIPELINES=0: one after the other, as before.
+    bool DeferPipelines() const;
+    PipelineCompiler& Compiler();
+    template <typename Build>
+    void CompileDeferred(Pipeline& target, Build build);
     std::unique_ptr<PipelineCompiler> compiler; ///< last: its threads are joined first
+    std::unique_ptr<PipelineCompiler> translators;
 };
 
 } // namespace Vulkan

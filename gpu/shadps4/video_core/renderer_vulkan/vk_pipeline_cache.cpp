@@ -12,6 +12,7 @@
 #include <functional>
 #include <mutex>
 #include <ranges>
+#include <xxhash.h>
 #include <string>
 #include <thread>
 #include <unordered_set>
@@ -19,6 +20,7 @@
 #include <windows.h>
 #endif
 
+#include "common/scope_exit.h"
 #include "common/hash.h"
 #include "common/io_file.h"
 #include "common/path_util.h"
@@ -39,6 +41,8 @@
 #include "video_core/renderer_vulkan/vk_scheduler.h"
 #include "video_core/renderer_vulkan/vk_shader_util.h"
 #include "bbport_toggles.h"
+
+extern thread_local bool bb_assert_recovers; // shim/common/assert.cpp
 
 namespace Vulkan {
 
@@ -251,7 +255,7 @@ const Shader::RuntimeInfo& PipelineCache::BuildRuntimeInfo(PipelineSelection& se
         break;
     }
     case HwStage::Compute: {
-        const auto& cs_pgm = liverpool->GetCsRegs();
+        const auto& cs_pgm = sel.worker ? *sel.worker->cs : liverpool->GetCsRegs();
         info.props.num_user_data = cs_pgm.settings.num_user_regs;
         info.props.num_allocated_vgprs = cs_pgm.settings.num_vgprs * 4;
         info.props.fp_denorm_mode32 = cs_pgm.settings.fp_denorm_mode32;
@@ -627,6 +631,7 @@ struct PipelineCache::PendingPipeline {
 };
 
 PipelineCache::~PipelineCache() {
+    translators.reset();
     compiler.reset();
     warmup_compiler.reset();
     PumpWarmup(true);
@@ -641,6 +646,7 @@ std::atomic<u64> g_bb_compile_ns;
 std::atomic<u32> g_bb_compiles;
 std::atomic<u32> g_bb_hot_pipelines;
 namespace {
+std::atomic<u64> deferred_ns, deferred_count; ///< compiled on workers for a command already read
 struct CompileTimer {
     std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
     ~CompileTimer() {
@@ -652,12 +658,295 @@ struct CompileTimer {
 };
 } // namespace
 
+static Shader::Pools& JobPools() {
+    static thread_local Shader::Pools pools;
+    return pools;
+}
+
+bool PipelineCache::TranslatesAhead() {
+    static const bool enabled = [] {
+        const char* env = std::getenv("BB_TRANSLATE_AHEAD");
+        return !(env && env[0] == '0') && !EmulatorSettings.IsPatchShaders() &&
+               !EmulatorSettings.IsDumpShaders() && !EmulatorSettings.IsShaderCollect();
+    }();
+    return enabled;
+}
+
+/// Under early_mutex.
+PipelineCompiler& PipelineCache::Translators() {
+    if (!translators) {
+        const char* env = std::getenv("BB_TRANSLATE_THREADS");
+        const u32 threads = env && *env ? std::max(u32(std::strtoul(env, nullptr, 10)), 1u)
+                                        : std::clamp(std::thread::hardware_concurrency() / 2, 1u, 8u);
+        translators = std::make_unique<PipelineCompiler>(threads);
+        std::printf("GPU: new shaders are translated ahead on %u threads (BB_TRANSLATE_AHEAD=0: on the "
+                    "GPU thread)\n", threads);
+    }
+    return *translators;
+}
+
+void PipelineCache::TranslateComputeAhead(const AmdGpu::ComputeProgram& program) {
+    // Without a look at guest memory: the scanner comes here for every dispatch.
+    const u64 id = HashCombine(u64(program.address), std::bit_cast<u64>(program.settings));
+    if (!TranslatesAhead() || program.address == 0 || !early_compute.insert(id).second) {
+        return;
+    }
+    std::scoped_lock lk{early_mutex};
+    Translators().Submit([this, copy = std::make_shared<AmdGpu::ComputeProgram>(program)] {
+        PrepWorker worker{};
+        worker.pools = &JobPools();
+        worker.cs = copy.get();
+        PipelineSelection job{};
+        job.worker = &worker;
+        Shader::Backend::Bindings binding{};
+        GetProgram(job, HwStage::Compute, SwStage::Compute, AmdGpu::GetParams(*copy), binding);
+    });
+}
+
+/// BB_TRANSLATE_LOG=1: each translation, wait and driver compile: thread, start, length.
+static void LogAhead(const char* what, u64 hash, std::chrono::steady_clock::time_point start, size_t size = 0) {
+    static const bool enabled = std::getenv("BB_TRANSLATE_LOG") != nullptr;
+    if (enabled) {
+        const auto us = [](auto d) { return (long long)std::chrono::duration_cast<std::chrono::microseconds>(d).count(); };
+        std::printf("[ahead] %s %016llx t%zu at %lld us %lld size %zu\n", what, (unsigned long long)hash,
+                    std::hash<std::thread::id>{}(std::this_thread::get_id()) % 100000,
+                    us(start.time_since_epoch()), us(std::chrono::steady_clock::now() - start), size);
+    }
+}
+
+struct PipelineCache::EarlyModule {
+    enum : u32 { Busy, Ready, Failed };
+    Shader::RuntimeInfo runtime_info{}; ///< as asked for (translation may change its copy)
+    Shader::Backend::Bindings start{}, end{};
+    std::unique_ptr<Shader::Info> info;
+    Shader::StageSpecialization spec;
+    vk::ShaderModule module;
+    std::vector<u32> spv;
+    std::atomic<u32> state{Busy};
+
+    void Finish(u32 result) {
+        state.store(result, std::memory_order_release);
+        state.notify_all();
+    }
+};
+
+/// The translated module this draw needs, with `info` and `spec` for the draw's own registers.
+/// Waits for one being translated. `create`: none fits; the caller translates the new entry.
+std::shared_ptr<PipelineCache::EarlyModule> PipelineCache::FindEarly(
+    const Shader::ShaderParams& params, const Shader::RuntimeInfo& runtime_info,
+    const Shader::Backend::Bindings& start, Shader::Info& info, Shader::StageSpecialization& spec,
+    std::shared_ptr<EarlyModule>* create) {
+    std::vector<std::shared_ptr<EarlyModule>> tried;
+    for (;;) {
+        std::shared_ptr<EarlyModule> entry;
+        {
+            std::scoped_lock lk{early_mutex};
+            const auto it = early.find(params.hash);
+            if (it != early.end()) {
+                for (const auto& e : it->second) {
+                    if (!(e->start != start) && !(e->runtime_info != runtime_info) &&
+                        std::ranges::find(tried, e) == tried.end()) {
+                        entry = e;
+                        break;
+                    }
+                }
+            }
+            if (!entry) {
+                if (create) {
+                    *create = std::make_shared<EarlyModule>();
+                    (*create)->runtime_info = runtime_info;
+                    (*create)->start = start;
+                    early[params.hash].push_back(*create);
+                }
+                return {};
+            }
+        }
+        if (entry->state.load(std::memory_order_acquire) == EarlyModule::Busy) {
+            const auto wait = std::chrono::steady_clock::now();
+            entry->state.wait(EarlyModule::Busy, std::memory_order_acquire);
+            if (!create) { // the GPU thread: part of its compile time
+                const u64 ns = u64(std::chrono::nanoseconds(std::chrono::steady_clock::now() - wait).count());
+                g_bb_compile_ns += ns;
+                early_wait_ns += ns;
+                LogAhead("wait", params.hash, wait);
+                ++early_waits;
+            }
+        }
+        if (entry->state.load(std::memory_order_acquire) == EarlyModule::Ready) {
+            info = *entry->info;
+            info.pgm_base = params.Base();
+            info.user_data = params.user_data;
+            info.RefreshFlatBuf();
+            spec = Shader::StageSpecialization(info, entry->spec.runtime_info, profile, start);
+            if (entry->spec == spec) {
+                return entry;
+            }
+        }
+        tried.push_back(std::move(entry));
+    }
+}
+
+/// GPU thread: the module becomes permutation `perm_idx` of the program.
+void PipelineCache::AdoptEarly(const std::shared_ptr<EarlyModule>& entry, u64 hash, size_t perm_idx,
+                               Shader::Backend::Bindings& binding) {
+    binding = entry->end;
+    ++early_used;
+    RegisterShaderBinary(std::move(entry->spv), hash, perm_idx);
+    SetObjectName(instance.GetDevice(), entry->module, GetShaderName(entry->info->hw_stage, hash, perm_idx));
+    std::scoped_lock lk{early_mutex};
+    std::erase(early[hash], entry);
+}
+
+/// Translation job: the stage as the GPU thread will ask for it.
+PipelineCache::Result PipelineCache::TranslateEarly(PrepWorker& worker, HwStage hw_stage, SwStage sw_stage,
+                                                    const Shader::ShaderParams& params,
+                                                    const Shader::RuntimeInfo& runtime_info,
+                                                    Shader::Backend::Bindings& binding) {
+    auto& info = worker.early_infos.emplace_back(hw_stage, sw_stage, params);
+    auto& spec = worker.early_specs.emplace_back();
+    std::shared_ptr<EarlyModule> own;
+    // As in GetProgram: the guest memory read here may already be reused. The jump leaks what the
+    // translator held (rare); an entry of this job must not stay busy.
+    bb_fault_jmp_buf recover;
+    if (bb_fault_setjmp(recover)) {
+        bb_assert_recovers = false;
+        if (own) {
+            own->Finish(EarlyModule::Failed);
+        }
+        worker.failed = true;
+        return {};
+    }
+    runtime_fault_recover = &recover;
+    bb_assert_recovers = true; // the GPU thread decides, with the real state
+    auto entry = FindEarly(params, runtime_info, binding, info, spec, &own);
+    if (!entry) {
+        const auto began = std::chrono::steady_clock::now();
+        info = Shader::Info(hw_stage, sw_stage, params);
+        auto translated_info = runtime_info;
+        auto end = binding;
+        const std::vector<u32> code(params.code.begin(), params.code.end());
+        const auto program = Shader::TranslateProgram(code, *worker.pools, info, translated_info, profile);
+        own->spv = Shader::Backend::SPIRV::EmitSPIRV(profile, translated_info, program, end);
+        own->spec = Shader::StageSpecialization(info, translated_info, profile, binding);
+        own->module = CompileSPV(own->spv, instance.GetDevice());
+        own->end = end;
+        own->info = std::make_unique<Shader::Info>(info);
+        entry = own;
+        own->Finish(EarlyModule::Ready);
+        LogAhead("job", params.hash, began, code.size());
+    }
+    runtime_fault_recover = nullptr;
+    bb_assert_recovers = false;
+    binding = entry->end;
+    return std::make_tuple(&info, entry->module, entry->spec.fetch_shader_data,
+                           HashCombine(params.hash, u64{0})); // the first permutation's, as in GetProgram
+}
+
+/// Draw-preparation worker: a draw uses a program that was never translated. Its stages are
+/// translated on other threads: the first frames of a scene bring up to 200 new shaders, one
+/// after the other they kept the GPU thread for 0.2-0.3 s.
+void PipelineCache::TranslateAhead(const PipelineSelection& worker_sel) {
+    const auto& regs = *worker_sel.regs;
+    if (!TranslatesAhead() || regs.stage_enable.raw != AmdGpu::ShaderStageEnable::VgtStages::Vs) {
+        return;
+    }
+    // The scanner asked for the programs (TranslateDrawAhead); a variant by what the draw's resources
+    // are (formats, kinds of image) is seen only here. A few times for each pair of programs.
+    u64 id = 0;
+    for (const auto* pgm : {regs.ProgramForStage(u32(HwStage::Fragment)), regs.ProgramForStage(u32(HwStage::Vertex))}) {
+        id = HashCombine(id, pgm && pgm->Address<u32*>() ? AmdGpu::GetParams(*pgm).hash : u64{0});
+    }
+    for (const auto& target : worker_sel.graphics_key.color_buffers) {
+        id = HashCombine(id, (u64(target.data_format) << 32) ^ (u64(target.num_format) << 16) ^
+                                 u64(target.export_format));
+    }
+    {
+        std::scoped_lock lk{early_mutex};
+        if (++early_requested[id] > 8) {
+            return;
+        }
+    }
+    SubmitAhead(regs);
+}
+
+/// Scanner: a draw the GPU thread has yet to reach, in any scene and of any kind (indirect too).
+/// Everything outside of guest memory that selects the shader variants and the pipeline makes the
+/// id, so each new combination is asked for once, when the game submits it.
+void PipelineCache::TranslateDrawAhead(const AmdGpu::Regs& regs) {
+    if (!TranslatesAhead() || regs.stage_enable.raw != AmdGpu::ShaderStageEnable::VgtStages::Vs) {
+        return;
+    }
+    std::array<u64, 40> words{};
+    size_t count = 0;
+    const auto add = [&](const auto& field) {
+        ASSERT(count * sizeof(u64) + sizeof(field) <= sizeof(words));
+        std::memcpy(&words[count], &field, sizeof(field));
+        count += (sizeof(field) + 7) / 8;
+    };
+    add(regs.ps_program.Address<u64>());
+    add(regs.vs_program.Address<u64>());
+    add(regs.ps_program.settings);
+    add(regs.vs_program.settings);
+    add(regs.ps_input_ena);
+    add(regs.ps_input_addr);
+    add(regs.num_interp);
+    add(regs.z_export_format);
+    add(regs.color_export_format);
+    add(regs.color_shader_mask);
+    add(regs.color_target_mask);
+    add(regs.color_control);
+    add(regs.blend_control);
+    add(regs.depth_shader_control);
+    add(regs.vs_output_control);
+    add(regs.clipper_control);
+    add(regs.primitive_type);
+    add(regs.depth_buffer.DepthValid() ? u32(regs.depth_buffer.z_info.format) + 1 : 0u);
+    add(regs.depth_buffer.StencilValid());
+    u64 id = XXH3_64bits(words.data(), count * sizeof(u64));
+    id = XXH3_64bits_withSeed(regs.ps_inputs.data(),
+                              std::min<size_t>(regs.num_interp, regs.ps_inputs.size()) *
+                                  sizeof(regs.ps_inputs[0]), id);
+    for (const auto& target : regs.color_buffers) {
+        id = HashCombine(id, target ? (u64(target.GetDataFmt()) << 32) ^ (u64(target.GetNumberFmt()) << 16) ^
+                                          (u64(target.info.comp_swap) << 8) ^ target.NumSamples()
+                                    : u64{0});
+    }
+    if (early_draws.insert(id).second) {
+        SubmitAhead(regs);
+    }
+}
+
+/// The state a job works on, and the copies its selection points to.
+struct PipelineCache::AheadJob {
+    AmdGpu::Regs regs;
+    PrepWorker worker;
+    PipelineSelection sel;
+};
+
+void PipelineCache::SubmitAhead(const AmdGpu::Regs& regs) {
+    std::scoped_lock lk{early_mutex};
+    const auto job = std::make_shared<AheadJob>();
+    job->regs = regs;
+    job->sel.regs = &job->regs;
+    job->sel.worker = &job->worker;
+    Translators().Submit([this, job] {
+        job->worker.pools = &JobPools();
+        PrepareGraphicsPipeline(job->sel);
+    });
+}
+
 bool PipelineCache::PrepareGraphicsPipeline(PipelineSelection& worker_sel) {
     // Tessellation stages read constant buffers from memory at selection time: not prepared.
     if (worker_sel.regs->stage_enable.hs_en) {
         return false;
     }
-    return RefreshGraphicsKey(worker_sel) && !worker_sel.worker->failed;
+    auto& worker = *worker_sel.worker;
+    worker.missing = false;
+    const bool ready = RefreshGraphicsKey(worker_sel) && !worker.failed;
+    if (worker.missing && !worker.pools) {
+        TranslateAhead(worker_sel);
+    }
+    return ready;
 }
 
 const GraphicsPipeline* PipelineCache::TryPreparedPipeline(const PreparedDraw& prepared) {
@@ -912,22 +1201,13 @@ const GraphicsPipeline* PipelineCache::GetGraphicsPipeline(const DrawIndirectPar
         return FinishPipeline(sel.graphics_key, *job);
     }
     if (skippable) {
-        if (!compiler) {
-            const char* env = std::getenv("BB_ASYNC_PIPELINE_THREADS");
-            const u32 threads = env && *env ? u32(std::strtoul(env, nullptr, 10))
-                                            : std::clamp(std::thread::hardware_concurrency() / 4, 1u, 4u);
-            compiler = std::make_unique<PipelineCompiler>(std::max(threads, 1u));
-            std::printf("GPU: new pipelines of passes drawn every frame compile on %u threads "
-                        "(BB_ASYNC_PIPELINES=0: on the GPU thread, the game waits)\n",
-                        std::max(threads, 1u));
-        }
         auto job = std::make_shared<PendingPipeline>();
         job->modules = sel.modules;
         pending_graphics.emplace(sel.graphics_key, job);
         ++async_started;
         ++g_bb_hot_pipelines;
         ++g_bb_compiles;
-        compiler->Submit([this, job, key = sel.graphics_key, infos = sel.infos,
+        Compiler().Submit([this, job, key = sel.graphics_key, infos = sel.infos,
                           runtime_infos = sel.runtime_infos, fetch = sel.fetch_shader,
                           modules = sel.modules]() mutable {
             GraphicsPipeline::SerializationSupport sdata{};
@@ -951,9 +1231,20 @@ const GraphicsPipeline* PipelineCache::GetGraphicsPipeline(const DrawIndirectPar
         CompileTimer timer;
 
         GraphicsPipeline::SerializationSupport sdata{};
+        const bool defer = DeferPipelines();
         it.value() = std::make_unique<GraphicsPipeline>(
             instance, scheduler, desc_heap, profile, sel.graphics_key, *pipeline_cache, sel.infos,
-            sel.runtime_infos, sel.fetch_shader, sel.modules, sdata, false);
+            sel.runtime_infos, sel.fetch_shader, sel.modules, sdata, false, PipelineBuild{.defer = defer});
+        if (defer) {
+            CompileDeferred(*it.value(), [this, key = sel.graphics_key, infos = sel.infos,
+                                          runtime_infos = sel.runtime_infos, fetch = sel.fetch_shader,
+                                          modules = sel.modules](vk::PipelineLayout layout) mutable {
+                GraphicsPipeline::SerializationSupport state{};
+                return std::make_unique<GraphicsPipeline>(
+                    instance, scheduler, desc_heap, profile, key, *pipeline_cache, infos, runtime_infos,
+                    fetch, modules, state, false, PipelineBuild{.layout = layout});
+            });
+        }
 
         RegisterPipelineData(sel.graphics_key, pipeline_hash, sdata);
         ++num_new_pipelines;
@@ -970,6 +1261,44 @@ const GraphicsPipeline* PipelineCache::GetGraphicsPipeline(const DrawIndirectPar
         sel.fetch_shader.reset();
     }
     return it->second.get();
+}
+
+bool PipelineCache::DeferPipelines() const {
+    static const bool on = [this] {
+        const char* env = std::getenv("BB_DEFERRED_PIPELINES");
+        // The state read from the vertex buffers must not be needed (as in AsyncSkippable).
+        return !(env && env[0] == '0') && instance.IsVertexInputDynamicState() &&
+               !EmulatorSettings.IsShaderCollect();
+    }();
+    return on;
+}
+
+PipelineCompiler& PipelineCache::Compiler() {
+    if (!compiler) {
+        const char* env = std::getenv("BB_ASYNC_PIPELINE_THREADS");
+        const u32 threads = env && *env ? std::max(u32(std::strtoul(env, nullptr, 10)), 1u)
+                                        : std::clamp(std::thread::hardware_concurrency() / 2, 1u, 8u);
+        compiler = std::make_unique<PipelineCompiler>(threads);
+        std::printf("GPU: new pipelines compile on %u threads (BB_ASYNC_PIPELINES=0, "
+                    "BB_DEFERRED_PIPELINES=0: on the GPU thread)\n",
+                    threads);
+    }
+    return *compiler;
+}
+
+template <typename Build>
+void PipelineCache::CompileDeferred(Pipeline& target, Build build) {
+    target.compiling.store(true, std::memory_order_relaxed);
+    Compiler().Submit([&target, build = std::move(build)]() mutable {
+        const auto start = std::chrono::steady_clock::now();
+        const auto built = build(*target.pipeline_layout);
+        LogAhead("driver", 0, start);
+        target.pipeline = std::move(built->pipeline);
+        target.compiling.store(false, std::memory_order_release);
+        target.compiling.notify_all();
+        deferred_ns += u64(std::chrono::nanoseconds(std::chrono::steady_clock::now() - start).count());
+        ++deferred_count;
+    });
 }
 
 const GraphicsPipeline* PipelineCache::FinishPipeline(const GraphicsPipelineKey& key,
@@ -1023,6 +1352,19 @@ bool PipelineCache::AsyncSkippable(const PipelineSelection& selection, bool indi
         frame_seen = frame;
         static u32 printed = 0;
         const u32 second = BbStats::coarse_second.load(std::memory_order_relaxed);
+        if (deferred_count != 0 && second - printed >= 5) {
+            std::printf("GPU: shaders translated ahead and used %llu, on the GPU thread %llu (%llu compute, %.1f ms); "
+                        "it waited %llu times, %.1f ms, and recording %.1f ms for the driver\n",
+                        (unsigned long long)early_used, (unsigned long long)early_missed,
+                        (unsigned long long)early_missed_compute, early_missed_ns / 1e6,
+                        (unsigned long long)early_waits, early_wait_ns / 1e6, Pipeline::waited_ns / 1e6);
+            const u64 count = deferred_count.exchange(0);
+            std::printf("GPU: %llu pipelines needed at once compiled on workers, %.0f ms in all\n",
+                        (unsigned long long)count, deferred_ns.exchange(0) / 1e6);
+            if (async_started == 0) {
+                printed = second;
+            }
+        }
         if (async_started != 0 && second - printed >= 5) {
             printed = second;
             std::printf("GPU: %llu pipelines compiled in the background, %llu draws went without "
@@ -1065,9 +1407,19 @@ const ComputePipeline* PipelineCache::GetComputePipeline() {
         CompileTimer timer;
 
         ComputePipeline::SerializationSupport sdata{};
+        const bool defer = DeferPipelines();
         it.value() = std::make_unique<ComputePipeline>(instance, scheduler, desc_heap, profile,
                                                        *pipeline_cache, compute_key, *sel.infos[0],
-                                                       sel.modules[0], sdata, false);
+                                                       sel.modules[0], sdata, false, PipelineBuild{.defer = defer});
+        if (defer) {
+            CompileDeferred(*it.value(), [this, key = compute_key, info = sel.infos[0],
+                                          module = sel.modules[0]](vk::PipelineLayout layout) {
+                ComputePipeline::SerializationSupport state{};
+                return std::make_unique<ComputePipeline>(instance, scheduler, desc_heap, profile,
+                                                         *pipeline_cache, key, *info, module, state, false,
+                                                         PipelineBuild{.layout = layout});
+            });
+        }
         RegisterPipelineData(compute_key, sdata);
         ++num_new_pipelines;
         MaybeSaveDriverCache();
@@ -1687,10 +2039,17 @@ bool PipelineCache::RefreshComputeKey() {
 vk::ShaderModule PipelineCache::CompileModule(Shader::Info& info, Shader::RuntimeInfo& runtime_info,
                                               const std::span<const u32>& code, size_t perm_idx,
                                               Shader::Backend::Bindings& binding) {
+    ++early_missed;
+    early_missed_compute += info.hw_stage == HwStage::Compute;
     LOG_INFO(Render_Vulkan, "Compiling {} shader {:#x} {}", info.hw_stage, info.pgm_hash,
              perm_idx != 0 ? "(permutation)" : "");
     DumpShader(code, info.pgm_hash, info.hw_stage, perm_idx, "bin");
     CompileTimer timer;
+    const auto began = std::chrono::steady_clock::now();
+    SCOPE_EXIT {
+        LogAhead("own", info.pgm_hash, began, code.size());
+        early_missed_ns += u64(std::chrono::nanoseconds(std::chrono::steady_clock::now() - began).count());
+    };
 
     const auto ir_program = Shader::TranslateProgram(code, pools, info, runtime_info, profile);
     auto spv = Shader::Backend::SPIRV::EmitSPIRV(profile, runtime_info, ir_program, binding);
@@ -1732,6 +2091,11 @@ PipelineCache::Result PipelineCache::GetProgram(PipelineSelection& sel, HwStage 
         std::shared_lock lk{programs_mutex};
         const auto found_program = program_cache.find(params.hash);
         if (found_program == program_cache.end() || !found_program->second->info_template) {
+            if (worker.pools && found_program == program_cache.end()) {
+                lk.unlock();
+                return TranslateEarly(worker, hw_stage, sw_stage, params, runtime_info, binding);
+            }
+            worker.missing = true;
             worker.failed = true;
             return {};
         }
@@ -1755,6 +2119,11 @@ PipelineCache::Result PipelineCache::GetProgram(PipelineSelection& sel, HwStage 
         runtime_fault_recover = nullptr;
         const auto it = std::ranges::find(program->modules, spec, &Program::Module::spec);
         if (it == program->modules.end()) {
+            if (worker.pools) {
+                lk.unlock();
+                return TranslateEarly(worker, hw_stage, sw_stage, params, runtime_info, binding);
+            }
+            worker.missing = true;
             worker.failed = true;
             return {};
         }
@@ -1770,9 +2139,16 @@ PipelineCache::Result PipelineCache::GetProgram(PipelineSelection& sel, HwStage 
     if (it_pgm == program_cache.end()) {
         auto new_program = std::make_unique<Program>(hw_stage, sw_stage, params);
         auto start = binding;
-        const auto module =
-            CompileModule(new_program->info, runtime_info, params.code, 0, binding);
-        auto spec = Shader::StageSpecialization(new_program->info, runtime_info, profile, start);
+        Shader::StageSpecialization spec;
+        vk::ShaderModule module;
+        if (const auto ready = FindEarly(params, runtime_info, start, new_program->info, spec, nullptr)) {
+            module = ready->module;
+            AdoptEarly(ready, params.hash, 0, binding);
+        } else {
+            new_program->info = Shader::Info(hw_stage, sw_stage, params);
+            module = CompileModule(new_program->info, runtime_info, params.code, 0, binding);
+            spec = Shader::StageSpecialization(new_program->info, runtime_info, profile, start);
+        }
         const auto perm_hash = HashCombine(params.hash, 0);
 
         RegisterShaderMeta(new_program->info, spec.fetch_shader_data, spec, perm_hash, 0);
@@ -1814,7 +2190,14 @@ PipelineCache::Result PipelineCache::GetProgram(PipelineSelection& sel, HwStage 
     }
     if (it == program->modules.end()) {
         auto new_info = Shader::Info(hw_stage, sw_stage, params);
-        module = CompileModule(new_info, runtime_info, params.code, perm_idx, binding);
+        Shader::StageSpecialization early_spec;
+        if (const auto ready = FindEarly(params, runtime_info, binding, new_info, early_spec, nullptr)) {
+            module = ready->module;
+            AdoptEarly(ready, params.hash, perm_idx, binding);
+        } else {
+            new_info = Shader::Info(hw_stage, sw_stage, params);
+            module = CompileModule(new_info, runtime_info, params.code, perm_idx, binding);
+        }
 
         RegisterShaderMeta(info, spec.fetch_shader_data, spec, perm_hash, perm_idx);
         std::unique_lock lk{programs_mutex};
