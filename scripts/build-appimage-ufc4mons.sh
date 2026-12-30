@@ -4,7 +4,7 @@
 #   APPIMAGE_RUNTIME  an AppImage whose start program (type2-runtime, MIT) is reused; needed once,
 #                     then kept in out/linux/appimage-runtime
 #   BB_MARCH          x86-64-v3 (Z1 Extreme and every CPU with AVX2); empty for any x86-64
-#   BB_PGO=use        with pgo/ from the SAME compiler version (the Ally's is GCC 16)
+#   BB_PGO=use        with pgo/ from the SAME compiler version (the Ally's is GCC 16): see build-appimage-pgo.sh
 #   CC, CXX           default gcc-14/g++-14, else gcc/g++; BB_JOBS: default all the threads
 # Stages: --deps, --build, --package; none: the three.
 set -euo pipefail
@@ -60,7 +60,7 @@ fi
 
 if [[ $stage == all || $stage == --build ]]; then
     march=${BB_MARCH-x86-64-v3}
-    quiet "$out/configure.log" cmake -S gpu -B "$work/gpu" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBB_PGO="${BB_PGO:-off}" -DBB_PGO_DIR="$PWD/pgo" \
+    quiet "$out/configure.log" cmake -S gpu -B "$work/gpu" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBB_PGO="${BB_PGO:-off}" -DBB_PGO_DIR="${BB_PGO_DIR:-$PWD/pgo}" \
         -DBB_LTO="${BB_LTO:-ON}" -DBB_MARCH="$march" -DVulkan_INCLUDE_DIR="$prefix/include" -DCMAKE_SHARED_LINKER_FLAGS="-L$prefix/lib"
     quiet "$out/build.log" ninja -C "$work/gpu" -j "$jobs" bbgpu ufc4mons-launcher
     mkdir -p "$out/atrac9"
