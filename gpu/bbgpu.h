@@ -48,6 +48,8 @@ int bbgpu_button_art_xbox(unsigned char *swf, uint64_t size);
 /* An option of the UFC4MONS entry in the game's menu ("fps", "limit", "aa", "aniso"): its value,
  * after moving to the next one and saving when `advance` is set; -1: cannot change now. */
 int bbgpu_menu_option(const char *name, int step);
+/* zlib data into out[room]: its size, or 0. */
+size_t bbgpu_inflate(const void *data, size_t size, void *out, size_t room);
 /* Closes the game as its window's close button does. */
 void bbgpu_request_quit(void);
 /* Number of symbols registered by the vendored libraries (diagnostics). */

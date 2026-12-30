@@ -741,6 +741,29 @@
       }
     },
     {
+      "id": "skip_intro",
+      "label": "Skip intro",
+      "help": "Skips the opening video and the fighters' entrance. Off by default.",
+      "group": "Game",
+      "choices": [
+        {
+          "label": "On",
+          "set": {
+            "skip_intro": "1"
+          }
+        },
+        {
+          "label": "Off",
+          "set": {
+            "skip_intro": "0"
+          }
+        }
+      ],
+      "defaults": {
+        "skip_intro": "0"
+      }
+    },
+    {
       "id": "measurement_mode",
       "label": "Record performance (Linux)",
       "help": "Keeps a small recording of each session, to find slowdowns.",

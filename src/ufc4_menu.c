@@ -1,8 +1,8 @@
 /* UFC4MONS in the game's own menus (scripts/ufc4_ui, a Lua file the game loads by itself).
  * Included by runtime_file.c. Two things are served to the game here:
  * - the Lua files, under the names the game looks for on its disc and does not find;
- * - .../features/ufc4mons/call/<number>_<request>.json: does the request (next-<option>, arrows-<0|1>,
- *   trophies, tag-<name> (ufc4_tag.c), quit, restart, or only state) once for each number and answers with the options, in JSON.
+ * - .../features/ufc4mons/call/<number>_<request>.json: does the request (next-<option>, arrows-<flags of
+ *   runtime_pad_menu_arrows>, career (state, with the save read again), trophies, tag-<name> (ufc4_tag.c), quit, restart, or only state) once for each number and answers with the options, in JSON.
  * An option of the launcher is written to the launcher's own file (UFC4_CONFIG, key=value, the last
  * line counts) and applies at the next start, or at once when the runtime reads it at each use.
  * UFC4_UI_DIR: the folder of the Lua files; without it the menus are the game's.
@@ -16,16 +16,13 @@ static struct Ufc4MenuOption { const char *name,*key,*env; int missing,value,sta
     {"screen","fullscreen","BB_FULLSCREEN",0,-1,-1},
     {"xbox","xbox_buttons","UFC4_BUTTONS",0,-1,-1}, {"dlc","dlc_unlock","UFC4_ROSTER_UNLOCK",0,-1,-1},
     {"rumble","vibration","BB_VIBRATION",1,-1,-1}, {"mouse","mouse_sticks","UFC4_MOUSE_STICKS",0,-1,-1},
-    {"sound","trophy_sound","UFC4_TROPHY_SOUND",1,-1,-1},
+    {"sound","trophy_sound","UFC4_TROPHY_SOUND",1,-1,-1}, {"skip","skip_intro","UFC4_SKIP_INTRO",0,-1,-1},
 };
-enum { UFC4_MENU_OPTIONS=sizeof(ufc4_menu_options)/sizeof(ufc4_menu_options[0]), UFC4_MENU_EFFECTS=6 };
-/* Done by the launcher while the game is closed (RunMenuTasks): the career's save and the shader cache are in use
- * here. The file user/on_restart has the ones chosen. */
-static struct Ufc4MenuTask { const char *name; int count,values[5],at; } ufc4_menu_tasks[]={
-    {"evo",5,{0,1000,3000,5000,9999},0}, {"money",5,{0,1000000,5000000,10000000,50000000},0},
-    {"undo",2,{0,1},0}, {"cache",2,{0,1},0}, {"steam",2,{0,1},0},
-};
-enum { UFC4_MENU_TASKS=sizeof(ufc4_menu_tasks)/sizeof(ufc4_menu_tasks[0]) };
+/* The last UFC4_MENU_LIVE apply at once: read at each use (skip: the fights at once, the first video at the next start). */
+enum { UFC4_MENU_OPTIONS=sizeof(ufc4_menu_options)/sizeof(ufc4_menu_options[0]), UFC4_MENU_EFFECTS=6, UFC4_MENU_LIVE=4 };
+/* Done by the launcher while the game is closed (RunMenuTasks), from the file user/on_restart: the career's save is
+ * in use here. evo and money are written only when they differ from the save's. */
+static int ufc4_menu_undo;
 static int ufc4_menu_output=-1,ufc4_menu_lang=-1,ufc4_menu_started_output,ufc4_menu_started_lang;
 static int ufc4_menu_scene,ufc4_menu_started_scene; /* scene_1080p of the launcher: 0 900p, 1 1080p, 2 1440p, 3 4K */
 static void ufc4_menu_load(void) {
@@ -55,8 +52,7 @@ static void ufc4_menu_write(const char *key,int value) {
 static void ufc4_menu_set(struct Ufc4MenuOption *o,int value) {
     o->value=value;
     ufc4_menu_write(o->key,value);
-    /* read at each use: vibration, the mouse and the trophy sound */
-    if (o>=ufc4_menu_options+UFC4_MENU_OPTIONS-3) {
+    if (o>=ufc4_menu_options+UFC4_MENU_OPTIONS-UFC4_MENU_LIVE) {
 #ifdef _WIN32
         _putenv_s(o->env,value ? "1" : "0");
 #else
@@ -95,39 +91,38 @@ static void ufc4_menu_next(const char *name,int step) {
     printf("UFC4MONS menu: %s -> %d\n",name,value);
 }
 static int ufc4_menu_task(const char *name,int step) {
-    int value=-1;
-    for (int i=0;i<UFC4_MENU_TASKS;++i) {
-        struct Ufc4MenuTask *t=&ufc4_menu_tasks[i];
-        if (strcmp(name,t->name)) continue;
-        value=t->values[t->at=(t->at+step+t->count)%t->count];
-        if (i==2) ufc4_menu_tasks[0].at=ufc4_menu_tasks[1].at=0; /* the save without the changes, or with them */
-        else if (i<2) ufc4_menu_tasks[2].at=0;
-    }
-    if (value<0) return -1;
+    int value;
+    if (!strcmp(name,"undo")) { /* the save without the changes, and none on top of it */
+        value=ufc4_menu_undo=1;
+        memcpy(ufc4_career.target,ufc4_career.saved,sizeof(ufc4_career.target));
+    } else if (!strcmp(name,"evo")) value=ufc4_career_step(UFC4_EVO,step);
+    else if (!strcmp(name,"money")) value=ufc4_career_step(UFC4_MONEY,step);
+    else return -1;
     char path[1200];
     snprintf(path,sizeof(path),"%s/on_restart",user_root);
     FILE *f=fopen(path,"wb");
     if (!f) return value;
-    for (int i=0;i<UFC4_MENU_TASKS;++i)
-        if (ufc4_menu_tasks[i].at) fprintf(f,"%s=%d\n",ufc4_menu_tasks[i].name,ufc4_menu_tasks[i].values[ufc4_menu_tasks[i].at]);
+    if (ufc4_menu_undo) fputs("undo=1\n",f);
+    for (int i=0;i<UFC4_CAREER_FIELDS;++i)
+        if (ufc4_career.target[i]!=ufc4_career.saved[i]) fprintf(f,"%s=%u\n",i ? "money" : "evo",ufc4_career.target[i]);
     fclose(f);
     return value;
 }
 /* What differs from the start and needs another one, by name; "" when nothing does. */
 static void ufc4_menu_pending(char *out,size_t size) {
     *out=0;
-    for (int i=0;i<UFC4_MENU_OPTIONS-3;++i) /* the last three apply at once */
+    for (int i=0;i<UFC4_MENU_OPTIONS-UFC4_MENU_LIVE;++i)
         if (ufc4_menu_options[i].value!=ufc4_menu_options[i].started)
             snprintf(out+strlen(out),size-strlen(out)," %s",ufc4_menu_options[i].name);
     if (ufc4_menu_output!=ufc4_menu_started_output) snprintf(out+strlen(out),size-strlen(out)," output");
     if (ufc4_menu_scene!=ufc4_menu_started_scene) snprintf(out+strlen(out),size-strlen(out)," scene%d",ufc4_menu_scene);
     if (ufc4_menu_lang!=ufc4_menu_started_lang) snprintf(out+strlen(out),size-strlen(out)," lang");
-    for (int i=0;i<UFC4_MENU_TASKS;++i)
-        if (ufc4_menu_tasks[i].at) snprintf(out+strlen(out),size-strlen(out)," %s%d",ufc4_menu_tasks[i].name,ufc4_menu_tasks[i].at);
+    for (int i=0;i<UFC4_CAREER_FIELDS;++i)
+        if (ufc4_career.target[i]!=ufc4_career.saved[i]) snprintf(out+strlen(out),size-strlen(out)," %s%u",i ? "money" : "evo",ufc4_career.target[i]);
 }
 void runtime_services_show_trophies(void);
-/* runtime_pad.c: on an option, Left and Right reach the game as Cross; the step is their direction. */
-void runtime_pad_menu_arrows(int on);
+/* runtime_pad.c: keys that reach the game as others in the menu; the step says which it was. */
+void runtime_pad_menu_arrows(int flags);
 int runtime_pad_menu_step(void);
 static int ufc4_menu_language(char *out,size_t size) {
     const char *v=getenv("BB_LANGUAGE");
@@ -164,7 +159,9 @@ static int ufc4_menu_open(const char *guest,char *path,size_t size) {
         } else if (!strncmp(request,"next-",5))
             ufc4_menu_next(request+5,runtime_pad_menu_step());
         else if (!strncmp(request,"arrows-",7))
-            runtime_pad_menu_arrows(request[7]=='1');
+            runtime_pad_menu_arrows(atoi(request+7));
+        else if (!strcmp(request,"career"))
+            ufc4_career_load();
         else if (!strncmp(request,"tag-",4))
             ufc4_tag_name(request+4);
         else if (!strcmp(request,"trophies")) {
@@ -188,8 +185,10 @@ static int ufc4_menu_open(const char *guest,char *path,size_t size) {
         if (mode>=0 && mode<5) fprintf(f,",\"aa\":\"%s\"",aa[mode]); /* -1: started with MSAA, needs a restart */
         for (int i=0;i<UFC4_MENU_OPTIONS;++i)
             fprintf(f,",\"%s\":\"%d\"",ufc4_menu_options[i].name,ufc4_menu_options[i].value);
-        for (int i=0;i<UFC4_MENU_TASKS;++i)
-            fprintf(f,",\"%s\":\"%d\"",ufc4_menu_tasks[i].name,ufc4_menu_tasks[i].values[ufc4_menu_tasks[i].at]);
+        if (ufc4_career.ready)
+            fprintf(f,",\"evo\":\"%u\",\"evosaved\":\"%u\",\"money\":\"%u\",\"moneysaved\":\"%u\"",
+                    ufc4_career.target[UFC4_EVO],ufc4_career.saved[UFC4_EVO],ufc4_career.target[UFC4_MONEY],ufc4_career.saved[UFC4_MONEY]);
+        if (ufc4_career_backup()) fprintf(f,",\"undo\":\"1\"");
         fprintf(f,",\"brightness\":\"%d\"",bbgpu_menu_option("brightness",0));
         static const char grades[]="PBSSSSSSSSSGSBSGBBBBBSGSBSGG"; /* ufc4_trophy_list.hpp */
         int have[3]={0},all[3]={0};

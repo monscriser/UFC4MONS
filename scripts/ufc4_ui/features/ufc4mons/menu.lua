@@ -14,12 +14,14 @@ G.ufc4mons_menu = Menu
 
 local TEXT = {
     en = {
-        tools = "TOOLS", toolsHover = "Career save, shader cache and Steam", toolsGroup = "SYSTEM", keep = "KEEP", evo = "EVOLUTION POINTS", money = "CAREER MONEY", undo = "UNDO SAVE CHANGES", cache = "CLEAR SHADER CACHE", steam = "ADD TO STEAM", brightness = "PICTURE BRIGHTNESS", atRestart = "Done when the game restarts",
+        careerHover = "Points, money and backup of the save", evo = "EVOLUTION POINTS", money = "CAREER MONEY", brightness = "PICTURE BRIGHTNESS", atRestart = "Done when the game restarts",
+        undo = "RESTORE THE SAVE FROM BEFORE THE CHANGE", undoHover = "The save as it was before the change", undoNone = "No change to undo", undoTitle = "RESTORE THE OLD SAVE?", undoBody = "Do you really want to restore the old save? What you played in Career after the change is lost, and the game restarts.", undoYes = "RESTORE", cancel = "CANCEL",
+        saved = "In the save: ", skip = "SKIP INTRO", skipHover = "First video and fighters' entrance",
         hover = "Options, trophies and extras", quit = "QUIT GAME", quitHover = "Close UFC 4", sure = "ARE YOU SURE?", quitBody = "Are you sure? UFC 4 will be closed.",
         on = "ON", off = "OFF", none = "UNLIMITED", low = "LOW", medium = "MEDIUM", high = "HIGH", custom = "CUSTOM",
         window = "WINDOW", full = "FULL SCREEN", now = "Applies at once", needsRestart = "Applies when the game starts again", restart = "RESTART THE GAME", restartHover = "Close and open UFC 4 again",
         visual = "VISUAL", controls = "CONTROLS", audio = "AUDIO", game = "GAME", trophies = "TROPHIES",
-        options = "OPTIONS", leave = "QUIT", tabs = "OTHER TABS",
+        options = "OPTIONS", leave = "QUIT",
         restartTitle = "RESTART THE GAME?", restartBody = "Some changes only apply after a restart. Restart the game now?", restartNow = "RESTART NOW", later = "LATER", back = "BACK", backHover = "To the first page of UFC4MONS", image = "IMAGE", display = "DISPLAY", effects = "EFFECTS", extras = "EXTRAS",
         lens = "LENS", effectsHover = "Shadows, crowd, lights and lens", visualHover = "Image, display and effects", controlsHover = "Controller, keyboard and mouse",
         audioHover = "Volume, music and trophy sound", gameHover = "Gameplay, fighters and language",
@@ -36,12 +38,14 @@ local TEXT = {
         wins = "WINS", nextFight = "NEXT FIGHT", champion = "CHAMPION", rank = "RANKING", fans = "FANS",
     },
     pt = {
-        tools = "FERRAMENTAS", toolsHover = "Save da carreira, cache e Steam", toolsGroup = "SISTEMA", keep = "MANTER", evo = "PONTOS DE EVOLUÇÃO", money = "DINHEIRO DA CARREIRA", undo = "DESFAZER MUDANÇAS NO SAVE", cache = "LIMPAR CACHE DE SHADERS", steam = "ADICIONAR À STEAM", brightness = "BRILHO DA IMAGEM", atRestart = "Feito ao reiniciar o jogo",
+        careerHover = "Pontos, dinheiro e cópia do save", evo = "PONTOS DE EVOLUÇÃO", money = "DINHEIRO DA CARREIRA", brightness = "BRILHO DA IMAGEM", atRestart = "Feito ao reiniciar o jogo",
+        undo = "RESTAURAR SAVE ANTES DA ALTERAÇÃO", undoHover = "Volta o save de antes da alteração", undoNone = "Nenhuma alteração para desfazer", undoTitle = "RESTAURAR O SAVE ANTIGO?", undoBody = "Quer realmente restaurar o save antigo? O que você jogou na Carreira depois da alteração se perde, e o jogo reinicia.", undoYes = "RESTAURAR", cancel = "CANCELAR",
+        saved = "No save: ", skip = "PULAR INTRODUÇÃO", skipHover = "Vídeo inicial e entrada dos lutadores",
         hover = "Opções, conquistas e extras", quit = "SAIR DO JOGO", quitHover = "Fechar o UFC 4", sure = "CERTEZA?", quitBody = "Certeza? O UFC 4 será fechado.",
         on = "LIGADO", off = "DESLIGADO", none = "SEM LIMITE", low = "BAIXO", medium = "MÉDIO", high = "ALTO", custom = "PERSONALIZADO",
         window = "JANELA", full = "TELA CHEIA", now = "Vale na hora", needsRestart = "Vale quando o jogo abrir de novo", restart = "REINICIAR O JOGO", restartHover = "Fechar e abrir o UFC 4 de novo",
         visual = "VISUAL", controls = "CONTROLES", audio = "ÁUDIO", game = "JOGO", trophies = "CONQUISTAS",
-        options = "OPÇÕES", leave = "SAIR", tabs = "OUTRAS ABAS",
+        options = "OPÇÕES", leave = "SAIR",
         restartTitle = "REINICIAR O JOGO?", restartBody = "Algumas alterações só valem depois de reiniciar. Reiniciar o jogo agora?", restartNow = "REINICIAR AGORA", later = "DEPOIS", back = "VOLTAR", backHover = "Para o início do UFC4MONS", image = "IMAGEM", display = "TELA", effects = "EFEITOS", extras = "EXTRAS",
         lens = "LENTE", effectsHover = "Sombras, plateia, luzes e lente", visualHover = "Imagem, tela e efeitos", controlsHover = "Controle, teclado e mouse",
         audioHover = "Volume, música e som de conquista", gameHover = "Jogabilidade, lutadores e idioma",
@@ -58,12 +62,14 @@ local TEXT = {
         wins = "VITÓRIAS", nextFight = "PRÓXIMA LUTA", champion = "CAMPEÃO", rank = "RANKING", fans = "FÃS",
     },
     es = {
-        tools = "HERRAMIENTAS", toolsHover = "Partida de carrera, caché y Steam", toolsGroup = "SISTEMA", keep = "MANTENER", evo = "PUNTOS DE EVOLUCIÓN", money = "DINERO DE LA CARRERA", undo = "DESHACER CAMBIOS EN LA PARTIDA", cache = "LIMPIAR CACHÉ DE SHADERS", steam = "AÑADIR A STEAM", brightness = "BRILLO DE LA IMAGEN", atRestart = "Se hace al reiniciar el juego",
+        careerHover = "Puntos, dinero y copia de la partida", evo = "PUNTOS DE EVOLUCIÓN", money = "DINERO DE LA CARRERA", brightness = "BRILLO DE LA IMAGEN", atRestart = "Se hace al reiniciar el juego",
+        undo = "RESTAURAR PARTIDA ANTES DEL CAMBIO", undoHover = "Vuelve a la partida de antes del cambio", undoNone = "Ningún cambio que deshacer", undoTitle = "¿RESTAURAR LA PARTIDA ANTIGUA?", undoBody = "¿Quieres restaurar la partida antigua? Lo jugado en Carrera después del cambio se pierde, y el juego se reinicia.", undoYes = "RESTAURAR", cancel = "CANCELAR",
+        saved = "En la partida: ", skip = "SALTAR INTRODUCCIÓN", skipHover = "Vídeo inicial y entrada de peleadores",
         hover = "Opciones, trofeos y extras", quit = "SALIR DEL JUEGO", quitHover = "Cerrar UFC 4", sure = "¿SEGURO?", quitBody = "¿Seguro? UFC 4 se cerrará.",
         on = "ACTIVADO", off = "DESACTIVADO", none = "SIN LÍMITE", low = "BAJO", medium = "MEDIO", high = "ALTO", custom = "PERSONALIZADO",
         window = "VENTANA", full = "PANTALLA COMPLETA", now = "Se aplica al momento", needsRestart = "Se aplica al abrir de nuevo el juego", restart = "REINICIAR EL JUEGO", restartHover = "Cerrar y abrir UFC 4 de nuevo",
         visual = "VISUAL", controls = "CONTROLES", audio = "AUDIO", game = "JUEGO", trophies = "TROFEOS",
-        options = "OPCIONES", leave = "SALIR", tabs = "OTRAS PESTAÑAS",
+        options = "OPCIONES", leave = "SALIR",
         restartTitle = "¿REINICIAR EL JUEGO?", restartBody = "Algunos cambios solo se aplican al reiniciar. ¿Reiniciar el juego ahora?", restartNow = "REINICIAR AHORA", later = "DESPUÉS", back = "VOLVER", backHover = "Al inicio de UFC4MONS", image = "IMAGEN", display = "PANTALLA", effects = "EFECTOS", extras = "EXTRAS",
         lens = "LENTE", effectsHover = "Sombras, público, luces y lente", visualHover = "Imagen, pantalla y efectos", controlsHover = "Mando, teclado y ratón",
         audioHover = "Volumen, música y sonido de trofeo", gameHover = "Jugabilidad, peleadores e idioma",
@@ -82,46 +88,47 @@ local TEXT = {
 }
 
 -- The pages of UFC4MONS. The menu's art shows the lines in three groups of 5, 3 and 3, each with its
--- heading, and keeps on the screen the lines a shorter page does not have: every page has the 11.
--- A line is an option (its name in the runtime's state), "page:<name>", "own:<id of the game's
--- entry>[:<text>]", "set:<a setting of the game>", "trophies", "restart", "back" or "quit".
+-- heading, and keeps on the screen the lines a shorter page does not have: every page has the 11, the last
+-- ones empty. A line is an option (its name in the runtime's state), "page:<name>", "own:<id of the game's
+-- entry>[:<text>]", "set:<a setting of the game>", "undo", "trophies", "restart", "back" or "quit".
 local PAGES = {
     root = { "options", "extras", "leave",
         "page:visual", "page:controls", "page:audio", "page:game", "trophies",
-        "page:tools", "own:settingsManual", "own:settingsCredits",
+        "page:career", "own:settingsManual", "own:settingsCredits",
         "back", "restart", "quit" },
-    tools = { "career", "toolsGroup", "more",
-        "evo", "money", "undo", "dlc", "trophies",
-        "cache", "steam", "restart",
-        "page:game", "own:settingsLegalAgreements", "back" },
+    career = { "career", "", "",
+        "evo", "money", "undo", "back" },
     visual = { "image", "display", "more",
         "level", "aa", "aniso", "limit", "fps",
         "scene", "output", "screen",
         "page:effects", "page:fight", "own:settingsVisuals:calibration" },
     effects = { "effects", "lens", "more",
-        "level", "shadows", "crowd", "bloom", "set:global_momentary_stun_visual_effects_enabled",
+        "shadows", "crowd", "bloom", "set:global_momentary_stun_visual_effects_enabled", "brightness",
         "blur", "grain", "vignette",
-        "brightness", "own:settingsVisuals:calibration", "back" },
+        "back" },
     fight = { "fight", "hud", "more",
         "set:global_camera_style", "set:hudopacity_setting", "set:mainmenu_show_clock",
         "set:render_turn_off_flashes", "set:render_colour_blind",
         "set:mainmenu_show_fighter_hud", "set:mainmenu_show_ground_hud", "set:mainmenu_show_defensive_hud",
-        "set:mainmenu_show_advantage_meter_hud", "page:effects", "back" },
-    controls = { "controls", "tabs", "more",
+        "set:mainmenu_show_advantage_meter_hud", "back" },
+    controls = { "controls", "more", "",
         "own:settingsControls:gameControls", "rumble", "set:setting_haptic_feedback", "xbox", "mouse",
-        "page:visual", "page:audio", "page:game",
-        "set:mainmenu_grapple_assist_type", "own:settingsManual", "back" },
+        "back" },
     audio = { "volume", "voices", "more",
         "set:audio_master_volume", "set:audio_commentary_volume", "set:audio_trainers_volume",
         "set:audio_crowds_volume", "set:audio_sfx_volume",
         "set:audio_music_volume", "set:audio_commentary_language", "set:subtitles_enabled",
         "sound", "own:settingsMusic", "own:settingsAudio:mix" },
-    game = { "game", "tabs", "more",
+    game = { "game", "more", "",
         "set:mainmenugameplay_round_length", "set:mainmenu_grapple_assist_type",
         "set:mainmenu_show_user_recommendations", "dlc", "lang",
-        "page:visual", "page:controls", "page:audio",
-        "own:settingsManual", "trophies", "back" },
+        "skip", "own:settingsLegalAgreements", "back" },
 }
+local LINES = {} -- of each page, without the empty ones
+for name, page in pairs(PAGES) do
+    LINES[name] = #page - 3
+    for i = #page + 1, 14 do page[i] = "" end
+end
 local PARENT = { fight = "visual", effects = "visual" }
 -- The categories of the game's own settings that hold the "set:" lines (its service "Settings").
 local CATEGORIES = { "mainmenugamplaysettings", "hudopacity", "render", "audio" }
@@ -129,8 +136,7 @@ local VOLUMES = { "audio_master_volume", "audio_commentary_volume", "audio_train
     "audio_crowds_volume", "audio_sfx_volume", "audio_music_volume" }
 local VOLUME_DATA = { "Audio_Master_Volume", "Commentary_Volume", "Trainers_Volume", "Crowds_Volume",
     "SFX_Volume", "Music_Volume" }
-local AT_RESTART = { evo = true, money = true, undo = true, cache = true, steam = true }
-local LIVE = { brightness = true, aa = true, aniso = true, limit = true, fps = true, rumble = true, mouse = true, sound = true }
+local LIVE = { brightness = true, aa = true, aniso = true, limit = true, fps = true, rumble = true, mouse = true, sound = true, skip = true }
 local PREFIX = "ufc4mons:"
 
 local calls = 0
@@ -147,6 +153,12 @@ local function safely(f)
     if not ok then pcall(call, "error-" .. string.gsub(string.gsub(tostring(problem), "^.*menu.lua%p*", ""), "[^%w%.:]", "-")) end
 end
 
+local function grouped(value) -- 1250000: 1.250.000, with a comma in English
+    local mark = Menu.text == TEXT.en and "," or "."
+    local text = string.gsub(string.reverse(value), "(%d%d%d)", "%1" .. mark)
+    return (string.gsub(string.reverse(text), "^%p", ""))
+end
+
 local function valueText(name)
     local t, value = Menu.text, tostring(Menu.state[name])
     if name == "limit" then return value == "0" and t.none or value .. " FPS" end
@@ -156,8 +168,8 @@ local function valueText(name)
     if name == "scene" then return ({ ["1"] = "1080P", ["2"] = "1440P", ["3"] = "4K" })[value] or "900P" end
     if name == "output" then return value .. "P" end
     if name == "brightness" then return value .. "%" end
-    if name == "evo" then return value == "0" and t.keep or value end
-    if name == "money" then return value == "0" and t.keep or "$ " .. string.sub(value, 1, -7) .. " M" end
+    if name == "evo" then return grouped(value) end
+    if name == "money" then return "$ " .. grouped(value) end
     if name == "screen" then return value == "1" and t.full or t.window end
     if name == "xbox" then return value == "1" and "XBOX" or "PLAYSTATION" end
     if name == "lang" then return ({ ["0"] = "PORTUGUÊS", ["1"] = "ENGLISH", ["2"] = "ESPAÑOL" })[value] or value end
@@ -251,6 +263,9 @@ local function line(menu, what)
         if own and title ~= "" then own.title = t[title] end
         return own
     end
+    if what == "" then
+        return { id = "ufc4mons_blank", hoverType = "typeBasic", title = "", hoverString = "", enabled = false }
+    end
     if what == "quit" then return quitEntry("ufc4mons_quit") end
     local entry = { id = "ufc4mons_" .. what, hoverType = "typeBasic", navigate = PREFIX .. what, enabled = true }
     local setting = Menu.own[string.match(what, "^set:(.*)$") or ""]
@@ -261,11 +276,18 @@ local function line(menu, what)
         entry.hoverString = #text > 0 and #text <= 40 and text or t.now -- a longer one covers other lines
     elseif what == "back" or what == "restart" then
         entry.title, entry.hoverString = t[what], t[what .. "Hover"]
+    elseif what == "undo" then
+        entry.enabled = Menu.state.undo == "1"
+        entry.title, entry.hoverString = t.undo, entry.enabled and t.undoHover or t.undoNone
+    elseif (what == "evo" or what == "money") and not Menu.state[what] then -- no career, or one this cannot read
+        entry.title, entry.hoverString, entry.enabled = t[what] .. ":  -", "", false
     elseif kind == "page" or what == "trophies" then
         entry.title, entry.hoverString = t[name or what], t[(name or what) .. "Hover"]
     else
         entry.title = t[what] .. ":  < " .. valueText(what) .. " >"
-        entry.hoverString = LIVE[what] and t.now or AT_RESTART[what] and t.atRestart or t.needsRestart
+        entry.hoverString = what == "skip" and t.skipHover or LIVE[what] and t.now or t.needsRestart
+        local saved = Menu.state[what .. "saved"]
+        if saved then entry.hoverString = saved == Menu.state[what] and t.atRestart or t.saved .. grouped(saved) end
         entry.enabled = Menu.state[what] ~= nil
     end
     return entry
@@ -299,7 +321,7 @@ local function decorate(menu)
         table.insert(list, line(menu, page[i]))
     end
     settings.title = Menu.page == "root" and "UFC4MONS" or "UFC4MONS / " .. Menu.text[Menu.page]
-    for i = 1, 3 do settings["tierHeader_" .. (i - 1)] = Menu.text[page[i]] end
+    for i = 1, 3 do settings["tierHeader_" .. (i - 1)] = Menu.text[page[i]] or "" end
     settings.list = list
     top[#top] = quitEntry("settings")
 end
@@ -337,14 +359,21 @@ local function takeState(reply)
     end
 end
 
--- On an option, Left and Right change it too (src/runtime_pad.c); elsewhere they are the game's.
+-- The keys that mean something else on this line (runtime_pad_menu_arrows, src/runtime_pad.c); nil: none.
 local function arrows(index)
-    local what = index and PAGES[Menu.page][index + 4]
-    local on = what and what ~= "back" and what ~= "restart" and what ~= "trophies" and what ~= "quit"
-        and (string.find(what, "^set:") or not string.find(what, ":", 1, true)) and "1" or "0"
-    if on ~= Menu.arrows then
-        Menu.arrows = on
-        safely(function() call("arrows-" .. on) end)
+    local what, flags = index and PAGES[Menu.page][index + 4], 0
+    if what and what ~= "" then
+        if what ~= "back" and what ~= "restart" and what ~= "trophies" and what ~= "quit" and what ~= "undo"
+            and (string.find(what, "^set:") or not string.find(what, ":", 1, true)) then flags = 1 end
+        local lines, list = LINES[Menu.page], Menu.current and Menu.current.mMenuWidgetData.settingsData.list
+        if lines < 11 and index + 1 == lines then flags = flags + 2 end
+        if lines < 11 and index == 0 then flags = flags + 8 end
+        -- a line that is off takes no Cross: there Circle stays the game's
+        if Menu.page ~= "root" and list and list[index + 1] and list[index + 1].enabled ~= false then flags = flags + 4 end
+    end
+    if flags ~= Menu.arrows then
+        Menu.arrows = flags
+        safely(function() call("arrows-" .. flags) end)
     end
 end
 
@@ -356,6 +385,25 @@ local function show(menu, page, from)
     end
     reopen(menu, Menu.line)
     arrows(Menu.line - 1)
+end
+
+-- Back to the save from before the last change: asked first, and done by the launcher at the restart.
+local function askRestore(menu)
+    local t = Menu.text
+    arrows()
+    menu.nav.Event(nil, "show_homepage_error_popup", {
+        title = t.undoTitle, body = t.undoBody, localize = false, defaultButton = 0,
+        -- the popup starts on its first button whatever defaultButton says: the harmless one
+        buttons = { { label = t.cancel, localize = false, isDefaultBackOperation = true },
+            { label = t.undoYes, localize = false } },
+        callback = function(_, index)
+            menu.nav.Event(nil, "hide_homepage_error_popup")
+            if index == 1 then
+                return call("next-undo", function() saveOwn(menu, function() call("restart") end) end)
+            end
+            safely(function() reopen(menu, Menu.line) arrows(Menu.line - 1) end)
+        end,
+    })
 end
 
 -- On the way out of UFC4MONS with changes that need a restart: the game's own popup (its home page
@@ -443,10 +491,14 @@ local function hookMainMenu(class)
         if not params.subtier then
             Menu.inside = top and top[(params.index or -1) + 1] and top[params.index + 1].id == "competitive"
         end
+        if params.subtier and Menu.inside and PAGES[Menu.page][(params.index or 0) + 4] == "" then
+            Menu.line = LINES[Menu.page] -- past the end of a short page
+            return safely(function() reopen(self, Menu.line) arrows(Menu.line - 1) end)
+        end
         arrows(params.subtier and Menu.inside and params.index or nil)
     end
 
-    class._selectionMade = function(self, action, params)
+    local function chosen(self, action, params)
         local name = type(params.navigate) == "string" and string.match(params.navigate, "^" .. PREFIX .. "(.*)")
         if not name then
             if not params.hasSubMenu then Menu.leaving = Menu.page end
@@ -467,7 +519,11 @@ local function hookMainMenu(class)
                 if PAGES[Menu.page][i] == name then Menu.line = i - 3 end
             end
             local page = string.match(name, "^page:(%w+)$")
+            if page == "career" then -- its values come from the save
+                return call("career", function(reply) safely(function() Menu.state = reply show(self, page) end) end)
+            end
             if page then return show(self, page) end
+            if name == "undo" then return askRestore(self) end
             if name == "back" then saveOwn(self) end
             if name == "back" and Menu.page == "root" then
                 Menu.line = nil
@@ -496,6 +552,27 @@ local function hookMainMenu(class)
             end
             call(name == "trophies" and name or "next-" .. name, takeState)
         end)
+    end
+
+    -- In a page, a press may be Circle (step 2 of runtime_pad.c): back to the page before.
+    class._selectionMade = function(self, action, params)
+        -- hasSubMenu: the menu opening the page itself (reopen), before the first press
+        if not Menu.inside or Menu.page == "root" or params.hasSubMenu then return chosen(self, action, params) end
+        local copy = {}
+        for k, v in pairs(params) do copy[k] = v end
+        call("state", function(reply)
+            safely(function()
+                if reply.step ~= "2" then return chosen(self, action, copy) end
+                saveOwn(self)
+                show(self, PARENT[Menu.page] or "root", Menu.page)
+            end)
+        end)
+    end
+
+    local finalize = class.finalize
+    class.finalize = function(self, ...)
+        arrows()
+        if finalize then return finalize(self, ...) end
     end
 
     -- Back from a page goes to the first page, and from there to the main menu.
@@ -607,6 +684,14 @@ local function hookHome(class)
             if not card or not (card.isOffline or card.ufc4mons) then return end
             if not self.ufc4monsAsked then -- every time the page opens
                 self.ufc4monsAsked = true
+                -- "You must be online" after a training or a fight: its own "don't show again", which the
+                -- game forgets when it closes.
+                local popup = "ufc:01.00.00:global-progression:post-fight:"
+                self.mRequestContext.RequestService(popup .. "dont-show-popup", { noinputs = {} }, function()
+                    self.mRequestContext.RequestService(popup .. "is-connected", { noinputs = {} }, function(ok, out)
+                        safely(function() call("online-popup-" .. tostring(ok) .. "-" .. tostring(out and out.showPopup)) end)
+                    end)
+                end)
                 call("state", function(reply) takeState(reply) self.mWidgetData.isDirty = true self:publishWidgetData() end)
                 self.mRequestContext.RequestService("ufc:01.00.00:career:save-load-manager:get-career-save-metadata",
                     { noInput = {} }, function(ok, out)
@@ -652,6 +737,18 @@ local function hookHome(class)
     end
 end
 
+-- "Skip intro": the game's own switch of its events ("skip transitions"), put in the setup of every fight.
+local function hookFightSetup(class)
+    local push = class.PushOverride
+    class.PushOverride = function(self, override, ...)
+        if Menu.state.skip == "1" and override and override == self.mCurrentSetup and type(override.GAME_SETUP_DATA) == "table" then
+            override.GAME_SETUP_DATA.SKIP_NIS = true
+            safely(function() call("fight-without-intro") end)
+        end
+        return push(self, override, ...)
+    end
+end
+
 -- "Press any button" tries EA's servers, which this port does not use, and says that they are missing: the
 -- popup's OK is given together with it.
 local function hookLogin(class)
@@ -677,6 +774,8 @@ G.setmetatable = function(object, class)
             if not hooked[class] then hooked[class] = true; safely(function() hookHome(class) end) end
         elseif rawget(class, "LoginHandleResponse") and rawget(class, "StartLogin") then
             if not hooked[class] then hooked[class] = true; safely(function() hookLogin(class) end) end
+        elseif rawget(class, "PushOverride") and rawget(class, "ResetCurrentSetup") then
+            if not hooked[class] then hooked[class] = true; safely(function() hookFightSetup(class) end) end
         elseif rawget(class, "queueFighterLoad") and rawget(class, "requestLoadFighter") and rawget(class, "loadComplete") then
             if not hooked[class] then hooked[class] = true; safely(function() hookFighterLoad(class) end) end
             local frames = tonumber(Menu.state.selectdelay or "")

@@ -1702,6 +1702,10 @@ int main(int argc, char** argv) {
                     true, [&](int) { cfg.dlc_unlock = !cfg.dlc_unlock; SaveConfigAtomic(cfg); }
                 });
                 rows.push_back({
+                    T(Text::SkipIntro), cfg.skip_intro ? T(Text::Enabled) : T(Text::DisabledDefault), T(Text::SkipIntroDesc),
+                    true, [&](int) { cfg.skip_intro = !cfg.skip_intro; SaveConfigAtomic(cfg); }
+                });
+                rows.push_back({
                     T(Text::Records), "", T(Text::RecordsDesc),
                     false, [&](int) { cfg.measurement_mode = !cfg.measurement_mode; SaveConfigAtomic(cfg); },
                     cfg.measurement_mode ? 1 : 0

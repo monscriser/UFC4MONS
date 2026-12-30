@@ -295,6 +295,7 @@ def restore_slot(slot_dir: Path | str) -> Path:
     if root.exists():
         shutil.rmtree(root)
     tmp_restore.rename(root)
+    _edited_mark(root).unlink(missing_ok=True)  # nothing left to undo
     return root
 
 

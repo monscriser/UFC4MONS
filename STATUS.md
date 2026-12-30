@@ -1,6 +1,20 @@
 # STATUS — diário de execução
 
-**Menu UFC4MONS no jogo, launcher que se prepara sozinho e travadas — 30/12/2026 (LER PRIMEIRO)**
+**Medições do Ally na build 123 e pedidos novos — 30/12/2026, tarde (LER PRIMEIRO)**
+- **Lista de prioridades (refeita a pedido do usuário, uma a uma):** menu com valores reais do save; botão de restaurar o save; cada aba só com o que é dela; voltar sem recarregar; shaders do Ally na lista; memória compartilhada; esperas e ritmo; referências novas; pular introdução; aviso online depois do treino; pacote do Ally.
+- **Ally, build 123, 20 W (`20261230-154847`) e 25 W (`20261230-150417`; o rótulo diz 20 W, o consumo medido foi 24,7) contra a build 116 a 20 W.** FPS por desenhos na cena:
+  - 500 a 749: 69,4 (116) / 73,9 (123, 20 W) / 83,5 (25 W). 750 a 999: 66,5 / 68,4 / 73,1. 1000 a 1249: 62,8 / 66,6 / 71,2. 1250 a 1499: 58,4 / 64,1 / 65,6. Partidas jogadas, não a mesma luta: a diferença por faixa serve de indicação.
+  - Ganho da build com a mesma potência: 3% a 10% nas faixas com mais amostras. Mais 25% de potência: 2% a 13%. A memória fica em 800 MHz nos dois casos.
+  - Travadas acima de 100 ms depois do início: 20 W 2 (144 e 103 ms); 25 W 10, a pior de 993 ms com 84 shaders montados na primeira luta (cache do driver novo). A sessão de 20 W veio depois, com o cache pronto: 23 montagens no total contra 714.
+- **Lista de shaders:** as duas sessões entraram em `launcher/ufc4mons/recipes.bin` (399 para 1.637 receitas, 365 para 539 programas), sem código de shader.
+- **Referências, o que faltava responder:**
+  - *Memória por orçamento (GOW3 Rehooked, `buffers.cpp` DeviceType/PressureAge):* descartada. O custo por mil desenhos não piora com a memória de vídeo cheia (16,0 ms abaixo de 3.000 MB, 14,5 entre 3.000 e 3.700, 13,3 entre 3.700 e 3.900 de 4.096).
+  - *Espera da thread da GPU (`gpu_thread.cpp` WaitRegMem) e ritmo (`presentation_timing.cpp`):* descartadas para FPS. A GPU está a 97-98% e a espera de apresentação é 0 ms por quadro.
+  - *UFC4-Native-SteamDeck `c8d2b5bd`, lido no código:* contas fundidas em pixel e cálculo já existem (`BB_RELAXED_FP`), sem ganho no compilador do Ally nem no PC; barreiras por estágio já testadas sem ganho; relógio por RDTSC só alivia o processador, que não é o limite.
+  - *shadPS4 até `e8f519ee` (13 commits):* rede, teclado, afinidade de threads e amostradores; nada de desempenho gráfico. *Native Plus `fba02b90`:* só README e imagens, sem código novo.
+  - Passes em 3200x1800 (3 ms) existem só nos menus com lutador em 3D, a 95-100 FPS; não na luta.
+
+**Menu UFC4MONS no jogo, launcher que se prepara sozinho e travadas — 30/12/2026**
 - **Leituras de memória inteiras no driver do Ally (`BB_CHIP_BOUNDS`, build 123, ligado por padrão em placas AMD):**
   - `robustBufferAccess2` fazia o RADV quebrar cada leitura de 4 valores em 4 leituras de 1. Agora cada pipeline pede a checagem de limites do próprio chip (`VK_EXT_pipeline_robustness`, `eRobustBufferAccess` só nos buffers), a mesma proteção do console: fora do buffer continua lendo zero. Imagens, `nullDescriptor` e o resto não mudam. Vale para todo o jogo.
   - Medido no compilador do Ally sem o aparelho (RADV 25.2.8 do WSL, `RADV_FORCE_FAMILY=phoenix`, `tools/aco/aco_stats.c`; teste `tests/test_ufc4_aco_stats.py`), com os pesos por passe da sessão 20261230-114208: leituras **-55% nas cutscenes, -49% na luta**; tempo de cálculo **-0,75 ms de 14,3 (cutscene) e -0,59 de 12,1 (luta)**, sem contar o alívio da memória. Plateia (`3d3e8404`, o passe que só pesa nas cutscenes) -13%. **É estimativa do compilador: FPS no Ally não medido.**

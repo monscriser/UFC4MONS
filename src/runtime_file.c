@@ -328,6 +328,7 @@ static int commit_file(const File *f) {
 /* All operations return >=0 or -(host errno); wrappers adapt the convention. */
 static void button_art_open(const char *guest,int host);
 #include "ufc4_tag.c"
+#include "ufc4_career.c"
 #include "ufc4_menu.c"
 static int64_t do_open(const char *guest,int flags,int mode) {
     if (game_path(guest) && (flags & (3|0x8|0x200|0x400|0x800))) return -EROFS;

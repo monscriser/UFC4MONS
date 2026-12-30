@@ -825,16 +825,26 @@ static void touch_ids(PadData *d) {
     else if (!since) since=d->timestamp;
     d->touch_held_time=d->touch_count ? (uint32_t)(d->timestamp-since) : 0;
 }
-/* UFC4MONS in the game's menu: its list has no Left and Right, so on an option each press of them is
- * a press of Cross, and the runtime changes the value in that direction (ufc4_menu.c). */
+/* UFC4MONS in the game's menu (ufc4_menu.c), by the line it is on. 1: an option; its list has no Left and Right, so
+ * each press of them is a press of Cross, and the runtime changes the value in that direction. 2: the last line
+ * (no Down), 8: the first (no Up), of a page with fewer lines than the menu draws. 4: a page inside; Circle is a
+ * press of Cross with step 2, which goes back: the game's own Circle closes the menu and it opens again. */
 static volatile int menu_arrows=0,menu_step=1;
-void runtime_pad_menu_arrows(int on) { menu_arrows=on; menu_step=1; }
+void runtime_pad_menu_arrows(int flags) { menu_arrows=flags; menu_step=1; }
 int runtime_pad_menu_step(void) { return menu_step; }
 static void menu_keys(PadData *d) {
-    static int held=0;
+    static int held=0,circle=0;
+    const int flags=menu_arrows;
     const int left=d->buttons&BTN_LEFT || d->left_x<48,right=d->buttons&BTN_RIGHT || d->left_x>208;
-    const int now=!menu_arrows ? 0 : left ? -1 : right ? 1 : 0;
-    if (now) {
+    const int now=!(flags&1) ? 0 : left ? -1 : right ? 1 : 0;
+    if (flags&2) { d->buttons&=~(uint32_t)BTN_DOWN; if (d->left_y>150) d->left_y=128; }
+    if (flags&8) { d->buttons&=~(uint32_t)BTN_UP; if (d->left_y<106) d->left_y=128; }
+    if (!(d->buttons&BTN_CIRCLE)) circle=0;
+    else if (flags&4) circle=1; /* until it is up, also when the page it goes to has other flags */
+    if (circle) {
+        d->buttons=(d->buttons&~(uint32_t)BTN_CIRCLE)|BTN_CROSS;
+        if (flags&4) menu_step=2;
+    } else if (now) {
         d->buttons&=~(uint32_t)(BTN_LEFT|BTN_RIGHT);
         d->left_x=128;
         d->buttons|=BTN_CROSS;
@@ -849,7 +859,6 @@ static void sample(PadData *d) {
     read_inject(&injects[0]);
     replay_sample(d);
     apply_inject(d,&injects[0]);
-    menu_keys(d);
     if (bbgpu_trophies_open()) { /* the trophy list takes the input */
         const uint32_t b=d->buttons;
         bbgpu_trophies_input((b&BTN_UP || d->left_y<64 ? 1 : 0)|(b&BTN_DOWN || d->left_y>192 ? 2 : 0)|
@@ -857,6 +866,7 @@ static void sample(PadData *d) {
         d->buttons=0; d->l2=d->r2=0; d->touch_count=0;
         d->left_x=d->left_y=d->right_x=d->right_y=128;
     }
+    menu_keys(d);
     touch_ids(d);
 }
 

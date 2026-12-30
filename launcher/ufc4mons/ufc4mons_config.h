@@ -95,6 +95,8 @@ struct Config {
 
     bool dlc_unlock = false;          // UFC4_ROSTER_UNLOCK + UFC4_VANITY_UNLOCK: skips the ownership checks
 
+    bool skip_intro = false;          // UFC4_SKIP_INTRO + BB_SKIP_MOVIES: first video and the fighters' entrance
+
     // Audio & Controller
     bool vibration = true;
     bool xbox_buttons = true;         // UFC4_BUTTONS: Xbox button pictures in the game
@@ -367,6 +369,7 @@ inline bool SaveConfigAtomic(const Config& cfg) {
       << "wave32_gfx=" << (cfg.wave32_gfx ? 1 : 0) << "\n"
       << "early_z_5264=" << (cfg.early_z_5264 ? 1 : 0) << "\n"
       << "dlc_unlock=" << (cfg.dlc_unlock ? 1 : 0) << "\n"
+      << "skip_intro=" << (cfg.skip_intro ? 1 : 0) << "\n"
       << "prep_workers=" << cfg.prep_workers << "\n"
       << "vibration=" << (cfg.vibration ? 1 : 0) << "\n"
       << "xbox_buttons=" << (cfg.xbox_buttons ? 1 : 0) << "\n"
@@ -453,6 +456,7 @@ inline Config LoadSavedConfig() {
         else if (k == "wave32_gfx") cfg.wave32_gfx = as_int(0) != 0;
         else if (k == "early_z_5264") cfg.early_z_5264 = as_int(0) != 0;
         else if (k == "dlc_unlock") cfg.dlc_unlock = as_int(0) != 0;
+        else if (k == "skip_intro") cfg.skip_intro = as_int(0) != 0;
         else if (k == "prep_workers") cfg.prep_workers = as_int(2);
         else if (k == "vibration") cfg.vibration = as_int(1) != 0;
         else if (k == "xbox_buttons") cfg.xbox_buttons = as_int(1) != 0;
@@ -584,6 +588,8 @@ inline std::map<std::string, std::string> BuildRuntimeEnv(const Config& cfg,
     env["BB_VIBRATION"] = cfg.vibration ? "1" : "0";
     env["UFC4_ROSTER_UNLOCK"] = cfg.dlc_unlock ? "1" : "0";
     env["UFC4_VANITY_UNLOCK"] = cfg.dlc_unlock ? "1" : "0";
+    env["UFC4_SKIP_INTRO"] = cfg.skip_intro ? "1" : "0";
+    env["BB_SKIP_MOVIES"] = cfg.skip_intro ? "1" : "0"; // the clip: BB_SKIP_MOVIE_FILE, LaunchRuntimeSync
     env["BB_GPU_WRITE_TWINS"] = "0";
     env["BB_ALPHA_TO_MASK"] = "1";
 
@@ -1245,6 +1251,7 @@ inline LaunchResult LaunchRuntimeSync(const Config& cfg, const fs::path& runtime
         env_map["UFC4MONS_VERSION"] = PackageVersion(support);
         if (const fs::path recipes = support / "recipes.bin"; fs::is_regular_file(recipes, ec))
             env_map["BB_RECIPES"] = recipes.string(); // shaders prepared before their first use (vk_recipes.h)
+        env_map["BB_SKIP_MOVIE_FILE"] = (support / "share" / "skip_movie.mkv").string(); // used with BB_SKIP_MOVIES=1
     }
     if (!run_dir.empty()) {
         std::ofstream ef(run_dir / "effective_env.txt", std::ios::trunc);
@@ -1357,10 +1364,9 @@ inline LaunchResult LaunchRuntimeSync(const Config& cfg, const fs::path& runtime
 }
 
 inline std::string RunCareerCheatToolSync(const fs::path& exe_dir, const std::vector<std::string>& args);
-inline std::string ClearShaderCacheSafe();
 
-/// What the game's menu left for when the game is closed (user/on_restart, src/ufc4_menu.c): the career's save,
-/// the shader cache and Steam. The answers go to user/on_restart.log.
+/// What the game's menu left for when the game is closed (user/on_restart, src/ufc4_menu.c): the career's save.
+/// The answers go to user/on_restart.log.
 inline void RunMenuTasks(const fs::path& exe_dir) {
     const fs::path user = WritableBaseDir() / "user", file = user / "on_restart";
     std::error_code ec;
@@ -1381,8 +1387,6 @@ inline void RunMenuTasks(const fs::path& exe_dir) {
         log << RunCareerCheatToolSync(exe_dir, args) << "\n";
         std::ofstream(user / "save_edited") << "1\n"; // unlocks from now are Casual in RecompLauncher
     }
-    if (tasks.count("cache")) log << ClearShaderCacheSafe() << "\n";
-    if (tasks.count("steam") && !Managed()) log << steam::AddToSteamLinux(exe_dir, WritableBaseDir()) << "\n";
 }
 
 /// Runs the game, again for as long as its menu asks for a restart (the file `restart`, src/ufc4_menu.c), and

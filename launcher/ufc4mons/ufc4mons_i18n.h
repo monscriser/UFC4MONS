@@ -197,6 +197,8 @@ inline const LanguageInfo& ResolveLanguage(int language) {
     X(VignetteDesc, "Escurece os cantos da tela. Vale na próxima vez que o jogo abrir.", "Darkens the corners of the screen. Applies the next time the game starts.", "Oscurece las esquinas de la pantalla. Se aplica la próxima vez que se abra el juego.") \
     X(DlcUnlock, "Desbloquear DLC e itens da loja", "Unlock DLC and store items", "Desbloquear DLC y objetos de la tienda") \
     X(DlcUnlockDesc, "Libera lutadores de DLC e roupas e acessórios da loja, ignorando a checagem de compra do jogo.", "Unlocks DLC fighters and store clothing and accessories by skipping the game's ownership check.", "Libera luchadores de DLC y ropa y accesorios de la tienda, omitiendo la comprobación de compra del juego.") \
+    X(SkipIntro, "Pular introdução", "Skip intro", "Saltar introducción") \
+    X(SkipIntroDesc, "Pula o vídeo de abertura do jogo e a entrada dos lutadores antes da luta.", "Skips the game's opening video and the fighters' entrance before a fight.", "Salta el vídeo de apertura del juego y la entrada de los luchadores antes de la pelea.") \
     /* measurement */ \
     X(Records, "Registros de desempenho", "Performance records", "Registros de rendimiento") \
     X(RecordsDesc, "Grava FPS, processador e GPU de cada sessão e junta tudo em um .zip, para achar lentidões. Não grava vídeo nem envia nada.", "Records the FPS, processor and GPU of each session and packs it in a .zip, to find slowdowns. No video, and nothing is sent.", "Graba los FPS, el procesador y la GPU de cada sesión y lo guarda en un .zip, para encontrar ralentizaciones. No graba vídeo ni envía nada.") \

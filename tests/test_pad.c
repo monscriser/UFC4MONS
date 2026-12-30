@@ -70,7 +70,24 @@ int main(void) {
     assert(pad_read_state(1,&data)==0);
     inject(path,"right");
     assert(pad_read_state(1,&data)==0 && data.buttons==BTN_CROSS && runtime_pad_menu_step()==1);
+    /* Ends of a short page: no Down on the last line, no Up on the first. */
+    runtime_pad_menu_arrows(2);
+    inject(path,"down");
+    assert(pad_read_state(1,&data)==0 && data.buttons==0);
+    runtime_pad_menu_arrows(8);
+    assert(pad_read_state(1,&data)==0 && data.buttons==BTN_DOWN);
+    inject(path,"up");
+    assert(pad_read_state(1,&data)==0 && data.buttons==0);
+    /* Circle in a page is Cross with step 2, until it is up. */
+    runtime_pad_menu_arrows(4);
+    inject(path,"circle");
+    assert(pad_read_state(1,&data)==0 && data.buttons==BTN_CROSS && runtime_pad_menu_step()==2);
     runtime_pad_menu_arrows(0);
+    assert(pad_read_state(1,&data)==0 && data.buttons==BTN_CROSS);
+    inject(path,"");
+    assert(pad_read_state(1,&data)==0 && data.buttons==0);
+    inject(path,"circle");
+    assert(pad_read_state(1,&data)==0 && data.buttons==BTN_CIRCLE);
     /* The trophy list takes the buttons from the game. */
     trophies=1;
     inject(path,"circle");

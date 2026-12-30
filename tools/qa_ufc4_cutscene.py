@@ -172,7 +172,7 @@ def main():
         def supervise(timeout=None):
             menu, log = None, run/'runtime.log'
             after = a.seconds
-            if a.menu: a.stop, a.seconds = 1e9, a.seconds+80
+            if a.menu: a.stop, a.seconds = 1e9, a.seconds+210
             walk = Fighters(a.fighters, log, a.fast) if a.fighters else None
             press, shot, seen = 28.0, a.stop+a.shots if a.first_shot is None else a.first_shot, False
             extra = sorted((float(t), n, b) for t, n, b in (x.split(':') for x in a.press))
@@ -187,7 +187,7 @@ def main():
                         extra = [(x+menu, n, b) for x, n, b in extra]
                         a.seconds = menu+after
                         run.joinpath('menu.txt').write_text(str(menu))
-                    elif t > 75:
+                    elif t > 200:
                         proc.kill()
                         return wait()
                 if menu and t > a.seconds:
@@ -230,7 +230,7 @@ def main():
         sys.stdout = sys.stderr = f
         try:
             code = launcher.launch(argparse.Namespace(game=a.game.resolve(), settings=q.qa/'uncapped.json',
-                                   prepare_only=False, addons='', timeout=a.seconds+80 if a.menu else a.seconds, no_dialog=True))
+                                   prepare_only=False, addons='', timeout=a.seconds+210 if a.menu else a.seconds, no_dialog=True))
         finally:
             sys.stdout, sys.stderr = saved
     if a.fighters:

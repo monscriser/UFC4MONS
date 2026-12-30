@@ -18,20 +18,21 @@ D, R, X, O, U = 'down', 'right', 'cross', 'circle', 'up'
 WALK = [(D, 0)]*3 + [(X, 0), (X, 0)] \
     + [(D, 0), (R, 'aa'), (D, 0), (R, 'aniso'), (D, 0), (R, 'limit'), (D, 0), (R, 'fps')] \
     + [(D, 0), (R, 'scene'), (D, 0), (R, 'output'), (D, 0), (R, 'screen'), (D, 0), (X, 0)] \
-    + [(D, 0), (R, 'shadows'), (D, 0), (R, 'crowd'), (D, 0), (R, 'bloom'),
-       (D, 0), (R, 'set-global_momentary_stun_visual_effects_enabled'),
-       (D, 0), (R, 'blur'), (D, 0), (R, 'grain'), (D, 0), (R, 'vignette'), (D, 0), (R, 'brightness'), (O, 0), (O, 0)] \
+    + [(R, 'shadows'), (D, 0), (R, 'crowd'), (D, 0), (R, 'bloom'),
+       (D, 0), (R, 'set-global_momentary_stun_visual_effects_enabled'), (D, 0), (R, 'brightness'),
+       (D, 0), (R, 'blur'), (D, 0), (R, 'grain'), (D, 0), (R, 'vignette'), (D, 0), (D, 0), (O, 0), (O, 0)] \
     + [(D, 0), (X, 0), (D, 0), (R, 'rumble'), (D, 0), (R, 'set-setting_haptic_feedback'), (D, 0), (R, 'xbox'),
        (D, 0), (R, 'mouse'), (O, 0)] \
     + [(D, 0), (X, 0), ('left', 'set-audio_master_volume')] \
     + [(U, 0)]*3 + [(R, 'sound'), (O, 0)] \
     + [(D, 0), (X, 0), (R, 'set-mainmenugameplay_round_length'), (D, 0), (R, 'set-mainmenu_grapple_assist_type'),
-       (D, 0), (R, 'set-mainmenu_show_user_recommendations'), (D, 0), (R, 'dlc'), (D, 0), (R, 'lang'), (O, 0)] \
-    + [(D, 0), (D, 0), (X, 0), (R, 'evo'), (D, 0), (R, 'money')] + [(D, 0)]*4 + [(R, 'cache'), (O, 0), (O, 0)]
-TASKS = ('evo', 'money', 'undo', 'cache', 'steam')  # done by the launcher at the restart; not Steam: it is the user's
-CONFIG = dict(language=0, internal_width=1920, internal_height=1080, fullscreen=0, fps_limit=0, shadows=1, crowd=1,
+       (D, 0), (R, 'set-mainmenu_show_user_recommendations'), (D, 0), (R, 'dlc'), (D, 0), (R, 'lang'),
+       (D, 0), (R, 'skip'), (O, 0)] \
+    + [(D, 0), (D, 0), (X, 0)] + [(R, 'evo')]*4 + [(D, 0)] + [(R, 'money')]*2 + [(D, 0), (D, 0), (O, 0), (O, 0)]
+TASKS = ('evo', 'money', 'undo', 'evosaved', 'moneysaved')  # the career's save, changed by the launcher at the restart
+CONFIG = dict(measurement_mode=1, measurement_build=0, language=0, internal_width=1920, internal_height=1080, fullscreen=0, fps_limit=0, shadows=1, crowd=1,
               bloom=1, motion_blur=1, film_grain=1, vignette=1, scene_1080p=1, dlc_unlock=0, vibration=1,
-              xbox_buttons=0, mouse_sticks=0, trophy_sound=1, player_name='Nome do QA')
+              xbox_buttons=0, mouse_sticks=0, trophy_sound=1, skip_intro=0, player_name='Nome do QA')
 
 def main():
     from qa_ufc4_cutscene import windows, picture
@@ -106,18 +107,30 @@ def main():
         if log() == first: result['problems'].append('the game did not restart')
         pid = menu(); after = state()
         picture(pid, a.out/'after.png')
-        # Quit game: the last line of the main menu, then "quit" in the game's own question.
-        for name in (U, X, X): key(name); time.sleep(STEP)
-        time.sleep(3)
-        if 'UFC4MONS menu: quit' not in text() or game(): result['problems'].append('Quit game did not close it')
-        if 'login-false' not in text(): result['problems'].append('the online message was not looked for')
-        done = base/'user/on_restart.log'
-        result['tasks'] = done.read_text(encoding='utf8', errors='replace') if done.exists() else ''
         slot = base/'user/savedata/1'/a.save.name/'CAREERSAVE0'
         if slot.is_dir():
             from ufc4_career_cheats import inspect_slot
             info = inspect_slot(slot); result['career'] = [info.evo_points, info.money]
             if result['career'] != [int(chosen['evo']), int(chosen['money'])]: result['problems'].append(f'career save: {result["career"]}')
+            # The save from before the change: the question refused, then accepted.
+            for name in [D]*3+[X]+[D]*5+[X, D, D, X]: key(name); time.sleep(STEP)
+            picture(pid, a.out/'undo.png'); first = log(); key(X); time.sleep(STEP)
+            if 'undo -> 1' in text(): result['problems'].append('refusing the old save restored it')
+            for name in (X, D, X): key(name); time.sleep(STEP)
+            time.sleep(6)
+            if log() == first: result['problems'].append('the old save did not restart the game')
+            pid = menu(); info = inspect_slot(slot); result['restored'] = [info.evo_points, info.money]
+            info = inspect_slot(a.save/'CAREERSAVE0')
+            if result['restored'] != [info.evo_points, info.money]: result['problems'].append(f'restored save: {result["restored"]}')
+            picture(pid, a.out/'restored.png')
+        # Quit game: the last line of the main menu, then "quit" in the game's own question.
+        for name in (U, X, X): key(name); time.sleep(STEP)
+        time.sleep(3)
+        if 'UFC4MONS menu: quit' not in text() or game(): result['problems'].append('Quit game did not close it')
+        if 'online-popup-true-false' not in text(): result['problems'].append('the online message of the career is not off')
+        if 'login-false' not in text(): result['problems'].append('the online message was not looked for')
+        done = base/'user/on_restart.log'
+        result['tasks'] = done.read_text(encoding='utf8', errors='replace') if done.exists() else ''
         skip = {*TASKS, 'pending', 'step', 'text', 'trace', 'selectdelay'}
         for k in chosen:
             if k in skip: continue

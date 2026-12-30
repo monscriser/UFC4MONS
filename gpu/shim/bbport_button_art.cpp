@@ -163,3 +163,9 @@ extern "C" int bbgpu_button_art_xbox(unsigned char* swf, std::uint64_t size) {
     std::memset(swf + 8 + packed.size(), 0, size - 8 - packed.size());
     return pairs;
 }
+
+extern "C" size_t bbgpu_inflate(const void* data, size_t size, void* out, size_t room) {
+    mz_ulong got = static_cast<mz_ulong>(room);
+    return mz_uncompress(static_cast<unsigned char*>(out), &got, static_cast<const unsigned char*>(data),
+                         static_cast<mz_ulong>(size)) == MZ_OK ? got : 0;
+}

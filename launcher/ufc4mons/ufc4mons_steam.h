@@ -19,6 +19,7 @@
 #include <fstream>
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace ufc4mons {
@@ -212,7 +213,7 @@ inline std::string AddToSteamLinux(const fs::path& exe_dir,
     // Steam reads the icon at every start; the AppImage's own files are gone when it closes.
     const fs::path icon = data_dir / "steam_icon.png";
     fs::create_directories(data_dir, ec);
-    fs::copy_file(art_dir / "cover_icon.png", icon, fs::copy_options::overwrite_existing, ec);
+    fs::copy_file(art_dir / "steam_icon.png", icon, fs::copy_options::overwrite_existing, ec);
     int profiles = 0;
     for (const auto& udir : user_dirs) {
         const fs::path cfg_dir = udir / "config";
@@ -259,17 +260,15 @@ inline std::string AddToSteamLinux(const fs::path& exe_dir,
             return T(Text::WriteFailed) + vdf_path.string();
         }
 
-        // Copy bundled UFC4MONS cover art into Steam grid slots (portrait, wide, hero).
-        auto copy_art = [&](const char* src_name, const std::string& dst_name) {
-            const fs::path s = art_dir / src_name;
-            const fs::path d = grid_dir / dst_name;
-            if (fs::exists(s, ec) && !fs::exists(d, ec)) {
-                fs::copy_file(s, d, ec);
-            }
-        };
-        copy_art("cover_p.png", std::to_string(app_id) + "p.png");
-        copy_art("cover_wide.png", std::to_string(app_id) + ".png");
-        copy_art("cover_hero.png", std::to_string(app_id) + "_hero.png");
+        // The pictures of the library: portrait (600x900), wide (920x430), the page's background (1920x620), the logo
+        // over it and the icon. Adding again brings the package's own back.
+        const std::string id = std::to_string(app_id);
+        const std::pair<const char*, std::string> art[] = {{"cover_p.png", id + "p.png"}, {"cover_wide.png", id + ".png"},
+            {"cover_hero.png", id + "_hero.png"}, {"cover_logo.png", id + "_logo.png"}, {"steam_icon.png", id + "_icon.png"}};
+        for (const auto& [from, to] : art) fs::copy_file(art_dir / from, grid_dir / to, fs::copy_options::overwrite_existing, ec);
+        // Where the logo stands on the background; a place the player chose stays.
+        if (const fs::path place = grid_dir / (id + ".json"); !fs::exists(place, ec))
+            std::ofstream(place) << R"({"nVersion":1,"logoPosition":{"pinnedPosition":"BottomCenter","nWidthPct":42,"nHeightPct":52}})";
         ++profiles;
     }
     return T(Text::SteamAdded) + std::to_string(profiles) + ".";
