@@ -3,8 +3,10 @@
  * 16 bytes (text, hash of the name, name, 0; the first and third are places in the heap after them),
  * and a heap that starts with a Huffman tree (nodes of 4 bytes: next and letter for 0, for 1). The new
  * text takes the place of "No challenges available.", which the menu no longer shows. The game's file
- * is only read: what the game gets from it is changed in memory. The menu gives the name
- * (tag-<letters>, ufc4_menu.c); it is kept in user/ufc4mons_tag.txt for the next start. */
+ * is only read: what the game gets from it is changed in memory. The name comes from the career save at the
+ * start, so that the first home screen has it (a card already drawn keeps its text), and later from the menu
+ * (tag-<letters>, ufc4_menu.c); it is kept in user/ufc4mons_tag.txt, for a save this does not find. */
+#include <sys/stat.h>
 #define UFC4_TAG_HASH 0x556c210eu   /* TXT_GPP_OFFLINE */
 #define UFC4_TAG_SPARE 0xccaecbdbu  /* TXT_CHALLENGE_UNAVAILABLE */
 static struct {
@@ -43,6 +45,42 @@ static void ufc4_tag_set(const char *name) {
     const unsigned at=letters ? ufc4_tag.spare : ufc4_tag.own;
     for (int i=0;i<4;++i) ufc4_tag.place[i]=(unsigned char)(at>>8*i);
 }
+/* Adds the small letters and digits of "<key>":"value" to `name`; a value with escapes is left out. */
+static void ufc4_tag_field(const char *data,size_t size,const char *key,char *name,size_t room) {
+    const size_t k=strlen(key);
+    for (const char *p=data,*end=data+size; (p=memchr(p,'"',(size_t)(end-p))); ++p) {
+        if ((size_t)(end-p)<k+40) return;
+        if (memcmp(p,key,k)) continue;
+        const char *v=p+k,*stop=memchr(v,'"',40);
+        if (!stop || memchr(v,'\\',(size_t)(stop-v))) return;
+        for (size_t n=strlen(name); v<stop && n+1<room; ++v) {
+            const char c=(char)(*v>='A' && *v<='Z' ? *v+32 : *v);
+            if ((c>='a' && c<='z') || (c>='0' && c<='9')) { name[n++]=c; name[n]=0; }
+        }
+        return;
+    }
+}
+/* The fighter of the career saved last (CAREERSAVE0 to 4, only read), as the menu writes it. */
+static void ufc4_tag_career(char *name,size_t room) {
+    char path[1200],best[1200]="";
+    struct stat s;
+    int64_t newest=0,size=0;
+    for (int i=0;i<5;++i) {
+        snprintf(path,sizeof(path),"%s/savedata/1/%s/CAREERSAVE%d/DATA",user_root,runtime_savedata_title(),i);
+        if (stat(path,&s) || s.st_size<=0 || s.st_size>(64<<20) || (*best && (int64_t)s.st_mtime<=newest)) continue;
+        newest=(int64_t)s.st_mtime; size=(int64_t)s.st_size;
+        memcpy(best,path,sizeof(best));
+    }
+    FILE *f=*best ? fopen(best,"rb") : NULL;
+    char *data=f ? malloc((size_t)size) : NULL;
+    if (data) {
+        const size_t n=fread(data,1,(size_t)size,f);
+        ufc4_tag_field(data,n,"\"FirstName\":\"",name,room);
+        ufc4_tag_field(data,n,"\"LastName\":\"",name,room);
+    }
+    free(data);
+    if (f) fclose(f);
+}
 static void ufc4_tag_open(const char *guest,int host,int64_t size) {
     const size_t n=strlen(guest);
     if (ufc4_tag.state || !strstr(guest,"/data/kettle/loc/") || n<3 || n>=sizeof(ufc4_tag.path) || strcmp(guest+n-3,".db")) return;
@@ -63,8 +101,9 @@ static void ufc4_tag_open(const char *guest,int host,int64_t size) {
             ufc4_tag.heap+ufc4_tag.spare+ufc4_tag.room<=size &&
             platform_pread(host,ufc4_tag.tree,sizeof(ufc4_tag.tree),ufc4_tag.heap)==sizeof(ufc4_tag.tree)) {
             char path[1200],name[32]="";
+            ufc4_tag_career(name,21); /* 20 letters, as the menu */
             snprintf(path,sizeof(path),"%s/ufc4mons_tag.txt",user_root);
-            FILE *f=fopen(path,"rb");
+            FILE *f=*name ? NULL : fopen(path,"rb");
             if (f) { if (fscanf(f,"%31[a-z0-9]",name)!=1) *name=0; fclose(f); }
             snprintf(ufc4_tag.path,sizeof(ufc4_tag.path),"%s",guest);
             ufc4_tag_set(name);
@@ -72,7 +111,8 @@ static void ufc4_tag_open(const char *guest,int host,int64_t size) {
         }
     }
     free(table);
-    printf("UFC4MONS menu: the player card's tag %s\n",ufc4_tag.state==1 ? "can be changed" : "stays: another text file");
+    printf("UFC4MONS menu: the player card's tag %s\n",ufc4_tag.state!=1 ? "stays: another text file" :
+           ufc4_tag.size ? "starts with the fighter's name" : "can be changed");
 }
 static unsigned char *ufc4_tag_copy(char *buffer,int64_t offset,int64_t size,int64_t at,const unsigned char *data,unsigned n) {
     if (at<offset || at+n>offset+size) { /* in two reads, or in none */

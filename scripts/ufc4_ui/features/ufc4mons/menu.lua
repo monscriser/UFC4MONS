@@ -15,7 +15,7 @@ G.ufc4mons_menu = Menu
 local TEXT = {
     en = {
         tools = "TOOLS", toolsHover = "Career save, shader cache and Steam", toolsGroup = "SYSTEM", keep = "KEEP", evo = "EVOLUTION POINTS", money = "CAREER MONEY", undo = "UNDO SAVE CHANGES", cache = "CLEAR SHADER CACHE", steam = "ADD TO STEAM", brightness = "PICTURE BRIGHTNESS", atRestart = "Done when the game restarts",
-        hover = "Options, trophies and extras", quit = "QUIT GAME", quitHover = "Close UFC 4", sure = "ARE YOU SURE?",
+        hover = "Options, trophies and extras", quit = "QUIT GAME", quitHover = "Close UFC 4", sure = "ARE YOU SURE?", quitBody = "Are you sure? UFC 4 will be closed.",
         on = "ON", off = "OFF", none = "UNLIMITED", low = "LOW", medium = "MEDIUM", high = "HIGH", custom = "CUSTOM",
         window = "WINDOW", full = "FULL SCREEN", now = "Applies at once", needsRestart = "Applies when the game starts again", restart = "RESTART THE GAME", restartHover = "Close and open UFC 4 again",
         visual = "VISUAL", controls = "CONTROLS", audio = "AUDIO", game = "GAME", trophies = "TROPHIES",
@@ -37,7 +37,7 @@ local TEXT = {
     },
     pt = {
         tools = "FERRAMENTAS", toolsHover = "Save da carreira, cache e Steam", toolsGroup = "SISTEMA", keep = "MANTER", evo = "PONTOS DE EVOLUÇÃO", money = "DINHEIRO DA CARREIRA", undo = "DESFAZER MUDANÇAS NO SAVE", cache = "LIMPAR CACHE DE SHADERS", steam = "ADICIONAR À STEAM", brightness = "BRILHO DA IMAGEM", atRestart = "Feito ao reiniciar o jogo",
-        hover = "Opções, conquistas e extras", quit = "SAIR DO JOGO", quitHover = "Fechar o UFC 4", sure = "CERTEZA?",
+        hover = "Opções, conquistas e extras", quit = "SAIR DO JOGO", quitHover = "Fechar o UFC 4", sure = "CERTEZA?", quitBody = "Certeza? O UFC 4 será fechado.",
         on = "LIGADO", off = "DESLIGADO", none = "SEM LIMITE", low = "BAIXO", medium = "MÉDIO", high = "ALTO", custom = "PERSONALIZADO",
         window = "JANELA", full = "TELA CHEIA", now = "Vale na hora", needsRestart = "Vale quando o jogo abrir de novo", restart = "REINICIAR O JOGO", restartHover = "Fechar e abrir o UFC 4 de novo",
         visual = "VISUAL", controls = "CONTROLES", audio = "ÁUDIO", game = "JOGO", trophies = "CONQUISTAS",
@@ -59,7 +59,7 @@ local TEXT = {
     },
     es = {
         tools = "HERRAMIENTAS", toolsHover = "Partida de carrera, caché y Steam", toolsGroup = "SISTEMA", keep = "MANTENER", evo = "PUNTOS DE EVOLUCIÓN", money = "DINERO DE LA CARRERA", undo = "DESHACER CAMBIOS EN LA PARTIDA", cache = "LIMPIAR CACHÉ DE SHADERS", steam = "AÑADIR A STEAM", brightness = "BRILLO DE LA IMAGEN", atRestart = "Se hace al reiniciar el juego",
-        hover = "Opciones, trofeos y extras", quit = "SALIR DEL JUEGO", quitHover = "Cerrar UFC 4", sure = "¿SEGURO?",
+        hover = "Opciones, trofeos y extras", quit = "SALIR DEL JUEGO", quitHover = "Cerrar UFC 4", sure = "¿SEGURO?", quitBody = "¿Seguro? UFC 4 se cerrará.",
         on = "ACTIVADO", off = "DESACTIVADO", none = "SIN LÍMITE", low = "BAJO", medium = "MEDIO", high = "ALTO", custom = "PERSONALIZADO",
         window = "VENTANA", full = "PANTALLA COMPLETA", now = "Se aplica al momento", needsRestart = "Se aplica al abrir de nuevo el juego", restart = "REINICIAR EL JUEGO", restartHover = "Cerrar y abrir UFC 4 de nuevo",
         visual = "VISUAL", controls = "CONTROLES", audio = "AUDIO", game = "JUEGO", trophies = "TROFEOS",
@@ -376,6 +376,26 @@ local function askRestart(menu, always)
     })
 end
 
+-- "Quit game": the same popup. A second press on the entry cannot be the answer: the menu drawn again after
+-- a choice on its first level does not take one on the same line. False where the popup does not exist.
+local function askQuit(menu)
+    if not menu.api(menu.API.HOMEPAGE_COLLECTION).GetData(menu.API.IS_HOME_KEY) then return false end
+    local t, inside = Menu.text, Menu.inside and Menu.page == "root"
+    menu.nav.Event(nil, "show_homepage_error_popup", {
+        title = t.sure, body = t.quitBody, localize = false, defaultButton = 0,
+        buttons = { { label = t.quit, localize = false },
+            { label = t.back, localize = false, isDefaultBackOperation = true } },
+        callback = function(_, index)
+            menu.nav.Event(nil, "hide_homepage_error_popup")
+            if index == 0 then return saveOwn(menu, function() call("quit") end) end
+            Menu.line = inside and #PAGES.root - 3 or nil
+            -- on the line it left, the main menu would not take the next press
+            safely(function() reopen(menu, Menu.line, "ufc4mons") end)
+        end,
+    })
+    return true
+end
+
 -- The service gives the volumes without their values: they come from the game's data, 0 to 100.
 local function loadVolumes(menu)
     for i, name in ipairs(VOLUMES) do
@@ -436,6 +456,7 @@ local function hookMainMenu(class)
         Menu.current = self
         safely(function()
             if name == "quit" then
+                if askQuit(self) then return end
                 if Menu.sure then return saveOwn(self, function() call("quit") end) end
                 Menu.sure = true
                 Menu.line = Menu.inside and Menu.page == "root" and #PAGES.root - 3 or nil
@@ -536,7 +557,9 @@ local function careerCard(career, loc)
     local upper = function(id) return loc.LocalizeString(id, { case = "upper" }) end
     local name = function(kind) return string.upper((career[kind .. "_FIRST_NAME"] or "") .. " " .. (career[kind .. "_LAST_NAME"] or "")) end
     local wins, losses, draws = tonumber(career.WINS) or 0, tonumber(career.LOSSES) or 0, tonumber(career.DRAWS) or 0
-    local rows = { cardRow(1, t.wins .. "  " .. upper(career.WEIGHT_CLASS or ""), wins, wins + losses + draws) }
+    local fights = wins + losses + draws -- a full bar is drawn without its numbers
+    local rows = { cardRow(1, t.wins .. (wins == fights and "  " .. wins .. "/" .. fights or "") .. "  " ..
+        upper(career.WEIGHT_CLASS or ""), wins, fights) }
     rows[1].complete = false
     if (career.OPPONENT_LAST_NAME or "") ~= "" then
         rows[2] = cardRow(2, t.nextFight .. "  " .. name("OPPONENT"), 0, 0)
@@ -629,6 +652,20 @@ local function hookHome(class)
     end
 end
 
+-- "Press any button" tries EA's servers, which this port does not use, and says that they are missing: the
+-- popup's OK is given together with it.
+local function hookLogin(class)
+    local answer = class.LoginHandleResponse
+    class.LoginHandleResponse = function(self, connection, success, output)
+        if not success and output and output.errorMessage == "TXT_UNABLE_TO_LOGIN" then
+            self.nav.Event(nil, "LOGIN_NOT_SUPPORTED", nil)
+        else
+            answer(self, connection, success, output)
+        end
+        safely(function() call("login-" .. tostring(success) .. "-" .. tostring(output and output.loginUIStatus)) end)
+    end
+end
+
 -- The classes are made after this file runs; their first use is setmetatable(object, class).
 local hooked = setmetatable({}, { __mode = "k" })
 local setmetatableOriginal = setmetatable
@@ -638,6 +675,8 @@ G.setmetatable = function(object, class)
             if not hooked[class] then hooked[class] = true; safely(function() hookMainMenu(class) end) end
         elseif rawget(class, "setDisconnectedState") and rawget(class, "getChallengesList") then
             if not hooked[class] then hooked[class] = true; safely(function() hookHome(class) end) end
+        elseif rawget(class, "LoginHandleResponse") and rawget(class, "StartLogin") then
+            if not hooked[class] then hooked[class] = true; safely(function() hookLogin(class) end) end
         elseif rawget(class, "queueFighterLoad") and rawget(class, "requestLoadFighter") and rawget(class, "loadComplete") then
             if not hooked[class] then hooked[class] = true; safely(function() hookFighterLoad(class) end) end
             local frames = tonumber(Menu.state.selectdelay or "")

@@ -106,6 +106,11 @@ def main():
         if log() == first: result['problems'].append('the game did not restart')
         pid = menu(); after = state()
         picture(pid, a.out/'after.png')
+        # Quit game: the last line of the main menu, then "quit" in the game's own question.
+        for name in (U, X, X): key(name); time.sleep(STEP)
+        time.sleep(3)
+        if 'UFC4MONS menu: quit' not in text() or game(): result['problems'].append('Quit game did not close it')
+        if 'login-false' not in text(): result['problems'].append('the online message was not looked for')
         done = base/'user/on_restart.log'
         result['tasks'] = done.read_text(encoding='utf8', errors='replace') if done.exists() else ''
         slot = base/'user/savedata/1'/a.save.name/'CAREERSAVE0'
