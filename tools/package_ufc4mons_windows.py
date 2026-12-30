@@ -83,6 +83,15 @@ def shared_data(data):
                          (deps / 'miniz/LICENSE', 'miniz.txt'), (deps / 'magic_enum/LICENSE', 'magic_enum.txt'),
                          (deps / 'VulkanMemoryAllocator/LICENSE.txt', 'VulkanMemoryAllocator.txt'),
                          (deps / 'boost-1.92.0/LICENSE_1_0.txt', 'Boost.txt'),
+                         (ROOT / 'gpu/third_party/half/LICENSE.txt', 'half.txt'),
+                         (ROOT / 'gpu/third_party/fsr-vulkan/LICENSE.txt', 'FSR-Vulkan.txt'),
+                         (ROOT / 'gpu/third_party/fsr-vulkan/NOTICE.md', 'FSR-Vulkan-NOTICE.md'),
+                         (ROOT / 'third_party/minimp3/LICENSE', 'minimp3.txt'),
+                         (deps / 'zydis/dependencies/zycore/LICENSE', 'Zycore.txt'),
+                         (deps / 'xbyak/COPYRIGHT', 'xbyak.txt'), (deps / 'robin-map/LICENSE', 'robin-map.txt'),
+                         (deps / 'Vulkan-Headers/LICENSE.md', 'Vulkan-Headers.md'),
+                         (deps / 'Vulkan-Headers/LICENSES/Apache-2.0.txt', 'Apache-2.0.txt'),
+                         *((path, 'llvm-mingw.txt') for path in sorted((WIN / 'toolchain').glob('llvm-mingw*/LICENSE.txt'))),
                          (data / 'python/LICENSE.txt', 'Python.txt')):
         if source.is_file():
             shutil.copyfile(source, licences / name)
