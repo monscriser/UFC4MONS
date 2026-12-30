@@ -327,11 +327,14 @@ static int commit_file(const File *f) {
 }
 /* All operations return >=0 or -(host errno); wrappers adapt the convention. */
 static void button_art_open(const char *guest,int host);
+#include "ufc4_menu.c"
 static int64_t do_open(const char *guest,int flags,int mode) {
     if (game_path(guest) && (flags & (3|0x8|0x200|0x400|0x800))) return -EROFS;
     char path[1024];
     int e=translate(guest,path,sizeof(path));
     if (e) return -e;
+    const int menu=ufc4_menu_open(guest,path,sizeof(path));
+    if (menu<0) return menu;
     char *commit=NULL, *temp=NULL, current[1024];
     snprintf(current,sizeof(current),"%s",path);
     if (save_path(guest)) current_copy(current,sizeof(current),0);
@@ -348,6 +351,7 @@ static int64_t do_open(const char *guest,int flags,int mode) {
     if (save_trace() && save_path(guest))
         printf("Save trace: open(%s, flags 0x%x) -> host %d%s%s\n",guest,flags,host,temp ? ", copy " : "",temp ? temp : "");
     if (t4_path(guest)) printf("[T4] open %s flags=%#x host=%d\n",guest,flags,host);
+    if (host==-ENOENT && ufc4_menu_file(guest,path,sizeof(path))) host=platform_open(path,flags,0644);
     if (host<0) {
         e=-host;
         if (e==ENOENT) { ++missing; printf("Runtime: open(%s) -> not found\n",guest); }
@@ -568,6 +572,7 @@ static int64_t do_stat(const char *guest,GuestStat *out) {
     if (!out) return -EFAULT;
     int r=platform_stat(path,&s);
     if (r==-ENOENT && !save_path(guest) && fix_case(path)) r=platform_stat(path,&s);
+    if (r==-ENOENT && ufc4_menu_file(guest,path,sizeof(path))) r=platform_stat(path,&s);
     if (save_trace() && save_path(guest)) printf("Save trace: stat(%s) -> %d, %lld bytes\n",guest,r,r ? -1LL : (long long)s.size);
     if (r) return r;
     convert_stat(&s,out); return 0;

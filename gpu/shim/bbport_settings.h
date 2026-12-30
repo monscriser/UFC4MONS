@@ -82,8 +82,11 @@ struct Values {
     std::atomic<float> reactive_max{0.9f};
     std::atomic<int> debug_view{DebugNone};
     std::atomic<bool> show_fps{false};
-    /// ufc4mons: forced 16x anisotropic filtering (off: the game's own). BB_ANISO overrides it.
-    std::atomic<bool> aniso16{false};
+    /// ufc4mons: chosen in the game's menu; -1: BB_FPS_LIMIT decides.
+    std::atomic<int> fps_limit{-1};
+    /// ufc4mons: forced anisotropic filtering, 2 to 16 times (0: the game's own). BB_ANISO overrides it.
+    /// In the file: aniso16, once 0 or 1 (1: 16 times).
+    std::atomic<int> aniso{0};
     /// The chosen AntiAliasing (BB_AA=msaa4, msaa2, smaa, fxaa or off overrides it) and the one the
     /// scene's images were created for: the number of samples changes at the next start.
     std::atomic<int> antialiasing{AaSmaa};

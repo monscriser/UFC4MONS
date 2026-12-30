@@ -26,6 +26,7 @@ extern "C" __declspec(dllimport) int __stdcall K32GetProcessMemoryInfo(void* pro
 #include "common/debug.h"
 #include "common/thread.h"
 #include "core/debug_state.h"
+#include "bbport_settings.h"
 #include "core/emulator_settings.h"
 #include "core/libraries/kernel/time.h"
 #include "core/libraries/videoout/driver.h"
@@ -835,9 +836,16 @@ void VideoOutDriver::PresentThread(std::stop_token token) {
 
     // bbport: frame limit (see EmulatorSettings::GetFrameLimit). A request waits in the queue
     // until its slot; slots advance by one period (no drift) but never lag behind by more.
-    const u32 frame_limit = EmulatorSettings.GetFrameLimit();
-    const auto frame_period = frame_limit ? std::chrono::nanoseconds(1000000000 / frame_limit)
-                                          : std::chrono::nanoseconds(0);
+    // ufc4mons: the game's menu can change it (BbSettings fps_limit), read again on every turn.
+    const auto wanted_limit = [] {
+        const int chosen = BbSettings::Get().fps_limit.load(std::memory_order_relaxed);
+        return chosen >= 0 ? u32(chosen) : EmulatorSettings.GetFrameLimit();
+    };
+    u32 frame_limit = wanted_limit();
+    const auto period_of = [](u32 limit) {
+        return std::chrono::nanoseconds(limit ? 1000000000 / limit : 0);
+    };
+    auto frame_period = period_of(frame_limit);
     auto next_flip = std::chrono::steady_clock::now();
     std::printf("VideoOut: vblank %u Hz, frame limit %u FPS\n",
                 EmulatorSettings.GetVblankFrequency(), frame_limit);
@@ -859,6 +867,11 @@ void VideoOutDriver::PresentThread(std::stop_token token) {
 
     while (!token.stop_requested()) {
         timer.Start();
+        if (const u32 limit = wanted_limit(); limit != frame_limit) {
+            frame_limit = limit;
+            frame_period = period_of(limit);
+            next_flip = std::chrono::steady_clock::now();
+        }
         const auto tick_deadline = std::chrono::steady_clock::now() + vblank_period;
 
         if (DebugState.IsGuestThreadsPaused()) {

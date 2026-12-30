@@ -426,8 +426,47 @@ u32 ConsumeWithOverlaysScreenshotRequests() { return 0; }
 ScreenshotRequests ConsumeScreenshotRequests() { return {}; }
 } // namespace VideoCore
 
+extern "C" int bbgpu_menu_option(const char* name, int step) {
+    auto& v = BbSettings::Get();
+    const std::string_view key{name};
+    // The value `step` places from `now` in the list, around its ends.
+    const auto from = [step](std::initializer_list<int> list, int now) {
+        const int n = int(list.size()), at = int(std::find(list.begin(), list.end(), now) - list.begin()) % n;
+        return step ? list.begin()[(at + step + n) % n] : now;
+    };
+    int value = -1;
+    if (key == "fps") {
+        v.show_fps = (value = from({0, 1}, v.show_fps)) != 0;
+    } else if (key == "aniso") {
+        v.aniso = value = from({0, 2, 4, 8, 16}, v.aniso);
+    } else if (key == "limit") {
+        value = from({0, 60, 30}, v.fps_limit >= 0 ? v.fps_limit.load() : int(EmulatorSettings.GetFrameLimit()));
+        if (step) v.fps_limit = value;
+    } else if (key == "aa" && BbSettings::SceneSamples(v.startup_antialiasing) == 1) {
+        v.antialiasing = value = from({BbSettings::AaSmaa, BbSettings::AaFxaa, BbSettings::AaOff}, v.antialiasing);
+    }
+    if (step && value >= 0) BbSettings::Save();
+    return value;
+}
+
+extern "C" void bbgpu_request_quit(void) {
+    SDL_Event event{};
+    event.type = SDL_EVENT_QUIT;
+    SDL_PushEvent(&event);
+}
+
 extern "C" int bbgpu_overlay_captures_input(void) {
     return BbOverlay::CapturesInput() ? 1 : 0;
+}
+
+extern "C" void bbgpu_show_trophies(const char* trophy_file, const char* const* dates, int count) {
+    BbOverlay::ShowTrophies(trophy_file, dates, count);
+}
+extern "C" int bbgpu_trophies_open(void) {
+    return BbOverlay::TrophiesOpen() ? 1 : 0;
+}
+extern "C" void bbgpu_trophies_input(int held) {
+    BbOverlay::TrophiesInput(held);
 }
 
 extern "C" void bbgpu_notify_trophy(int32_t trophy_id, const char* trophy_file) {

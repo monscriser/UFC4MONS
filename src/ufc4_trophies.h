@@ -22,6 +22,9 @@ void ufc4_trophies_init(const char *user_dir, const char *title_id);
  * already unlocked, or UFC4_TROPHY_ERR_INVALID for out-of-range ids. */
 int32_t ufc4_trophies_unlock(int32_t user_id, int32_t trophy_id, int *newly_unlocked_out);
 
+/* When it was unlocked (UTC, 2026-12-29T21:03:11Z; "-" if not known); "" while it is not. */
+const char *ufc4_trophies_unlocked_at(int32_t trophy_id);
+
 /* Query whether trophy_id is unlocked (1) or not (0). */
 int ufc4_trophies_is_unlocked(int32_t trophy_id);
 

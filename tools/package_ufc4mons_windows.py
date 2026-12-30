@@ -25,7 +25,7 @@ WIN = ROOT / 'out/windows'
 ASSEMBLY = ('<assemblyIdentity type="win32" name="data" version="1.0.0.0" processorArchitecture="amd64"/>')
 SCRIPTS = ('content_profile.py', 'game_check.py', 'link_libc.py', 'link_modules.py', 'prepare.py', 'patches.py',
            'mods.py', 'ufc4_profiles.json')
-TOOLS = ('gen_import_names.py', 'ufc4_career_cheats.py', 'ufc4_pkg_installer.py')
+TOOLS = ('gen_import_names.py', 'ufc4_career_cheats.py')
 FORBIDDEN = ('eboot.bin', '*.prx', '*.sprx', '*.pkg', '*.sav', 'boot*.bin', '*.spv', 'param.sfo')
 
 
@@ -100,6 +100,7 @@ def main():
         (data / folder).mkdir()
         for name in names:
             shutil.copyfile(ROOT / folder / name, data / folder / name)
+    shutil.copytree(ROOT / 'scripts/ufc4_ui', data / 'scripts/ufc4_ui')
     (data / 'share').mkdir()
     aerolib = ROOT / 'share/aerolib.inl'
     shutil.copyfile(aerolib if aerolib.is_file() else WIN / 'downloads/aerolib.inl', data / 'share/aerolib.inl')

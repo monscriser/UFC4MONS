@@ -6,6 +6,9 @@
 static int capture;
 int bbgpu_overlay_captures_input(void) { return capture; }
 int bbgpu_pad_rescan_take(void) { return 0; }
+static int trophies,trophy_keys;
+int bbgpu_trophies_open(void) { return trophies; }
+void bbgpu_trophies_input(int held) { trophy_keys=held; }
 uintptr_t runtime_lookup(const RuntimeExport *table, size_t count, const char *name) {
     (void)table; (void)count; (void)name;
     return 0;
@@ -52,6 +55,29 @@ int main(void) {
     assert(pad_read_state(1,&data)==0 && data.touch_count==1 && data.touches[0].x==1440);
     inject(path,"");
     assert(pad_read_state(1,&data)==0 && data.buttons==0 && data.touch_count==0);
+    /* UFC4MONS: on an option Left and Right are Cross with a direction; elsewhere they stay. */
+    inject(path,"left");
+    assert(pad_read_state(1,&data)==0 && data.buttons==BTN_LEFT);
+    inject(path,"");
+    runtime_pad_menu_arrows(1);
+    inject(path,"left");
+    assert(pad_read_state(1,&data)==0 && data.buttons==BTN_CROSS && runtime_pad_menu_step()==-1);
+    inject(path,"");
+    assert(pad_read_state(1,&data)==0 && data.buttons==0 && runtime_pad_menu_step()==-1);
+    inject(path,"cross");
+    assert(pad_read_state(1,&data)==0 && data.buttons==BTN_CROSS && runtime_pad_menu_step()==1);
+    inject(path,"");
+    assert(pad_read_state(1,&data)==0);
+    inject(path,"right");
+    assert(pad_read_state(1,&data)==0 && data.buttons==BTN_CROSS && runtime_pad_menu_step()==1);
+    runtime_pad_menu_arrows(0);
+    /* The trophy list takes the buttons from the game. */
+    trophies=1;
+    inject(path,"circle");
+    assert(pad_read_state(1,&data)==0 && data.buttons==0 && trophy_keys==16);
+    trophies=0;
+    inject(path,"");
+    assert(pad_read_state(1,&data)==0 && data.buttons==0);
     assert(pad_open(2,0,0,NULL)==ERR_INVALID_ARG && !runtime_pad_user_present(2));
     inject(path2,"square l2 lx=10");
     pthread_mutex_lock(&lock); update_port_presence(); pthread_mutex_unlock(&lock);

@@ -204,6 +204,11 @@ int ufc4_trophies_list_unlocked(int32_t *ids_out, int max_ids) {
     return n;
 }
 
+const char *ufc4_trophies_unlocked_at(int32_t trophy_id) {
+    if (!ufc4_trophies_is_unlocked(trophy_id)) return "";
+    return g_trophies[trophy_id].unlocked_at[0] ? g_trophies[trophy_id].unlocked_at : "-"; /* never changes back */
+}
+
 int ufc4_trophies_is_unlocked(int32_t trophy_id) {
     if (trophy_id < 0 || trophy_id >= UFC4_TROPHY_MAX_ID) return 0;
     pthread_mutex_lock(&g_trophy_lock);

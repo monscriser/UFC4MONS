@@ -17,6 +17,7 @@
 #include <fstream>
 #include <iomanip>
 #include <map>
+#include <mutex>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -54,6 +55,7 @@ struct Config {
     int schema_version = 3;
     int language = kLangAuto; // Language in ufc4mons_i18n.h
     std::string game_dir;
+    std::string player_name; // shown by the game; empty: Player 1
     std::string runtime_path; // optional override; auto-detected beside launcher if empty
 
     // Graphics (1080p native High, FG off by default)
@@ -68,7 +70,6 @@ struct Config {
     bool motion_blur = true;
     bool film_grain = true;
     bool vignette = true;
-    bool frame_gen_fsr31 = false; // Optional, never required for real 60 FPS
 
     // Performance (validated C1.2 / C2 / D1 optimizations)
     bool write_step = true;
@@ -170,7 +171,7 @@ inline fs::path GameSettingsPath() {
     return WritableBaseDir() / "ufc4.ini";
 }
 
-/// Options kept only in the game's settings file: "aniso16" (forced 16x filtering; 0: the game's own) and "antialiasing"
+/// Options kept only in the game's settings file: "aniso16" (forced filtering, 2 to 16 times; 0: the game's own; 1, older: 16) and "antialiasing"
 /// (BbSettings::AntiAliasing: 0 MSAA 4x, 1 MSAA 2x, 2 SMAA, 3 FXAA, 4 off).
 inline int ReadGameSetting(const std::string& key, int fallback = 0) {
     std::ifstream f(GameSettingsPath());
@@ -308,6 +309,7 @@ inline bool SaveConfigAtomic(const Config& cfg) {
       << "language=" << cfg.language << "\n"
       << "game_dir=" << cfg.game_dir << "\n"
       << "runtime_path=" << cfg.runtime_path << "\n"
+      << "player_name=" << cfg.player_name << "\n"
       << "internal_width=" << cfg.internal_width << "\n"
       << "internal_height=" << cfg.internal_height << "\n"
       << "fullscreen=" << (cfg.fullscreen ? 1 : 0) << "\n"
@@ -318,7 +320,6 @@ inline bool SaveConfigAtomic(const Config& cfg) {
       << "motion_blur=" << (cfg.motion_blur ? 1 : 0) << "\n"
       << "film_grain=" << (cfg.film_grain ? 1 : 0) << "\n"
       << "vignette=" << (cfg.vignette ? 1 : 0) << "\n"
-      << "frame_gen_fsr31=" << (cfg.frame_gen_fsr31 ? 1 : 0) << "\n"
       << "write_step=" << (cfg.write_step ? 1 : 0) << "\n"
       << "write_window=" << (cfg.write_window ? 1 : 0) << "\n"
       << "write_window_max_bytes=" << cfg.write_window_max_bytes << "\n"
@@ -386,6 +387,7 @@ inline Config LoadConfig() {
         }
         else if (k == "game_dir") cfg.game_dir = v;
         else if (k == "runtime_path") cfg.runtime_path = v;
+        else if (k == "player_name") cfg.player_name = v;
         else if (k == "internal_width") cfg.internal_width = as_int(1920);
         else if (k == "internal_height") cfg.internal_height = as_int(1080);
         else if (k == "fullscreen") cfg.fullscreen = as_int(1) != 0;
@@ -397,7 +399,6 @@ inline Config LoadConfig() {
         else if (k == "motion_blur") cfg.motion_blur = as_int(1) != 0;
         else if (k == "film_grain") cfg.film_grain = as_int(1) != 0;
         else if (k == "vignette") cfg.vignette = as_int(1) != 0;
-        else if (k == "frame_gen_fsr31") cfg.frame_gen_fsr31 = as_int(0) != 0;
         else if (k == "write_step") cfg.write_step = as_int(1) != 0;
         else if (k == "write_window") cfg.write_window = as_int(1) != 0;
         else if (k == "write_window_max_bytes") cfg.write_window_max_bytes = as_int(256);
@@ -491,7 +492,7 @@ inline std::map<std::string, std::string> BuildRuntimeEnv(const Config& cfg,
     env["BB_Z16S8_AS_D16"] = "1";
     env["SHADPS4_BC_MODE"] = "3";
     env["MESA_SHADER_CACHE_MAX_SIZE"] = "4G";
-    env["BB_USER_NAME"] = "Player 1";
+    env["BB_USER_NAME"] = cfg.player_name.empty() ? "Player 1" : cfg.player_name;
     env["BB_LANGUAGE"] = std::to_string(ResolveLanguage(cfg.language).game_language);
 
     env["BB_INTERNAL_WIDTH"] = std::to_string(cfg.internal_width);
@@ -910,8 +911,24 @@ inline std::string RunPythonToolWin(const fs::path& script, const fs::path& supp
 }
 #endif
 
+/// What the prepared files were made from: written when all of them are there, so an interrupted preparation, an
+/// updated game or another folder of the same name prepares again.
+inline std::string PreparedStamp(const fs::path& game) {
+    std::error_code ec;
+    const fs::path eboot = game / "eboot.bin";
+    const auto size = fs::file_size(eboot, ec);
+    if (ec) return {};
+    const auto time = fs::last_write_time(eboot, ec).time_since_epoch().count();
+    return game.string() + "|" + std::to_string(size) + "|" + std::to_string(static_cast<long long>(time));
+}
+
+/// Turns the game's own files into what the runtime loads (a few seconds, once per game). `only_check`: just
+/// says whether that is done.
 inline bool EnsureGamePrepared(const std::string& game_dir, const fs::path& exe_dir,
-                               fs::path& cache_dir_out, int& tls_loads_out, std::string& err_out) {
+                               fs::path& cache_dir_out, int& tls_loads_out, std::string& err_out,
+                               bool only_check = false) {
+    static std::mutex one_at_a_time; // the launcher prepares in the background
+    std::lock_guard lock(one_at_a_time);
     std::error_code ec;
     fs::path g(game_dir);
     std::string cache_name = g.filename().string();
@@ -921,7 +938,10 @@ inline bool EnsureGamePrepared(const std::string& game_dir, const fs::path& exe_
     cache_dir_out = WritableBaseDir() / "cache" / cache_name;
     fs::create_directories(cache_dir_out, ec);
 
-    const bool ready = fs::is_regular_file(cache_dir_out / "boot-linked.bin", ec) &&
+    const std::string stamp = PreparedStamp(g);
+    std::string made_from;
+    if (std::ifstream f(cache_dir_out / "prepared.txt", std::ios::binary); f) std::getline(f, made_from, '\0');
+    const bool ready = made_from == stamp && fs::is_regular_file(cache_dir_out / "boot-linked.bin", ec) &&
                        fs::is_regular_file(cache_dir_out / "link.json", ec) &&
                        fs::is_regular_file(cache_dir_out / "import_names.txt", ec) &&
                        fs::is_regular_file(cache_dir_out / "content.bin", ec);
@@ -929,6 +949,17 @@ inline bool EnsureGamePrepared(const std::string& game_dir, const fs::path& exe_
         tls_loads_out = ParseTlsLoadsFromLinkJson(cache_dir_out / "link.json");
         return true;
     }
+    if (only_check) return false;
+    fs::remove(cache_dir_out / "prepared.txt", ec);
+    const auto done = [&] {
+        tls_loads_out = ParseTlsLoadsFromLinkJson(cache_dir_out / "link.json");
+        if (!fs::is_regular_file(cache_dir_out / "boot-linked.bin", ec)) {
+            err_out = T(Text::PrepareFailed);
+            return false;
+        }
+        std::ofstream(cache_dir_out / "prepared.txt", std::ios::binary) << stamp;
+        return true;
+    };
     const fs::path support = ResolveSupportRoot(exe_dir);
     if (support.empty()) {
         err_out = T(Text::PrepareMissing);
@@ -970,8 +1001,7 @@ inline bool EnsureGamePrepared(const std::string& game_dir, const fs::path& exe_
         err_out = std::string(T(Text::StartFailed)) + " (fork).";
         return false;
     }
-    tls_loads_out = ParseTlsLoadsFromLinkJson(cache_dir_out / "link.json");
-    return fs::is_regular_file(cache_dir_out / "boot-linked.bin", ec);
+    return done();
 #else
     DWORD code = 0, error = 0;
     const fs::path log = cache_dir_out / "prepare.log"; // the reason of a failure
@@ -984,10 +1014,44 @@ inline bool EnsureGamePrepared(const std::string& game_dir, const fs::path& exe_
         err_out = std::string(T(Text::PrepareFailed)) + " " + log.string();
         return false;
     }
-    tls_loads_out = ParseTlsLoadsFromLinkJson(cache_dir_out / "link.json");
-    return fs::is_regular_file(cache_dir_out / "boot-linked.bin", ec);
+    return done();
 #endif
 }
+
+/// Prepares the chosen game in the background, so that nothing is left for the Play button.
+class GamePreparer {
+public:
+    ~GamePreparer() { if (worker.joinable()) worker.join(); }
+    /// Every frame: `dir` is the chosen game (empty: none). Starts once per folder and launcher session.
+    void Update(const std::string& dir, const fs::path& exe_dir) {
+        if (running || dir.empty() || dir == asked) return;
+        if (worker.joinable()) worker.join();
+        asked = dir;
+        failure.clear();
+        started = false;
+        running = true;
+        worker = std::thread([this, dir, exe_dir] {
+            fs::path cache;
+            int tls = 0;
+            std::string err;
+            if (!EnsureGamePrepared(dir, exe_dir, cache, tls, err, true)) {
+                started = true;
+                if (!EnsureGamePrepared(dir, exe_dir, cache, tls, err)) failure = err;
+            }
+            running = false;
+        });
+    }
+    void Retry() { if (!running) asked.clear(); }
+    bool Busy() const { return running; }
+    bool Preparing() const { return running && started; }
+    /// Once after each preparation, done or failed.
+    bool Finished() { return !running && started.exchange(false); }
+    std::string Failure() const { return running ? std::string() : failure; }
+private:
+    std::thread worker;
+    std::atomic<bool> running{false}, started{false};
+    std::string asked, failure; // `failure` belongs to the worker while `running`
+};
 
 /// Keeps the newest `keep` recordings of played sessions (~40 MB an hour each).
 inline void PruneRecordings(size_t keep) {
@@ -1030,7 +1094,12 @@ inline LaunchResult LaunchRuntimeSync(const Config& cfg, const fs::path& runtime
         fs::create_directories(run_dir, ec);
         res.run_dir = run_dir.string();
     }
-    const auto env_map = BuildRuntimeEnv(cfg, run_dir);
+    auto env_map = BuildRuntimeEnv(cfg, run_dir);
+    // The entries UFC4MONS and Quit game of the game's own menu (src/ufc4_menu.c).
+    if (const fs::path support = ResolveSupportRoot(runtime_bin.parent_path()); !support.empty()) {
+        env_map["UFC4_UI_DIR"] = (support / "scripts" / "ufc4_ui").string();
+        env_map["UFC4_CONFIG"] = ConfigFilePath().string(); // the options changed there
+    }
     if (!run_dir.empty()) {
         std::ofstream ef(run_dir / "effective_env.txt", std::ios::trunc);
         ef << "preset=" << PresetName(static_cast<MeasurePreset>(cfg.measure_preset)) << "\n"
@@ -1135,6 +1204,21 @@ inline LaunchResult LaunchRuntimeSync(const Config& cfg, const fs::path& runtime
     if (!run_dir.empty()) {
         WriteFrameSummaryJson(run_dir / "frames.csv", run_dir / "summary.json");
     }
+    return res;
+}
+
+/// Runs the game, again for as long as its menu asks for a restart (the file `restart`, src/ufc4_menu.c), and
+/// takes the options changed there into `cfg`.
+inline LaunchResult PlayGame(Config& cfg, const fs::path& runtime_bin) {
+    const fs::path asked = WritableBaseDir() / "user" / "restart";
+    std::error_code ec;
+    LaunchResult res;
+    do {
+        fs::remove(asked, ec);
+        res = LaunchRuntimeSync(cfg, runtime_bin);
+        cfg = LoadConfig();
+        cfg.fps_limit = ReadGameSetting("fps_limit", cfg.fps_limit);
+    } while (res.error.empty() && fs::exists(asked, ec));
     return res;
 }
 

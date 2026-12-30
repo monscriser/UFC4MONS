@@ -3663,16 +3663,11 @@ void Rasterizer::BindTextures(const Shader::Info& stage, const PreparedStage* pr
 // bbport: the PS4 build samples most scene textures with little or no anisotropic filtering.
 // Behind the temporal upscaler the output shows the detail of the output's mip level, and
 // surfaces seen at a grazing angle (stairs, floors, walls along the view) stay blurred.
-// Mipmapped linear samplers of graphics draws get BB_ANISO (16) times when the "aniso16" setting
-// is on (launcher and in-game menu, applied live). ufc4mons default off: the game's own
+// Mipmapped linear samplers of graphics draws get the times (2 to 16) of the "aniso16" setting
+// (launcher and in-game menu, applied live). ufc4mons default off: the game's own
 // filtering, ~3-4% faster at 1080p.
 void Rasterizer::ForceAnisotropy(AmdGpu::Sampler& sharp, bool is_depth) const {
-    static const int ratio_wanted = [] {
-        const char* value = std::getenv("BB_ANISO");
-        const int ratio = value ? std::atoi(value) : 0;
-        return ratio > 1 ? ratio : 16;
-    }();
-    const int forced = BbSettings::Get().aniso16.load(std::memory_order_relaxed) ? ratio_wanted : 0;
+    const int forced = BbSettings::Get().aniso.load(std::memory_order_relaxed);
     if (!is_depth && !pipeline_is_compute) {
         // The game's filters, once per kind: min filter, mip filter, ratio.
         static std::atomic<u64> seen{0};

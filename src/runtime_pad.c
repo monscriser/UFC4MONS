@@ -825,6 +825,23 @@ static void touch_ids(PadData *d) {
     else if (!since) since=d->timestamp;
     d->touch_held_time=d->touch_count ? (uint32_t)(d->timestamp-since) : 0;
 }
+/* UFC4MONS in the game's menu: its list has no Left and Right, so on an option each press of them is
+ * a press of Cross, and the runtime changes the value in that direction (ufc4_menu.c). */
+static volatile int menu_arrows=0,menu_step=1;
+void runtime_pad_menu_arrows(int on) { menu_arrows=on; menu_step=1; }
+int runtime_pad_menu_step(void) { return menu_step; }
+static void menu_keys(PadData *d) {
+    static int held=0;
+    const int left=d->buttons&BTN_LEFT || d->left_x<48,right=d->buttons&BTN_RIGHT || d->left_x>208;
+    const int now=!menu_arrows ? 0 : left ? -1 : right ? 1 : 0;
+    if (now) {
+        d->buttons&=~(uint32_t)(BTN_LEFT|BTN_RIGHT);
+        d->left_x=128;
+        d->buttons|=BTN_CROSS;
+        menu_step=now;
+    } else if (d->buttons&BTN_CROSS && !held) menu_step=1;
+    held=now!=0 || d->buttons&BTN_CROSS;
+}
 static void sample(PadData *d) {
     sample_host(d);
     if (bbgpu_overlay_captures_input()) return;
@@ -832,6 +849,14 @@ static void sample(PadData *d) {
     read_inject(&injects[0]);
     replay_sample(d);
     apply_inject(d,&injects[0]);
+    menu_keys(d);
+    if (bbgpu_trophies_open()) { /* the trophy list takes the input */
+        const uint32_t b=d->buttons;
+        bbgpu_trophies_input((b&BTN_UP || d->left_y<64 ? 1 : 0)|(b&BTN_DOWN || d->left_y>192 ? 2 : 0)|
+                             (b&BTN_L1 ? 4 : 0)|(b&BTN_R1 ? 8 : 0)|(b&BTN_CIRCLE ? 16 : 0));
+        d->buttons=0; d->l2=d->r2=0; d->touch_count=0;
+        d->left_x=d->left_y=d->right_x=d->right_y=128;
+    }
     touch_ids(d);
 }
 

@@ -161,19 +161,15 @@ inline const LanguageInfo& ResolveLanguage(int language) {
     X(AntiAliasing, "Suavização (anti-aliasing)", "Anti-aliasing", "Suavizado (anti-aliasing)") \
     X(AntiAliasingDesc, "SMAA é o recomendado; MSAA 4x é o original, mais pesado. Vale na próxima vez que abrir o jogo.", "SMAA is recommended; MSAA 4x is the original and heavier. Applies at the next start of the game.", "SMAA es el recomendado; MSAA 4x es el original, más pesado. Se aplica al abrir el juego de nuevo.") \
     X(TextureFilter, "Filtro de textura", "Texture filtering", "Filtro de texturas") \
-    X(Aniso16, "Anisotrópico 16x", "Anisotropic 16x", "Anisotrópico 16x") \
-    X(GameOwn, "Original do jogo", "Game's own", "Original del juego") \
+    X(AnisoTimes, "Anisotrópico ", "Anisotropic ", "Anisotrópico ") \
     X(FpsCounter, "Contador de FPS", "FPS counter", "Contador de FPS") \
     X(FpsCounterDesc, "Mostra o FPS no canto da tela durante o jogo.", "Shows the FPS in the corner of the screen while playing.", "Muestra los FPS en la esquina de la pantalla durante el juego.") \
-    X(TextureFilterDesc, "Original do jogo rende mais FPS; 16x deixa superfícies inclinadas mais nítidas.", "The game's own gives more FPS; 16x makes slanted surfaces sharper.", "El original del juego da más FPS; 16x hace más nítidas las superficies inclinadas.") \
+    X(TextureFilterDesc, "Desligado usa o filtro do próprio jogo e rende mais FPS; quanto maior, mais nítidas as superfícies inclinadas.", "Off uses the game's own filter and gives more FPS; higher makes slanted surfaces sharper.", "Desactivado usa el filtro del juego y da más FPS; cuanto mayor, más nítidas las superficies inclinadas.") \
     X(OutputResolution, "Resolução de saída", "Output resolution", "Resolución de salida") \
     X(OutputResolutionDesc, "Tamanho da janela e da interface; a cena 3D tem a opção acima.", "Size of the window and the interface; the 3D scene has the option above.", "Tamaño de la ventana y la interfaz; la escena 3D tiene su propia opción más arriba.") \
     X(FrameLimit, "Limite de quadros", "Frame rate limit", "Límite de cuadros") \
     X(Uncapped, "Desbloqueado", "Uncapped", "Sin límite") \
     X(FrameLimitDesc, "60 FPS real ou Desbloqueado; 30 FPS preservado como alternativa.", "Real 60 FPS or Uncapped; 30 FPS is kept as a fallback.", "60 FPS reales o Sin límite; 30 FPS se conserva como alternativa.") \
-    X(FrameGen, "Frame Generation (FSR 3.1)", "Frame Generation (FSR 3.1)", "Generación de cuadros (FSR 3.1)") \
-    X(ComingSoon, "Em breve", "Coming soon", "Próximamente") \
-    X(FrameGenDesc, "Ainda não disponível. O desempenho mostrado é sempre de quadros reais.", "Not available yet. The performance shown is always from real frames.", "Aún no disponible. El rendimiento mostrado es siempre de cuadros reales.") \
     X(GraphicsPreset, "Qualidade gráfica", "Graphics preset", "Calidad gráfica") \
     X(PresetHigh, "Alto (original PS4)", "High (PS4 original)", "Alto (original de PS4)") \
     X(GraphicsPresetDesc, "Preserva a integridade visual completa (pele, sangue, suor, sombras).", "Preserves the full visual fidelity (skin, blood, sweat, shadows).", "Conserva toda la calidad visual (piel, sangre, sudor, sombras).") \
@@ -230,6 +226,8 @@ inline const LanguageInfo& ResolveLanguage(int language) {
     X(AddToSteam, "Adicionar à Steam (com capas UFC 4)", "Add to Steam (with UFC 4 cover art)", "Añadir a Steam (con portadas de UFC 4)") \
     X(Run, "Executar", "Run", "Ejecutar") \
     X(AddToSteamDesc, "Cria um atalho não Steam em shortcuts.vdf (com backup .bak) e instala as capas.", "Creates a non-Steam shortcut in shortcuts.vdf (with a .bak backup) and installs the cover art.", "Crea un acceso directo ajeno a Steam en shortcuts.vdf (con copia .bak) e instala las portadas.") \
+    X(PlayerName, "Nome do jogador", "Player name", "Nombre del jugador") \
+    X(PlayerNameDesc, "Aparece no menu do jogo no lugar de Player 1. Até 16 letras.", "Shown in the game's menu instead of Player 1. Up to 16 letters.", "Aparece en el menú del juego en lugar de Player 1. Hasta 16 letras.") \
     X(LanguageRow, "Idioma", "Language", "Idioma") \
     X(LanguageDesc, "Idioma do launcher e do jogo. Automático segue o idioma do sistema: ", "Language of the launcher and the game. Automatic follows the system language: ", "Idioma del launcher y del juego. Automático sigue el idioma del sistema: ") \
     X(LanguageNotTranslated, "sem tradução, usa English", "no translation, uses English", "sin traducción, usa English") \
@@ -244,9 +242,9 @@ inline const LanguageInfo& ResolveLanguage(int language) {
     /* status of a session */ \
     X(SelectBeforePlay, "Selecione a pasta CUSA14209/14204 (eboot.bin) antes de jogar.", "Select the CUSA14209/14204 folder (eboot.bin) before playing.", "Selecciona la carpeta CUSA14209/14204 (eboot.bin) antes de jugar.") \
     X(RuntimeNotFound, "Runtime sacredfire-game não encontrado.", "Runtime sacredfire-game not found.", "No se encontró el runtime sacredfire-game.") \
-    X(SessionEnded, "Sessão encerrada (código ", "Session ended (code ", "Sesión finalizada (código ") \
-    X(GameExited, "Jogo encerrado (código ", "Game exited (code ", "Juego cerrado (código ") \
-    X(PrepareMissing, "Scripts de preparação (prepare.py / aerolib.inl) não encontrados.", "Preparation scripts (prepare.py / aerolib.inl) not found.", "No se encontraron los scripts de preparación (prepare.py / aerolib.inl).") \
+    X(Preparing, "Preparando o jogo, leva alguns segundos", "Preparing the game, it takes a few seconds", "Preparando el juego, tarda unos segundos") \
+    X(PrepareDone, "Jogo preparado. Pronto para jogar.", "Game prepared. Ready to play.", "Juego preparado. Listo para jugar.") \
+    X(PrepareMissing, "A instalação do UFC4MONS está incompleta: extraia o pacote inteiro de novo.", "The UFC4MONS installation is incomplete: extract the whole package again.", "La instalación de UFC4MONS está incompleta: extrae de nuevo el paquete completo.") \
     X(PrepareFailed, "Falha na preparação do binário do jogo (python3 prepare.py).", "Preparing the game binary failed (python3 prepare.py).", "Falló la preparación del binario del juego (python3 prepare.py).") \
     X(PrepareCacheMissing, "Cache de preparação ausente.", "Preparation cache missing.", "Falta la caché de preparación.") \
     X(StartFailed, "Não foi possível iniciar o processo", "Could not start the process", "No se pudo iniciar el proceso") \

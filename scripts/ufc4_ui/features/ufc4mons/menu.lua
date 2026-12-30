@@ -1,0 +1,517 @@
+-- UFC4MONS in the game's own menus:
+-- - "UFC4MONS" in the place of "Online", whose servers this port does not use, with the options that
+--   apply at once and the game's own settings; "Quit game" in the place of "Settings";
+-- - the fighter selection asks for the fighter without the game's wait of 15 frames.
+-- The game loads this file as a requirement of its menu (mainmenuhelper.lreq, a name it looks for
+-- and does not have); none of its files is changed or copied. Every change is made through pcall:
+-- with another version of the menus, they stay as the game has them.
+-- This Lua has no "io". The runtime (src/ufc4_menu.c) answers json.load of
+-- /features/ufc4mons/call/<number>_<request>.json with the options as they are then.
+local G = getfenv(0)
+if G.ufc4mons_menu then return G.ufc4mons_menu end
+local Menu = { state = {}, page = "root", own = {} }
+G.ufc4mons_menu = Menu
+
+local TEXT = {
+    en = {
+        hover = "Options, trophies and extras", quit = "QUIT GAME", quitHover = "Close UFC 4", sure = "ARE YOU SURE?",
+        on = "ON", off = "OFF", none = "UNLIMITED", low = "LOW", medium = "MEDIUM", high = "HIGH", custom = "CUSTOM",
+        window = "WINDOW", full = "FULL SCREEN", now = "Applies at once", needsRestart = "Applies when the game starts again", restart = "RESTART THE GAME", restartHover = "Close and open UFC 4 again",
+        visual = "VISUAL", controls = "CONTROLS", audio = "AUDIO", game = "GAME", trophies = "TROPHIES",
+        options = "OPTIONS", leave = "QUIT", tabs = "OTHER TABS",
+        restartTitle = "RESTART THE GAME?", restartBody = "Some changes only apply after a restart. Restart the game now?", restartNow = "RESTART NOW", later = "LATER", back = "BACK", backHover = "To the first page of UFC4MONS", image = "IMAGE", display = "DISPLAY", effects = "EFFECTS", extras = "EXTRAS",
+        lens = "LENS", effectsHover = "Shadows, crowd, lights and lens", visualHover = "Image, display and effects", controlsHover = "Controller, keyboard and mouse",
+        audioHover = "Volume, music and trophy sound", gameHover = "Gameplay, fighters and language",
+        trophiesHover = "Your trophies in this game",
+        calibration = "BRIGHTNESS AND CALIBRATION", gameControls = "FIGHT CONTROLS", mix = "SOUND PRESETS",
+        fight = "IN THE FIGHT", fightHover = "Camera, indicators and accessibility", hud = "INDICATORS", more = "MORE",
+        master = "MAIN VOLUME", volume = "VOLUME", voices = "MUSIC AND COMMENTARY",
+        level = "GRAPHICS LEVEL", aa = "ANTI-ALIASING", aniso = "TEXTURE FILTER", limit = "FPS LIMIT", fps = "FPS COUNTER",
+        scene = "SCENE RESOLUTION", output = "SCREEN RESOLUTION", screen = "SCREEN MODE",
+        shadows = "SHADOWS", crowd = "CROWD", bloom = "BLOOM", blur = "MOTION BLUR", grain = "FILM GRAIN", vignette = "VIGNETTE",
+        rumble = "VIBRATION", xbox = "BUTTON ICONS", mouse = "MOUSE AS STICKS", sound = "TROPHY SOUND",
+        dlc = "UNLOCK FIGHTERS", lang = "LANGUAGE",
+    },
+    pt = {
+        hover = "Opções, conquistas e extras", quit = "SAIR DO JOGO", quitHover = "Fechar o UFC 4", sure = "CERTEZA?",
+        on = "LIGADO", off = "DESLIGADO", none = "SEM LIMITE", low = "BAIXO", medium = "MÉDIO", high = "ALTO", custom = "PERSONALIZADO",
+        window = "JANELA", full = "TELA CHEIA", now = "Vale na hora", needsRestart = "Vale quando o jogo abrir de novo", restart = "REINICIAR O JOGO", restartHover = "Fechar e abrir o UFC 4 de novo",
+        visual = "VISUAL", controls = "CONTROLES", audio = "ÁUDIO", game = "JOGO", trophies = "CONQUISTAS",
+        options = "OPÇÕES", leave = "SAIR", tabs = "OUTRAS ABAS",
+        restartTitle = "REINICIAR O JOGO?", restartBody = "Algumas alterações só valem depois de reiniciar. Reiniciar o jogo agora?", restartNow = "REINICIAR AGORA", later = "DEPOIS", back = "VOLTAR", backHover = "Para o início do UFC4MONS", image = "IMAGEM", display = "TELA", effects = "EFEITOS", extras = "EXTRAS",
+        lens = "LENTE", effectsHover = "Sombras, plateia, luzes e lente", visualHover = "Imagem, tela e efeitos", controlsHover = "Controle, teclado e mouse",
+        audioHover = "Volume, música e som de conquista", gameHover = "Jogabilidade, lutadores e idioma",
+        trophiesHover = "Suas conquistas neste jogo",
+        calibration = "BRILHO E CALIBRAÇÃO", gameControls = "COMANDOS DA LUTA", mix = "MIXAGENS PRONTAS",
+        fight = "VISUAL DA LUTA", fightHover = "Câmera, indicadores e acessibilidade", hud = "INDICADORES", more = "MAIS",
+        master = "VOLUME GERAL", volume = "VOLUME", voices = "MÚSICA E NARRAÇÃO",
+        level = "NÍVEL GRÁFICO", aa = "SUAVIZAÇÃO", aniso = "FILTRO DE TEXTURA", limit = "LIMITE DE FPS", fps = "CONTADOR DE FPS",
+        scene = "RESOLUÇÃO DA CENA", output = "RESOLUÇÃO DA TELA", screen = "MODO DE TELA",
+        shadows = "SOMBRAS", crowd = "PLATEIA", bloom = "BRILHO DAS LUZES", blur = "DESFOQUE DE MOVIMENTO", grain = "GRANULADO", vignette = "BORDAS ESCURAS",
+        rumble = "VIBRAÇÃO", xbox = "ÍCONES DOS BOTÕES", mouse = "MOUSE COMO ANALÓGICO", sound = "SOM DE CONQUISTA",
+        dlc = "LIBERAR LUTADORES", lang = "IDIOMA",
+    },
+    es = {
+        hover = "Opciones, trofeos y extras", quit = "SALIR DEL JUEGO", quitHover = "Cerrar UFC 4", sure = "¿SEGURO?",
+        on = "ACTIVADO", off = "DESACTIVADO", none = "SIN LÍMITE", low = "BAJO", medium = "MEDIO", high = "ALTO", custom = "PERSONALIZADO",
+        window = "VENTANA", full = "PANTALLA COMPLETA", now = "Se aplica al momento", needsRestart = "Se aplica al abrir de nuevo el juego", restart = "REINICIAR EL JUEGO", restartHover = "Cerrar y abrir UFC 4 de nuevo",
+        visual = "VISUAL", controls = "CONTROLES", audio = "AUDIO", game = "JUEGO", trophies = "TROFEOS",
+        options = "OPCIONES", leave = "SALIR", tabs = "OTRAS PESTAÑAS",
+        restartTitle = "¿REINICIAR EL JUEGO?", restartBody = "Algunos cambios solo se aplican al reiniciar. ¿Reiniciar el juego ahora?", restartNow = "REINICIAR AHORA", later = "DESPUÉS", back = "VOLVER", backHover = "Al inicio de UFC4MONS", image = "IMAGEN", display = "PANTALLA", effects = "EFECTOS", extras = "EXTRAS",
+        lens = "LENTE", effectsHover = "Sombras, público, luces y lente", visualHover = "Imagen, pantalla y efectos", controlsHover = "Mando, teclado y ratón",
+        audioHover = "Volumen, música y sonido de trofeo", gameHover = "Jugabilidad, peleadores e idioma",
+        trophiesHover = "Tus trofeos en este juego",
+        calibration = "BRILLO Y CALIBRACIÓN", gameControls = "MANDOS DE LA PELEA", mix = "MEZCLAS LISTAS",
+        fight = "VISUAL DE LA PELEA", fightHover = "Cámara, indicadores y accesibilidad", hud = "INDICADORES", more = "MÁS",
+        master = "VOLUMEN GENERAL", volume = "VOLUMEN", voices = "MÚSICA Y NARRACIÓN",
+        level = "NIVEL GRÁFICO", aa = "SUAVIZADO", aniso = "FILTRO DE TEXTURAS", limit = "LÍMITE DE FPS", fps = "CONTADOR DE FPS",
+        scene = "RESOLUCIÓN DE LA ESCENA", output = "RESOLUCIÓN DE PANTALLA", screen = "MODO DE PANTALLA",
+        shadows = "SOMBRAS", crowd = "PÚBLICO", bloom = "BRILLO DE LAS LUCES", blur = "DESENFOQUE DE MOVIMIENTO", grain = "GRANO", vignette = "BORDES OSCUROS",
+        rumble = "VIBRACIÓN", xbox = "ICONOS DE BOTONES", mouse = "RATÓN COMO PALANCA", sound = "SONIDO DE TROFEO",
+        dlc = "DESBLOQUEAR PELEADORES", lang = "IDIOMA",
+    },
+}
+
+-- The pages of UFC4MONS. The menu's art shows the lines in three groups of 5, 3 and 3, each with its
+-- heading, and keeps on the screen the lines a shorter page does not have: every page has the 11.
+-- A line is an option (its name in the runtime's state), "page:<name>", "own:<id of the game's
+-- entry>[:<text>]", "set:<a setting of the game>", "trophies", "restart", "back" or "quit".
+local PAGES = {
+    root = { "options", "extras", "leave",
+        "page:visual", "page:controls", "page:audio", "page:game", "trophies",
+        "own:settingsManual", "own:settingsCredits", "own:settingsLegalAgreements",
+        "back", "restart", "quit" },
+    visual = { "image", "display", "more",
+        "level", "aa", "aniso", "limit", "fps",
+        "scene", "output", "screen",
+        "page:effects", "page:fight", "own:settingsVisuals:calibration" },
+    effects = { "effects", "lens", "more",
+        "level", "shadows", "crowd", "bloom", "set:global_momentary_stun_visual_effects_enabled",
+        "blur", "grain", "vignette",
+        "page:fight", "own:settingsVisuals:calibration", "back" },
+    fight = { "fight", "hud", "more",
+        "set:global_camera_style", "set:hudopacity_setting", "set:mainmenu_show_clock",
+        "set:render_turn_off_flashes", "set:render_colour_blind",
+        "set:mainmenu_show_fighter_hud", "set:mainmenu_show_ground_hud", "set:mainmenu_show_defensive_hud",
+        "set:mainmenu_show_advantage_meter_hud", "page:effects", "back" },
+    controls = { "controls", "tabs", "more",
+        "own:settingsControls:gameControls", "rumble", "set:setting_haptic_feedback", "xbox", "mouse",
+        "page:visual", "page:audio", "page:game",
+        "set:mainmenu_grapple_assist_type", "own:settingsManual", "back" },
+    audio = { "volume", "voices", "more",
+        "set:audio_master_volume", "set:audio_commentary_volume", "set:audio_trainers_volume",
+        "set:audio_crowds_volume", "set:audio_sfx_volume",
+        "set:audio_music_volume", "set:audio_commentary_language", "set:subtitles_enabled",
+        "sound", "own:settingsMusic", "own:settingsAudio:mix" },
+    game = { "game", "tabs", "more",
+        "set:mainmenugameplay_round_length", "set:mainmenu_grapple_assist_type",
+        "set:mainmenu_show_user_recommendations", "dlc", "lang",
+        "page:visual", "page:controls", "page:audio",
+        "own:settingsManual", "trophies", "back" },
+}
+local PARENT = { fight = "visual", effects = "visual" }
+-- The categories of the game's own settings that hold the "set:" lines (its service "Settings").
+local CATEGORIES = { "mainmenugamplaysettings", "hudopacity", "render", "audio" }
+local VOLUMES = { "audio_master_volume", "audio_commentary_volume", "audio_trainers_volume",
+    "audio_crowds_volume", "audio_sfx_volume", "audio_music_volume" }
+local VOLUME_DATA = { "Audio_Master_Volume", "Commentary_Volume", "Trainers_Volume", "Crowds_Volume",
+    "SFX_Volume", "Music_Volume" }
+local LIVE = { aa = true, aniso = true, limit = true, fps = true, rumble = true, mouse = true, sound = true }
+local PREFIX = "ufc4mons:"
+
+local calls = 0
+local function call(request, done)
+    calls = calls + 1
+    request = string.sub(request, 1, 60) -- a long path overruns a buffer of the game, which closes it
+    json.load(function(reply) if reply and done then pcall(done, reply) end end,
+        string.format("/features/ufc4mons/call/%05d_%s.json", calls, request))
+end
+
+-- Runs `f`; a problem goes to the runtime's log and never to the game.
+local function safely(f)
+    local ok, problem = pcall(f)
+    if not ok then pcall(call, "error-" .. string.gsub(string.gsub(tostring(problem), "^.*menu.lua%p*", ""), "[^%w%.:]", "-")) end
+end
+
+local function valueText(name)
+    local t, value = Menu.text, tostring(Menu.state[name])
+    if name == "limit" then return value == "0" and t.none or value .. " FPS" end
+    if name == "aniso" then return value == "0" and t.off or value .. "X" end
+    if name == "aa" then return value == "0" and t.off or value end
+    if name == "level" then return ({ ["0"] = t.low, ["1"] = t.medium, ["2"] = t.high })[value] or t.custom end
+    if name == "scene" then return value == "1" and "1080P" or "900P" end
+    if name == "output" then return value .. "P" end
+    if name == "screen" then return value == "1" and t.full or t.window end
+    if name == "xbox" then return value == "1" and "XBOX" or "PLAYSTATION" end
+    if name == "lang" then return ({ ["0"] = "PORTUGUÊS", ["1"] = "ENGLISH", ["2"] = "ESPAÑOL" })[value] or value end
+    if name == "rumble" then return Menu.rumbleOn() and t.on or t.off end
+    return value == "1" and t.on or t.off
+end
+
+-- The game's own settings: their names, values and descriptions come translated from its service.
+local function ownIndex(setting)
+    local key = setting.unique_key
+    for i, value in ipairs(setting.setting_values or {}) do
+        if value == setting.value then return i end
+        if key and type(value) == "table" and type(setting.value) == "table" and value[key] == setting.value[key] then
+            return i
+        end
+    end
+    return 1
+end
+
+local function ownLabel(menu, setting)
+    if (setting.label or "") == "" then return Menu.text.master end -- the main volume has no name
+    return (string.gsub(menu.loc.ToUpper(setting.label), "%s+$", ""))
+end
+
+local function ownText(menu, setting)
+    if string.find(setting.name, "^audio_.*_volume$") then return tostring(math.floor(setting.value + 0.5)) end
+    return menu.loc.ToUpper(tostring((setting.setting_labels or {})[ownIndex(setting)] or "-"))
+end
+
+function Menu.rumbleOn()
+    local own = Menu.own.setting_controller_vibration
+    return Menu.state.rumble == "1" and (not own or own.value == 1)
+end
+
+-- What a volume leaves in the game's settings, like its own screen: the levels, as the preset "custom".
+local function volumes()
+    local all, levels = {}, {}
+    for i, name in ipairs(VOLUMES) do
+        levels[i] = Menu.own[name].value
+        all[i] = { name = name, value = levels[i] }
+    end
+    table.insert(all, { name = "audio_tabs_data", value = { true, false, false, false, false } })
+    table.insert(all, { name = "audio_custom_preset", value = levels })
+    return all
+end
+
+-- The game writes its own settings to the profile only when its settings screen closes: the same request is made
+-- here on the way out of a page. `after` runs when nothing is left to write.
+local waiting = {}
+local function saveOwn(menu, after)
+    if after then waiting[#waiting + 1] = after end
+    if Menu.saving then return end
+    local function done()
+        Menu.saving = false
+        if Menu.unsaved then return saveOwn(menu) end
+        local all = waiting
+        waiting = {}
+        for _, f in ipairs(all) do safely(f) end
+    end
+    if not Menu.unsaved then return done() end
+    Menu.unsaved, Menu.saving = false, true
+    if not pcall(function() menu.api("SaveLoad").RequestSave(-1, { "PROFILE" }, nil, function() done() end) end) then done() end
+end
+
+local function changeOwn(menu, name, step)
+    local setting = Menu.own[name]
+    local changed = { setting }
+    if string.find(name, "^audio_.*_volume$") then
+        setting.value = math.max(0, math.min(100, (math.floor(setting.value / 5 + 0.5) + step) * 5))
+        changed = volumes()
+    else
+        local count = #setting.setting_values
+        setting.value = setting.setting_values[(ownIndex(setting) - 1 + step) % count + 1]
+        changed = { { name = name, value = setting.value } }
+    end
+    menu.api("Settings").SetSettings(function() end, changed)
+    Menu.unsaved = true
+    call("set-" .. name .. "-" .. string.gsub(tostring(setting.value), "[^%w%.]", "-"))
+end
+
+local function quitEntry(id)
+    return { id = id, hoverType = "typeBasic", hasSubMenu = false, navigate = PREFIX .. "quit",
+        title = Menu.sure and Menu.text.sure or Menu.text.quit, hoverString = Menu.text.quitHover, enabled = true }
+end
+
+local function line(menu, what)
+    local t = Menu.text
+    local kind, name, title = string.match(what, "^(%w+):(%w+):?(%w*)$")
+    if kind == "own" then
+        local own = menu.ufc4monsOwn[name]
+        if own and title ~= "" then own.title = t[title] end
+        return own
+    end
+    if what == "quit" then return quitEntry("ufc4mons_quit") end
+    local entry = { id = "ufc4mons_" .. what, hoverType = "typeBasic", navigate = PREFIX .. what, enabled = true }
+    local setting = Menu.own[string.match(what, "^set:(.*)$") or ""]
+    if string.find(what, "^set:") then
+        entry.enabled = setting ~= nil
+        entry.title = setting and ownLabel(menu, setting) .. ":  < " .. ownText(menu, setting) .. " >" or "-"
+        local text = setting and setting.description or ""
+        entry.hoverString = #text > 0 and #text <= 40 and text or t.now -- a longer one covers other lines
+    elseif what == "back" or what == "restart" then
+        entry.title, entry.hoverString = t[what], t[what .. "Hover"]
+    elseif kind == "page" or what == "trophies" then
+        entry.title, entry.hoverString = t[name or what], t[(name or what) .. "Hover"]
+    else
+        entry.title = t[what] .. ":  < " .. valueText(what) .. " >"
+        entry.hoverString = LIVE[what] and t.now or t.needsRestart
+        entry.enabled = Menu.state[what] ~= nil
+    end
+    return entry
+end
+
+-- Puts the entries in a menu's data; called again whenever something changes. The ids that stay are
+-- those of the art of each entry.
+local function decorate(menu)
+    if not Menu.text or not menu.mMenuWidgetData then return end
+    local top, settings = menu.mMenuWidgetData.topTierData.list, menu.mMenuWidgetData.settingsData
+    if not menu.ufc4monsOwn then
+        local online, original
+        for _, entry in ipairs(top) do
+            if entry.id == "competitive" then online = entry elseif entry.id == "settings" then original = entry end
+        end
+        for i, entry in ipairs(top) do
+            if entry == original then table.remove(top, i) break end
+        end
+        online.title, online.hoverString = "UFC4MONS", Menu.text.hover
+        online.child, online.navigate, online.enabled = original.child, original.navigate, true
+        local own = {}
+        for _, entry in ipairs(settings.list) do
+            own[entry.id] = entry
+            if original.enabled == false then entry.enabled = false end
+        end
+        table.insert(top, quitEntry("settings"))
+        menu.ufc4monsOwn = own
+    end
+    local page, list = PAGES[Menu.page], {}
+    for i = 4, #page do
+        table.insert(list, line(menu, page[i]))
+    end
+    settings.title = Menu.page == "root" and "UFC4MONS" or "UFC4MONS / " .. Menu.text[Menu.page]
+    for i = 1, 3 do settings["tierHeader_" .. (i - 1)] = Menu.text[page[i]] end
+    settings.list = list
+    top[#top] = quitEntry("settings")
+end
+
+-- After a choice the menu's art leaves the screen, as for a mode of the game. This brings it back
+-- the way the game does when a screen closes. `line`: of the submenu; nil: the last of the main menu, or the entry UFC4MONS (`onEntry`).
+local function reopen(menu, line, onEntry)
+    decorate(menu)
+    local data = menu.mMenuWidgetData
+    local top = data.topTierData
+    top.index = #top.list - 1
+    for i, entry in ipairs(top.list) do
+        if onEntry and entry.id == "competitive" then top.index = i - 1 end
+    end
+    if line then
+        for i, entry in ipairs(top.list) do
+            if entry.id == "competitive" then
+                top.index, top.subMenuActive, top.currentChild, top.childEvent = i - 1, true, entry.child, entry.navigate
+            end
+        end
+        data.settingsData.index = line - 1
+    end
+    menu.iPublish(menu.BINDINGS.HOMEPAGE_DATA, data)
+    top.subMenuActive = false
+end
+
+local function takeState(reply)
+    Menu.state, Menu.text = reply, TEXT[reply.text] or TEXT.en
+    local menu = Menu.current
+    if not menu or not menu.mMenuWidgetData then return end
+    if Menu.line then
+        safely(function() reopen(menu, Menu.line) end)
+    else
+        safely(function() decorate(menu) menu.iPublish(menu.BINDINGS.HOMEPAGE_DATA, menu.mMenuWidgetData) end)
+    end
+end
+
+-- On an option, Left and Right change it too (src/runtime_pad.c); elsewhere they are the game's.
+local function arrows(index)
+    local what = index and PAGES[Menu.page][index + 4]
+    local on = what and what ~= "back" and what ~= "restart" and what ~= "trophies" and what ~= "quit"
+        and (string.find(what, "^set:") or not string.find(what, ":", 1, true)) and "1" or "0"
+    if on ~= Menu.arrows then
+        Menu.arrows = on
+        safely(function() call("arrows-" .. on) end)
+    end
+end
+
+-- Opens a page of the submenu, on the line of `from` (a page) or on the first one.
+local function show(menu, page, from)
+    Menu.page, Menu.line = page, 1
+    for i = 4, #PAGES[page] do
+        if PAGES[page][i] == "page:" .. tostring(from) then Menu.line = i - 3 end
+    end
+    reopen(menu, Menu.line)
+    arrows(Menu.line - 1)
+end
+
+-- On the way out of UFC4MONS with changes that need a restart: the game's own popup (its home page
+-- shows the data of this event). "Later" is asked again only after another change.
+local function askRestart(menu, always)
+    local pending, t = Menu.state.pending or "", Menu.text
+    if not always and (pending == "" or pending == Menu.asked) then return end
+    Menu.asked = pending
+    menu.nav.Event(nil, "show_homepage_error_popup", {
+        title = t.restartTitle, body = t.restartBody, localize = false, defaultButton = 0,
+        buttons = { { label = t.restartNow, localize = false },
+            { label = t.later, localize = false, isDefaultBackOperation = true } },
+        callback = function(_, index)
+            menu.nav.Event(nil, "hide_homepage_error_popup")
+            if index ~= 0 then return safely(function() call("later") end) end
+            saveOwn(menu, function() call("restart") end)
+        end,
+    })
+end
+
+-- The service gives the volumes without their values: they come from the game's data, 0 to 100.
+local function loadVolumes(menu)
+    for i, name in ipairs(VOLUMES) do
+        local setting = Menu.own[name]
+        if setting and setting.value == nil then
+            setting.value = 100 -- the game's own start
+            menu.mRequestContext.RequestService("ufc:01.00.00:noa:settings:get", { name = VOLUME_DATA[i], params = {
+                noa_category_name = "DataCat_UserSettings", noa_data_name = VOLUME_DATA[i] } }, function(success, output)
+                if success and output and type(output.value) == "number" then setting.value = output.value end
+                call("volume-" .. VOLUME_DATA[i] .. "-" .. tostring(output and output.value))
+            end)
+        end
+    end
+end
+
+local function hookMainMenu(class)
+    local initMenuData, selectionMade = class._initMenuData, class._selectionMade
+    local closeSubTier, menuUp = class._closeSubTierCallback, class._menuUpCallback
+    local indexChanged = class._indexChangedCallback
+
+    class._initMenuData = function(self, ...)
+        initMenuData(self, ...)
+        self.ufc4monsOwn = nil
+        Menu.current, Menu.sure, Menu.line = self, false, nil
+        Menu.page, Menu.leaving = Menu.leaving or "root", nil -- back from a screen of the game
+        safely(function() decorate(self) end)
+        arrows()
+        for _, category in ipairs(CATEGORIES) do
+            safely(function()
+                self.api("Settings").GetSettings(function(list)
+                    safely(function()
+                        for _, setting in ipairs(list) do Menu.own[setting.name] = setting end
+                        loadVolumes(self)
+                        decorate(self)
+                        self.iPublish(self.BINDINGS.HOMEPAGE_DATA, self.mMenuWidgetData)
+                    end)
+                end, category)
+            end)
+        end
+    end
+
+    class._indexChangedCallback = function(self, action, params)
+        indexChanged(self, action, params)
+        local top = self.mMenuWidgetData and self.mMenuWidgetData.topTierData.list
+        if not params.subtier then
+            Menu.inside = top and top[(params.index or -1) + 1] and top[params.index + 1].id == "competitive"
+        end
+        arrows(params.subtier and Menu.inside and params.index or nil)
+    end
+
+    class._selectionMade = function(self, action, params)
+        local name = type(params.navigate) == "string" and string.match(params.navigate, "^" .. PREFIX .. "(.*)")
+        if not name then
+            if not params.hasSubMenu then Menu.leaving = Menu.page end
+            arrows()
+            return selectionMade(self, action, params)
+        end
+        Menu.current = self
+        safely(function()
+            if name == "quit" then
+                if Menu.sure then return saveOwn(self, function() call("quit") end) end
+                Menu.sure = true
+                Menu.line = Menu.inside and Menu.page == "root" and #PAGES.root - 3 or nil
+                return reopen(self, Menu.line)
+            end
+            Menu.sure = false
+            for i = 4, #PAGES[Menu.page] do
+                if PAGES[Menu.page][i] == name then Menu.line = i - 3 end
+            end
+            local page = string.match(name, "^page:(%w+)$")
+            if page then return show(self, page) end
+            if name == "back" then saveOwn(self) end
+            if name == "back" and Menu.page == "root" then
+                Menu.line = nil
+                reopen(self, nil, "ufc4mons")
+                return askRestart(self)
+            end
+            if name == "back" then return show(self, PARENT[Menu.page] or "root", Menu.page) end
+            if name == "restart" then
+                reopen(self, Menu.line)
+                return askRestart(self, true)
+            end
+            local own = string.match(name, "^set:(.*)$")
+            if own then
+                return call("state", function(reply)
+                    safely(function() changeOwn(self, own, tonumber(reply.step) or 1) reopen(self, Menu.line) end)
+                end)
+            end
+            if name == "rumble" then -- the game's own switch and the launcher's are one here
+                local on, setting = not Menu.rumbleOn(), Menu.own.setting_controller_vibration
+                if setting then
+                    setting.value = on and 1 or 0
+                    self.api("Settings").SetSettings(function() end, { { name = setting.name, value = setting.value } })
+                    Menu.unsaved = true
+                end
+                return call((Menu.state.rumble == "1") ~= on and "next-rumble" or "state", takeState)
+            end
+            call(name == "trophies" and name or "next-" .. name, takeState)
+        end)
+    end
+
+    -- Back from a page goes to the first page, and from there to the main menu.
+    class._closeSubTierCallback = function(self, ...)
+        safely(function() saveOwn(self) end)
+        if Menu.page == "root" then
+            closeSubTier(self, ...)
+            if Menu.inside then safely(function() askRestart(self) end) end
+            return
+        end
+        Menu.back = Menu.page
+        safely(function() show(self, PARENT[Menu.page] or "root", Menu.back) end)
+    end
+    class._menuUpCallback = function(self, action, params)
+        if Menu.back and not params.isSubMenu then
+            Menu.back = nil
+            return self:_menuDownCallback(action, { isSubMenu = true })
+        end
+        arrows()
+        return menuUp(self, action, params)
+    end
+end
+
+-- The times of each fighter go to the runtime's log only for the test (UFC4_UI_TRACE=1).
+local function trace(what)
+    if Menu.state.trace == "1" then safely(function() call("trace-" .. what) end) end
+end
+
+local function hookFighterLoad(class)
+    local queue, request, complete = class.queueFighterLoad, class.requestLoadFighter, class.loadComplete
+    class.queueFighterLoad = function(self, id, ...) trace("queue-" .. tostring(id)) return queue(self, id, ...) end
+    class.requestLoadFighter = function(self, id, ...) trace("request-" .. tostring(id)) return request(self, id, ...) end
+    class.loadComplete = function(self, ...)
+        if self.mLoadInProgress then trace("complete-" .. tostring(self.mFighterInfo.ID)) end
+        return complete(self, ...)
+    end
+end
+
+-- The classes are made after this file runs; their first use is setmetatable(object, class).
+local hooked = setmetatable({}, { __mode = "k" })
+local setmetatableOriginal = setmetatable
+G.setmetatable = function(object, class)
+    if type(class) == "table" then
+        if rawget(class, "_initMenuData") and rawget(class, "_selectionMade") then
+            if not hooked[class] then hooked[class] = true; safely(function() hookMainMenu(class) end) end
+        elseif rawget(class, "queueFighterLoad") and rawget(class, "requestLoadFighter") and rawget(class, "loadComplete") then
+            if not hooked[class] then hooked[class] = true; safely(function() hookFighterLoad(class) end) end
+            local frames = tonumber(Menu.state.selectdelay or "")
+            if frames and frames > 0 and type(object) == "table" and rawget(object, "delay") then object.delay = frames end
+        end
+    end
+    return setmetatableOriginal(object, class)
+end
+
+safely(function() call("state", takeState) end)
+
+return Menu

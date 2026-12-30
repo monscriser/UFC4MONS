@@ -559,10 +559,18 @@ struct SaveEditor {
     }
     void StopTyping(SDL_Window* window) {
         if (typing < 0) return;
+        if (typing == kPlayerName) name_done = true;
         typing = -1;
         SDL_StopTextInput(window);
     }
+    static constexpr int kPlayerName = 100; // typed into `name`, not into a field
+    std::string* name = nullptr;
+    bool name_done = false;
     void Type(const char* text) {
+        if (typing == kPlayerName) { // the console's limit: 16 bytes
+            if (name->size() + std::strlen(text) <= 16) *name += text;
+            return;
+        }
         Field& f = fields[typing];
         for (; *text; ++text) {
             if (*text < '0' || *text > '9') continue;
@@ -572,6 +580,11 @@ struct SaveEditor {
         }
     }
     void Backspace() {
+        if (typing == kPlayerName) {
+            while (!name->empty() && (static_cast<unsigned char>(name->back()) & 0xC0) == 0x80) name->pop_back();
+            if (!name->empty()) name->pop_back();
+            return;
+        }
         typed = true;
         fields[typing].value /= 10;
     }
@@ -848,6 +861,10 @@ int RunSelfTest(const Config& cfg, const fs::path& exe_dir) {
             return 1;
         }
     }
+    if (ResolveSupportRoot(exe_dir).empty()) {
+        std::fprintf(stderr, "UFC4MONS SelfTest FAILED: the files that prepare the game are missing\n");
+        return 1;
+    }
     if (!TouchSelfTest()) {
         std::fprintf(stderr, "UFC4MONS SelfTest FAILED: touch\n");
         return 1;
@@ -915,6 +932,9 @@ int main(int argc, char** argv) {
     }
 
     Config cfg = LoadConfig();
+    // These also change in the UFC4MONS entry of the game's own menu.
+    cfg.fps_limit = ReadGameSetting("fps_limit", cfg.fps_limit);
+    int games_ended = 0; // the options above are read again after each game
     bool self_test = false;
     bool play = false;
     DetectSystemLanguage();
@@ -953,7 +973,7 @@ int main(int argc, char** argv) {
     if (play) { // straight into the game (the Steam shortcut); the launcher only when it cannot start
         std::string id;
         if (DetectGameStatus(cfg.game_dir, id) == "ready") {
-            const LaunchResult lr = LaunchRuntimeSync(cfg, ResolveRuntimeBinary(cfg, exe_dir));
+            const LaunchResult lr = PlayGame(cfg, ResolveRuntimeBinary(cfg, exe_dir));
             std::printf("UFC4MONS: exit code %d %s\nrecording: %s\n", lr.exit_code, lr.error.c_str(), lr.run_dir.c_str());
             if (lr.error.empty()) return lr.exit_code;
             play_error = lr.error;
@@ -1090,7 +1110,10 @@ int main(int argc, char** argv) {
     std::function<void()> busy; // takes a second or more: runs once its message is on the screen
     int busy_frames = 0;
     bool running = true;
+    int exit_code = 0; // the game's
     bool trigger_launch = false;
+    GamePreparer preparer;
+    bool play_when_prepared = false; // Play was pressed before the preparation ended
 
     auto switch_tab = [&](int delta) {
         int next = (static_cast<int>(active_tab) + delta + static_cast<int>(Tab::Count)) % static_cast<int>(Tab::Count);
@@ -1258,6 +1281,17 @@ int main(int argc, char** argv) {
         const std::string gstatus = DetectGameStatus(cfg.game_dir, title_id);
         const bool game_ok = (gstatus == "ready");
         const fs::path rt_bin = ResolveRuntimeBinary(cfg, exe_dir);
+        // The chosen game is prepared at once, also when an update of the game or the launcher asks for it again.
+        if (shots_dir.empty() || !pad_script_list.empty()) preparer.Update(game_ok ? cfg.game_dir : std::string(), exe_dir);
+        if (preparer.Preparing()) {
+            status_msg = std::string(T(Text::Preparing)) + std::string(1 + SDL_GetTicks() / 400 % 3, '.');
+        } else if (preparer.Finished()) {
+            status_msg = preparer.Failure().empty() ? T(Text::PrepareDone) : preparer.Failure();
+        }
+        if (play_when_prepared && !preparer.Busy()) {
+            play_when_prepared = false;
+            trigger_launch = preparer.Failure().empty();
+        }
 
         ImVec2 mp = ImGui::GetMousePos();
         bool mouse_click = ImGui::IsMouseClicked(ImGuiMouseButton_Left);
@@ -1329,6 +1363,7 @@ int main(int argc, char** argv) {
                                              : T(Text::BrowserUse)) || nav_x) {
                     cfg.game_dir = browser.current.string();
                     SaveConfigAtomic(cfg);
+                    preparer.Retry();
                     browser.open = false;
                 }
                 if (here_ready) ImGui::PopStyleColor();
@@ -1416,10 +1451,10 @@ int main(int argc, char** argv) {
             const char* hints = !pads.empty()
                 ? T(Text::HintsPad)
                 : T(Text::HintsKeyboard);
-            bg_dl->AddText(font_semi, 16.0f * sc, ImVec2(hx - 3.0f * sc, btn_y + btn_h + 23.0f * sc), kColWhite, hints);
+            bg_dl->AddText(font_semi, 16.0f * sc, ImVec2(hx - 3.0f * sc, btn_y + btn_h + 14.0f * sc), kColWhite, hints);
 
             if (!status_msg.empty()) {
-                bg_dl->AddText(font_semi, 16.0f * sc, ImVec2(hx - 3.0f * sc, btn_y + btn_h + 43.0f * sc),
+                bg_dl->AddText(font_semi, 16.0f * sc, ImVec2(hx - 3.0f * sc, btn_y + btn_h + 34.0f * sc),
                                kColLime,
                                FitTextEnd(font_semi, 16.0f * sc, status_msg, vp_w - hx * 2.0f).c_str());
             }
@@ -1453,7 +1488,11 @@ int main(int argc, char** argv) {
                     T(Text::SceneResolutionDesc),
                     true, [&](int) { cfg.scene_1080p = !cfg.scene_1080p; SaveConfigAtomic(cfg); }
                 });
-                static int show_fps = ReadGameSetting("show_fps");
+                static int show_fps, settings_read = -1;
+                if (settings_read != games_ended) {
+                    settings_read = games_ended;
+                    show_fps = ReadGameSetting("show_fps");
+                }
                 rows.push_back({
                     T(Text::FpsCounter),
                     show_fps ? T(Text::Enabled) : T(Text::Disabled),
@@ -1479,16 +1518,7 @@ int main(int argc, char** argv) {
                         const int vals[] = {0, 60, 30};
                         int idx = cfg.fps_limit == 60 ? 1 : (cfg.fps_limit == 30 ? 2 : 0);
                         idx = (idx + (d < 0 ? 2 : 1)) % 3;
-                        cfg.fps_limit = vals[idx]; SaveConfigAtomic(cfg);
-                    }
-                });
-                rows.push_back({
-                    T(Text::FrameGen),
-                    T(Text::ComingSoon),
-                    T(Text::FrameGenDesc),
-                    false, [&](int) {
-                        cfg.frame_gen_fsr31 = false;
-                        SaveConfigAtomic(cfg);
+                        cfg.fps_limit = vals[idx]; SaveConfigAtomic(cfg); WriteGameSetting("fps_limit", cfg.fps_limit);
                     }
                 });
                 rows.push_back({
@@ -1499,11 +1529,11 @@ int main(int argc, char** argv) {
                 });
             } else if (active_tab == Tab::Performance) {
                 tab_title = T(Text::PerformanceTitle);
-                static int aniso16 = ReadGameSetting("aniso16");
-                static int antialiasing = ReadGameSetting("antialiasing", kAntiAliasingDefault);
+                static int aniso16 = 0, antialiasing = kAntiAliasingDefault;
                 static Uint64 settings_read = 0;
-                if (const Uint64 now = SDL_GetTicks(); now - settings_read > 500) {
+                if (const Uint64 now = SDL_GetTicks(); !settings_read || now - settings_read > 500) {
                     aniso16 = ReadGameSetting("aniso16");
+                    if (aniso16 == 1) aniso16 = 16;
                     antialiasing = std::clamp(ReadGameSetting("antialiasing", kAntiAliasingDefault), 0, kAntiAliasingCount - 1);
                     settings_read = now;
                 }
@@ -1521,10 +1551,15 @@ int main(int argc, char** argv) {
                 });
                 rows.push_back({
                     T(Text::TextureFilter),
-                    aniso16 ? T(Text::Aniso16)
-                                      : T(Text::GameOwn),
+                    aniso16 ? T(Text::AnisoTimes) + std::to_string(aniso16) + "x"
+                            : T(Text::Disabled),
                     T(Text::TextureFilterDesc),
-                    true, [&](int) { if (WriteGameSetting("aniso16", !aniso16)) aniso16 = !aniso16; }
+                    true, [&](int d) {
+                        const int levels[] = {0, 2, 4, 8, 16};
+                        const int at = static_cast<int>(std::find(levels, levels + 5, aniso16) - levels) % 5;
+                        const int next = levels[(at + (d < 0 ? 4 : 1)) % 5];
+                        if (WriteGameSetting("aniso16", next)) aniso16 = next;
+                    }
                 });
                 const auto effect = [&](Text name, Text description, bool Config::*option) {
                     rows.push_back({
@@ -1622,6 +1657,20 @@ int main(int argc, char** argv) {
                                          : cfg.game_dir,
                     T(Text::GameFolderDesc),
                     false, [&](int) { browser.Open(cfg.game_dir); }
+                });
+                if (editor.name_done) {
+                    editor.name_done = false;
+                    SaveConfigAtomic(cfg);
+                }
+                const bool typing_name = editor.typing == editor.kPlayerName;
+                rows.push_back({
+                    T(Text::PlayerName),
+                    typing_name ? cfg.player_name + "_" : cfg.player_name.empty() ? "Player 1" : cfg.player_name,
+                    T(Text::PlayerNameDesc),
+                    false, [&, typing_name](int) {
+                        editor.name = &cfg.player_name;
+                        typing_name ? editor.StopTyping(window) : editor.StartTyping(window, editor.kPlayerName);
+                    }
                 });
                 rows.push_back({
                     T(Text::DlcUnlock),
@@ -1818,26 +1867,25 @@ int main(int argc, char** argv) {
                 browser.Open(cfg.game_dir);
             } else if (rt_bin.empty()) {
                 status_msg = T(Text::RuntimeNotFound);
+            } else if (preparer.Busy()) {
+                play_when_prepared = true; // the game opens as soon as it is prepared
             } else {
                 SaveConfigAtomic(cfg);
                 SDL_HideWindow(window);
-                LaunchResult lr = LaunchRuntimeSync(cfg, rt_bin);
-                nav_reload = true; // the game may have saved
-                // what was pressed in the game is not for the launcher
-                SDL_PumpEvents();
-                SDL_FlushEvents(SDL_EVENT_KEY_DOWN, SDL_EVENT_FINGER_CANCELED);
-                scan_pads();
-                held_dir = 0;
-                SDL_ShowWindow(window);
-                SDL_RaiseWindow(window);
-                if (!lr.error.empty()) {
+                LaunchResult lr = PlayGame(cfg, rt_bin); // with the options changed in the game's menu
+                if (lr.error.empty()) { // the launcher ends with the game; "restart" in its menu is handled above
+                    exit_code = lr.exit_code;
+                    running = false;
+                } else { // it could not start: say why
                     status_msg = lr.error;
-                } else if (!lr.run_dir.empty()) {
-                    status_msg = std::string(T(Text::SessionEnded)) +
-                                 std::to_string(lr.exit_code) + ") -> " + lr.run_dir;
-                } else {
-                    status_msg = std::string(T(Text::GameExited)) +
-                                 std::to_string(lr.exit_code) + ")";
+                    nav_reload = true;
+                    SDL_PumpEvents();
+                    SDL_FlushEvents(SDL_EVENT_KEY_DOWN, SDL_EVENT_FINGER_CANCELED);
+                    ++games_ended;
+                    scan_pads();
+                    held_dir = 0;
+                    SDL_ShowWindow(window);
+                    SDL_RaiseWindow(window);
                 }
             }
         }
@@ -1908,5 +1956,5 @@ int main(int argc, char** argv) {
     SDL_DestroyRenderer(renderer);
     SDL_DestroyWindow(window);
     SDL_Quit();
-    return 0;
+    return exit_code;
 }

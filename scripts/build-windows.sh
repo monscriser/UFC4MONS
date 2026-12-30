@@ -48,6 +48,8 @@ if [[ $stage == all || $stage == --runtime || $stage == --tests ]]; then
         echo "build-windows: build failed (full log: $root/build.log)" >&2; exit 1
     fi
     mkdir -p "$root/bin"
+    # The launcher run from bin/ prepares the game with the files of this tree, as the package does.
+    if [[ -f "$root/downloads/aerolib.inl" ]]; then mkdir -p share; cp "$root/downloads/aerolib.inl" share/aerolib.inl; fi
     cp "$root/build/sacredfire-game.exe" "$root/build/SacredFire.exe" "$root/build/bb-gpu-capabilities.exe" "$root/build/ufc4mons-launcher.exe" "$root/bin/"
     # Every executable must be a Windows x86-64 PE.
     for exe in "$root"/bin/{sacredfire-game,SacredFire,bb-gpu-capabilities,ufc4mons-launcher}.exe; do

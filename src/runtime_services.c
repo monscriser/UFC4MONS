@@ -326,6 +326,14 @@ static void show_trophy(int32_t id) {
     bbgpu_notify_trophy(id,file);
     runtime_audio_trophy_sound();
 }
+void runtime_services_show_trophies(void) {
+    char file[1024];
+    const char *dates[UFC4_TROPHY_MAX_ID];
+    if (runtime_file_translate("/app0/sce_sys/trophy/trophy00.trp",file,sizeof(file))) file[0]=0;
+    ufc4_trophies_init(runtime_file_user_dir(), runtime_savedata_title());
+    for (int i=0;i<UFC4_TROPHY_MAX_ID;++i) dates[i]=ufc4_trophies_unlocked_at(i);
+    bbgpu_show_trophies(file,dates,UFC4_TROPHY_MAX_ID);
+}
 static ABI int32_t trophy_context(int32_t *ctx,int32_t user,uint32_t label,uint64_t options) {
     (void)label; (void)options;
     if (!ctx) return TROPHY_INVALID;

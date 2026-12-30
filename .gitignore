@@ -28,3 +28,4 @@ logs/
 *.wav
 .env
 *_paths.json
+/share/aerolib.inl
