@@ -78,6 +78,8 @@ void runtime_content_report(void);
 void u4_addon_manager_init(void);
 /* Effects switched off by the launcher (ufc4_graphics.c). */
 void ufc4_graphics_install(void);
+/* The game's own copy loops into GPU buffers (ufc4_buffer_copy.c). */
+void ufc4_buffer_copy_install(void);
 uintptr_t ufc4_content_resolve(const char *name);
 /* Loaded guest image, published by probe.c for built-in image patches. */
 extern unsigned char *runtime_guest_image;
@@ -141,6 +143,7 @@ void runtime_services_user_change(int user, int login);
 uintptr_t runtime_rtc_resolve(const char *name);
 const char *runtime_file_user_dir(void);
 void runtime_savedata_configure(const char *title);
+const char *runtime_savedata_title(void);
 uintptr_t runtime_savedata_resolve(const char *name);
 void runtime_savedata_report(void);
 void runtime_thread_attach_host(const char *name);

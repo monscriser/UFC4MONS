@@ -505,6 +505,7 @@ int main(int argc, char **argv) {
     if (!executable_entry) fail("entry is not executable");
     u4_addon_manager_init();
     ufc4_graphics_install();
+    ufc4_buffer_copy_install();
     printf("Mapped %" PRIu64 " bytes, %" PRIu64 " segments; applied %" PRIu64 " relocations\n", size, ns, nr);
     if (native_libc) {
         for (uint64_t m=0;m<module_count;++m) {

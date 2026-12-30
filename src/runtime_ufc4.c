@@ -36,6 +36,7 @@ uintptr_t ufc4_kernel_lookup(const void *table,size_t count,const char *name) {
 #if !defined(UFC4_DONOR_V015) && !defined(UFC4_EXTENSION_TEST)
 #include "ufc4_addcont.c"
 #include "ufc4_graphics.c"
+#include "ufc4_buffer_copy.c"
 #endif
 extern uintptr_t bbgpu_resolve(const char *name);
 extern uint64_t platform_monotonic_ns(void);
