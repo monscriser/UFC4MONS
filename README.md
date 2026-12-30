@@ -14,6 +14,11 @@ UFC4 Native Plus reached its first stable release with v1.0.0. Subsequent update
 
 This is an unofficial community project. It is not affiliated with, endorsed by, or sponsored by EA SPORTS, UFC, Sony, or PlayStation.
 
+## 🚀 RecompLauncher
+
+The UFC4MONS packages carry a `recomplauncher.json`, so [RecompLauncher](https://recomplauncher.com) can add the game folder, prepare it, start it with its own settings screen, keep the saves and show the achievements. Details: [docs/RECOMPLAUNCHER.md](docs/RECOMPLAUNCHER.md).
+
+
 ## ✨ Features
 
 ### 🎮 Game Compatibility
