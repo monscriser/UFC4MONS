@@ -17,9 +17,10 @@ static struct Ufc4MenuOption { const char *name,*key,*env; int missing,value,sta
     {"xbox","xbox_buttons","UFC4_BUTTONS",0,-1,-1}, {"dlc","dlc_unlock","UFC4_ROSTER_UNLOCK",0,-1,-1},
     {"rumble","vibration","BB_VIBRATION",1,-1,-1}, {"mouse","mouse_sticks","UFC4_MOUSE_STICKS",0,-1,-1},
     {"sound","trophy_sound","UFC4_TROPHY_SOUND",1,-1,-1}, {"skip","skip_intro","UFC4_SKIP_INTRO",0,-1,-1},
+    {"entrance","skip_entrance","UFC4_SKIP_ENTRANCE",0,-1,-1},
 };
-/* The last UFC4_MENU_LIVE apply at once: read at each use (skip: the fights at once, the first video at the next start). */
-enum { UFC4_MENU_OPTIONS=sizeof(ufc4_menu_options)/sizeof(ufc4_menu_options[0]), UFC4_MENU_EFFECTS=6, UFC4_MENU_LIVE=4 };
+/* The last UFC4_MENU_LIVE apply at once: read at each use (skip, the opening video, has its next use at the next start). */
+enum { UFC4_MENU_OPTIONS=sizeof(ufc4_menu_options)/sizeof(ufc4_menu_options[0]), UFC4_MENU_EFFECTS=6, UFC4_MENU_LIVE=5 };
 /* Done by the launcher while the game is closed (RunMenuTasks), from the file user/on_restart: the career's save is
  * in use here. evo and money are written only when they differ from the save's. */
 static int ufc4_menu_undo;

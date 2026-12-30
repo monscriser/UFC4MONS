@@ -26,13 +26,13 @@ WALK = [(D, 0)]*3 + [(X, 0), (X, 0)] \
     + [(D, 0), (X, 0), ('left', 'set-audio_master_volume')] \
     + [(U, 0)]*3 + [(R, 'sound'), (O, 0)] \
     + [(D, 0), (X, 0), (R, 'set-mainmenugameplay_round_length'), (D, 0), (R, 'set-mainmenu_grapple_assist_type'),
-       (D, 0), (R, 'set-mainmenu_show_user_recommendations'), (D, 0), (R, 'dlc'), (D, 0), (R, 'lang'),
-       (D, 0), (R, 'skip'), (O, 0)] \
-    + [(D, 0), (D, 0), (X, 0)] + [(R, 'evo')]*4 + [(D, 0)] + [(R, 'money')]*2 + [(D, 0), (D, 0), (O, 0), (O, 0)]
+       (D, 0), (R, 'set-mainmenu_show_user_recommendations'), (D, 0), (R, 'lang'), (O, 0)] \
+    + [(D, 0), (D, 0), (X, 0)] + [(R, 'evo')]*4 + [(D, 0)] + [(R, 'money')]*2 \
+    + [(D, 0), (R, 'dlc'), (D, 0), (R, 'skip'), (D, 0), (R, 'entrance'), (O, 0), (O, 0)]
 TASKS = ('evo', 'money', 'undo', 'evosaved', 'moneysaved')  # the career's save, changed by the launcher at the restart
 CONFIG = dict(measurement_mode=1, measurement_build=0, language=0, internal_width=1920, internal_height=1080, fullscreen=0, fps_limit=0, shadows=1, crowd=1,
               bloom=1, motion_blur=1, film_grain=1, vignette=1, scene_1080p=1, dlc_unlock=0, vibration=1,
-              xbox_buttons=0, mouse_sticks=0, trophy_sound=1, skip_intro=0, player_name='Nome do QA')
+              xbox_buttons=0, mouse_sticks=0, trophy_sound=1, skip_intro=0, skip_entrance=0, player_name='Nome do QA')
 
 def main():
     from qa_ufc4_cutscene import windows, picture
@@ -113,7 +113,7 @@ def main():
             info = inspect_slot(slot); result['career'] = [info.evo_points, info.money]
             if result['career'] != [int(chosen['evo']), int(chosen['money'])]: result['problems'].append(f'career save: {result["career"]}')
             # The save from before the change: the question refused, then accepted.
-            for name in [D]*3+[X]+[D]*5+[X, D, D, X]: key(name); time.sleep(STEP)
+            for name in [D]*3+[X]+[D]*5+[X]+[D]*5+[X]: key(name); time.sleep(STEP)
             picture(pid, a.out/'undo.png'); first = log(); key(X); time.sleep(STEP)
             if 'undo -> 1' in text(): result['problems'].append('refusing the old save restored it')
             for name in (X, D, X): key(name); time.sleep(STEP)

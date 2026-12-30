@@ -95,7 +95,8 @@ struct Config {
 
     bool dlc_unlock = false;          // UFC4_ROSTER_UNLOCK + UFC4_VANITY_UNLOCK: skips the ownership checks
 
-    bool skip_intro = false;          // UFC4_SKIP_INTRO + BB_SKIP_MOVIES: first video and the fighters' entrance
+    bool skip_intro = false;          // UFC4_SKIP_INTRO + BB_SKIP_MOVIES: the game's opening video
+    bool skip_entrance = false;       // UFC4_SKIP_ENTRANCE: the fighters' entrance before a fight
 
     // Audio & Controller
     bool vibration = true;
@@ -370,6 +371,7 @@ inline bool SaveConfigAtomic(const Config& cfg) {
       << "early_z_5264=" << (cfg.early_z_5264 ? 1 : 0) << "\n"
       << "dlc_unlock=" << (cfg.dlc_unlock ? 1 : 0) << "\n"
       << "skip_intro=" << (cfg.skip_intro ? 1 : 0) << "\n"
+      << "skip_entrance=" << (cfg.skip_entrance ? 1 : 0) << "\n"
       << "prep_workers=" << cfg.prep_workers << "\n"
       << "vibration=" << (cfg.vibration ? 1 : 0) << "\n"
       << "xbox_buttons=" << (cfg.xbox_buttons ? 1 : 0) << "\n"
@@ -457,6 +459,7 @@ inline Config LoadSavedConfig() {
         else if (k == "early_z_5264") cfg.early_z_5264 = as_int(0) != 0;
         else if (k == "dlc_unlock") cfg.dlc_unlock = as_int(0) != 0;
         else if (k == "skip_intro") cfg.skip_intro = as_int(0) != 0;
+        else if (k == "skip_entrance") cfg.skip_entrance = as_int(0) != 0;
         else if (k == "prep_workers") cfg.prep_workers = as_int(2);
         else if (k == "vibration") cfg.vibration = as_int(1) != 0;
         else if (k == "xbox_buttons") cfg.xbox_buttons = as_int(1) != 0;
@@ -589,6 +592,7 @@ inline std::map<std::string, std::string> BuildRuntimeEnv(const Config& cfg,
     env["UFC4_ROSTER_UNLOCK"] = cfg.dlc_unlock ? "1" : "0";
     env["UFC4_VANITY_UNLOCK"] = cfg.dlc_unlock ? "1" : "0";
     env["UFC4_SKIP_INTRO"] = cfg.skip_intro ? "1" : "0";
+    env["UFC4_SKIP_ENTRANCE"] = cfg.skip_entrance ? "1" : "0";
     env["BB_SKIP_MOVIES"] = cfg.skip_intro ? "1" : "0"; // the clip: BB_SKIP_MOVIE_FILE, LaunchRuntimeSync
     env["BB_GPU_WRITE_TWINS"] = "0";
     env["BB_ALPHA_TO_MASK"] = "1";

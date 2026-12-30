@@ -14,9 +14,9 @@ G.ufc4mons_menu = Menu
 
 local TEXT = {
     en = {
-        careerHover = "Points, money and backup of the save", evo = "EVOLUTION POINTS", money = "CAREER MONEY", brightness = "PICTURE BRIGHTNESS", atRestart = "Done when the game restarts",
+        cheats = "CHEATS", cheatsHover = "Points, money, fighters and save", save = "SAVE", evo = "EVOLUTION POINTS", money = "CAREER MONEY", brightness = "PICTURE BRIGHTNESS", atRestart = "Done when the game restarts",
         undo = "RESTORE THE SAVE FROM BEFORE THE CHANGE", undoHover = "The save as it was before the change", undoNone = "No change to undo", undoTitle = "RESTORE THE OLD SAVE?", undoBody = "Do you really want to restore the old save? What you played in Career after the change is lost, and the game restarts.", undoYes = "RESTORE", cancel = "CANCEL",
-        saved = "In the save: ", skip = "SKIP INTRO", skipHover = "First video and fighters' entrance",
+        saved = "In the save: ", skip = "SKIP OPENING VIDEO", skipHover = "The video when the game opens", entrance = "SKIP FIGHTERS' ENTRANCE", entranceHover = "Straight to the octagon",
         hover = "Options, trophies and extras", quit = "QUIT GAME", quitHover = "Close UFC 4", sure = "ARE YOU SURE?", quitBody = "Are you sure? UFC 4 will be closed.",
         on = "ON", off = "OFF", none = "UNLIMITED", low = "LOW", medium = "MEDIUM", high = "HIGH", custom = "CUSTOM",
         window = "WINDOW", full = "FULL SCREEN", now = "Applies at once", needsRestart = "Applies when the game starts again", restart = "RESTART THE GAME", restartHover = "Close and open UFC 4 again",
@@ -24,7 +24,7 @@ local TEXT = {
         options = "OPTIONS", leave = "QUIT",
         restartTitle = "RESTART THE GAME?", restartBody = "Some changes only apply after a restart. Restart the game now?", restartNow = "RESTART NOW", later = "LATER", back = "BACK", backHover = "To the first page of UFC4MONS", image = "IMAGE", display = "DISPLAY", effects = "EFFECTS", extras = "EXTRAS",
         lens = "LENS", effectsHover = "Shadows, crowd, lights and lens", visualHover = "Image, display and effects", controlsHover = "Controller, keyboard and mouse",
-        audioHover = "Volume, music and trophy sound", gameHover = "Gameplay, fighters and language",
+        audioHover = "Volume, music and trophy sound", gameHover = "Gameplay, hints and language",
         trophiesHover = "Your trophies in this game",
         calibration = "BRIGHTNESS AND CALIBRATION", gameControls = "FIGHT CONTROLS", mix = "SOUND PRESETS",
         fight = "IN THE FIGHT", fightHover = "Camera, indicators and accessibility", hud = "INDICATORS", more = "MORE",
@@ -38,9 +38,9 @@ local TEXT = {
         wins = "WINS", nextFight = "NEXT FIGHT", champion = "CHAMPION", rank = "RANKING", fans = "FANS",
     },
     pt = {
-        careerHover = "Pontos, dinheiro e cópia do save", evo = "PONTOS DE EVOLUÇÃO", money = "DINHEIRO DA CARREIRA", brightness = "BRILHO DA IMAGEM", atRestart = "Feito ao reiniciar o jogo",
+        cheats = "CHEATS", cheatsHover = "Pontos, dinheiro, lutadores e save", save = "SAVE", evo = "PONTOS DE EVOLUÇÃO", money = "DINHEIRO DA CARREIRA", brightness = "BRILHO DA IMAGEM", atRestart = "Feito ao reiniciar o jogo",
         undo = "RESTAURAR SAVE ANTES DA ALTERAÇÃO", undoHover = "Volta o save de antes da alteração", undoNone = "Nenhuma alteração para desfazer", undoTitle = "RESTAURAR O SAVE ANTIGO?", undoBody = "Quer realmente restaurar o save antigo? O que você jogou na Carreira depois da alteração se perde, e o jogo reinicia.", undoYes = "RESTAURAR", cancel = "CANCELAR",
-        saved = "No save: ", skip = "PULAR INTRODUÇÃO", skipHover = "Vídeo inicial e entrada dos lutadores",
+        saved = "No save: ", skip = "PULAR ABERTURA DO JOGO", skipHover = "O vídeo que toca quando o jogo abre", entrance = "PULAR ENTRADA DOS LUTADORES", entranceHover = "Direto para o octógono",
         hover = "Opções, conquistas e extras", quit = "SAIR DO JOGO", quitHover = "Fechar o UFC 4", sure = "CERTEZA?", quitBody = "Certeza? O UFC 4 será fechado.",
         on = "LIGADO", off = "DESLIGADO", none = "SEM LIMITE", low = "BAIXO", medium = "MÉDIO", high = "ALTO", custom = "PERSONALIZADO",
         window = "JANELA", full = "TELA CHEIA", now = "Vale na hora", needsRestart = "Vale quando o jogo abrir de novo", restart = "REINICIAR O JOGO", restartHover = "Fechar e abrir o UFC 4 de novo",
@@ -48,7 +48,7 @@ local TEXT = {
         options = "OPÇÕES", leave = "SAIR",
         restartTitle = "REINICIAR O JOGO?", restartBody = "Algumas alterações só valem depois de reiniciar. Reiniciar o jogo agora?", restartNow = "REINICIAR AGORA", later = "DEPOIS", back = "VOLTAR", backHover = "Para o início do UFC4MONS", image = "IMAGEM", display = "TELA", effects = "EFEITOS", extras = "EXTRAS",
         lens = "LENTE", effectsHover = "Sombras, plateia, luzes e lente", visualHover = "Imagem, tela e efeitos", controlsHover = "Controle, teclado e mouse",
-        audioHover = "Volume, música e som de conquista", gameHover = "Jogabilidade, lutadores e idioma",
+        audioHover = "Volume, música e som de conquista", gameHover = "Jogabilidade, dicas e idioma",
         trophiesHover = "Suas conquistas neste jogo",
         calibration = "BRILHO E CALIBRAÇÃO", gameControls = "COMANDOS DA LUTA", mix = "MIXAGENS PRONTAS",
         fight = "VISUAL DA LUTA", fightHover = "Câmera, indicadores e acessibilidade", hud = "INDICADORES", more = "MAIS",
@@ -62,9 +62,9 @@ local TEXT = {
         wins = "VITÓRIAS", nextFight = "PRÓXIMA LUTA", champion = "CAMPEÃO", rank = "RANKING", fans = "FÃS",
     },
     es = {
-        careerHover = "Puntos, dinero y copia de la partida", evo = "PUNTOS DE EVOLUCIÓN", money = "DINERO DE LA CARRERA", brightness = "BRILLO DE LA IMAGEN", atRestart = "Se hace al reiniciar el juego",
+        cheats = "TRUCOS", cheatsHover = "Puntos, dinero, peleadores y partida", save = "PARTIDA", evo = "PUNTOS DE EVOLUCIÓN", money = "DINERO DE LA CARRERA", brightness = "BRILLO DE LA IMAGEN", atRestart = "Se hace al reiniciar el juego",
         undo = "RESTAURAR PARTIDA ANTES DEL CAMBIO", undoHover = "Vuelve a la partida de antes del cambio", undoNone = "Ningún cambio que deshacer", undoTitle = "¿RESTAURAR LA PARTIDA ANTIGUA?", undoBody = "¿Quieres restaurar la partida antigua? Lo jugado en Carrera después del cambio se pierde, y el juego se reinicia.", undoYes = "RESTAURAR", cancel = "CANCELAR",
-        saved = "En la partida: ", skip = "SALTAR INTRODUCCIÓN", skipHover = "Vídeo inicial y entrada de peleadores",
+        saved = "En la partida: ", skip = "SALTAR VÍDEO DE APERTURA", skipHover = "El vídeo al abrir el juego", entrance = "SALTAR ENTRADA DE PELEADORES", entranceHover = "Directo al octágono",
         hover = "Opciones, trofeos y extras", quit = "SALIR DEL JUEGO", quitHover = "Cerrar UFC 4", sure = "¿SEGURO?", quitBody = "¿Seguro? UFC 4 se cerrará.",
         on = "ACTIVADO", off = "DESACTIVADO", none = "SIN LÍMITE", low = "BAJO", medium = "MEDIO", high = "ALTO", custom = "PERSONALIZADO",
         window = "VENTANA", full = "PANTALLA COMPLETA", now = "Se aplica al momento", needsRestart = "Se aplica al abrir de nuevo el juego", restart = "REINICIAR EL JUEGO", restartHover = "Cerrar y abrir UFC 4 de nuevo",
@@ -72,7 +72,7 @@ local TEXT = {
         options = "OPCIONES", leave = "SALIR",
         restartTitle = "¿REINICIAR EL JUEGO?", restartBody = "Algunos cambios solo se aplican al reiniciar. ¿Reiniciar el juego ahora?", restartNow = "REINICIAR AHORA", later = "DESPUÉS", back = "VOLVER", backHover = "Al inicio de UFC4MONS", image = "IMAGEN", display = "PANTALLA", effects = "EFECTOS", extras = "EXTRAS",
         lens = "LENTE", effectsHover = "Sombras, público, luces y lente", visualHover = "Imagen, pantalla y efectos", controlsHover = "Mando, teclado y ratón",
-        audioHover = "Volumen, música y sonido de trofeo", gameHover = "Jugabilidad, peleadores e idioma",
+        audioHover = "Volumen, música y sonido de trofeo", gameHover = "Jugabilidad, consejos e idioma",
         trophiesHover = "Tus trofeos en este juego",
         calibration = "BRILLO Y CALIBRACIÓN", gameControls = "MANDOS DE LA PELEA", mix = "MEZCLAS LISTAS",
         fight = "VISUAL DE LA PELEA", fightHover = "Cámara, indicadores y accesibilidad", hud = "INDICADORES", more = "MÁS",
@@ -94,10 +94,11 @@ local TEXT = {
 local PAGES = {
     root = { "options", "extras", "leave",
         "page:visual", "page:controls", "page:audio", "page:game", "trophies",
-        "page:career", "own:settingsManual", "own:settingsCredits",
+        "page:cheats", "own:settingsManual", "own:settingsCredits",
         "back", "restart", "quit" },
-    career = { "career", "", "",
-        "evo", "money", "undo", "back" },
+    cheats = { "cheats", "save", "",
+        "evo", "money", "dlc", "skip", "entrance",
+        "undo", "back" },
     visual = { "image", "display", "more",
         "level", "aa", "aniso", "limit", "fps",
         "scene", "output", "screen",
@@ -121,8 +122,8 @@ local PAGES = {
         "sound", "own:settingsMusic", "own:settingsAudio:mix" },
     game = { "game", "more", "",
         "set:mainmenugameplay_round_length", "set:mainmenu_grapple_assist_type",
-        "set:mainmenu_show_user_recommendations", "dlc", "lang",
-        "skip", "own:settingsLegalAgreements", "back" },
+        "set:mainmenu_show_user_recommendations", "lang", "own:settingsLegalAgreements",
+        "back" },
 }
 local LINES = {} -- of each page, without the empty ones
 for name, page in pairs(PAGES) do
@@ -136,7 +137,7 @@ local VOLUMES = { "audio_master_volume", "audio_commentary_volume", "audio_train
     "audio_crowds_volume", "audio_sfx_volume", "audio_music_volume" }
 local VOLUME_DATA = { "Audio_Master_Volume", "Commentary_Volume", "Trainers_Volume", "Crowds_Volume",
     "SFX_Volume", "Music_Volume" }
-local LIVE = { brightness = true, aa = true, aniso = true, limit = true, fps = true, rumble = true, mouse = true, sound = true, skip = true }
+local LIVE = { brightness = true, aa = true, aniso = true, limit = true, fps = true, rumble = true, mouse = true, sound = true, skip = true, entrance = true }
 local PREFIX = "ufc4mons:"
 
 local calls = 0
@@ -285,7 +286,7 @@ local function line(menu, what)
         entry.title, entry.hoverString = t[name or what], t[(name or what) .. "Hover"]
     else
         entry.title = t[what] .. ":  < " .. valueText(what) .. " >"
-        entry.hoverString = what == "skip" and t.skipHover or LIVE[what] and t.now or t.needsRestart
+        entry.hoverString = (what == "skip" or what == "entrance") and t[what .. "Hover"] or LIVE[what] and t.now or t.needsRestart
         local saved = Menu.state[what .. "saved"]
         if saved then entry.hoverString = saved == Menu.state[what] and t.atRestart or t.saved .. grouped(saved) end
         entry.enabled = Menu.state[what] ~= nil
@@ -519,7 +520,7 @@ local function hookMainMenu(class)
                 if PAGES[Menu.page][i] == name then Menu.line = i - 3 end
             end
             local page = string.match(name, "^page:(%w+)$")
-            if page == "career" then -- its values come from the save
+            if page == "cheats" then -- its values come from the save
                 return call("career", function(reply) safely(function() Menu.state = reply show(self, page) end) end)
             end
             if page then return show(self, page) end
@@ -737,11 +738,11 @@ local function hookHome(class)
     end
 end
 
--- "Skip intro": the game's own switch of its events ("skip transitions"), put in the setup of every fight.
+-- "Skip fighters' entrance": the game's own switch of its events ("skip transitions"), put in the setup of every fight.
 local function hookFightSetup(class)
     local push = class.PushOverride
     class.PushOverride = function(self, override, ...)
-        if Menu.state.skip == "1" and override and override == self.mCurrentSetup and type(override.GAME_SETUP_DATA) == "table" then
+        if Menu.state.entrance == "1" and override and override == self.mCurrentSetup and type(override.GAME_SETUP_DATA) == "table" then
             override.GAME_SETUP_DATA.SKIP_NIS = true
             safely(function() call("fight-without-intro") end)
         end

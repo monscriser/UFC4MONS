@@ -1146,6 +1146,11 @@ int main(int argc, char** argv) {
     if (!ReadGameText("port.2").empty()) WriteGameText("port.2", ""); // player 2 joins by pressing a button
 
     while (running) {
+        // The two numbers of the career's save, after its name and the player's.
+        const auto on_number = [&] {
+            const int row = selected_row[static_cast<int>(Tab::SaveEditor)];
+            return active_tab == Tab::SaveEditor && editor.found && (row == 2 || row == 3);
+        };
         int nav_v = 0, nav_h = 0;
         bool nav_ok = false, nav_back = false, nav_x = false, nav_repeat = false;
 
@@ -1221,8 +1226,8 @@ int main(int argc, char** argv) {
                 act = nav_repeat = true;
             }
             if (act && std::abs(dir) == 1) nav_v = dir;
-            // in the save editor a held left or right has its own, faster pace
-            if (act && std::abs(dir) == 2 && !(nav_repeat && active_tab == Tab::SaveEditor)) nav_h = dir / 2;
+            // on the save's numbers a held left or right has its own, faster pace
+            if (act && std::abs(dir) == 2 && !(nav_repeat && on_number())) nav_h = dir / 2;
         }
         if (nav_v || nav_h || nav_ok || nav_x) nav_shown = true;
         if (io.MouseDelta.x != 0.0f || io.MouseDelta.y != 0.0f) nav_shown = false;
@@ -1260,7 +1265,7 @@ int main(int argc, char** argv) {
             }
             dir += editor.mouse_dir + stick_h;
             editor.mouse_dir = 0;
-            if (editor.Held(std::clamp(dir, -1, 1)) && nav_h == 0) nav_h = std::clamp(dir, -1, 1);
+            if (editor.Held(on_number() ? std::clamp(dir, -1, 1) : 0) && nav_h == 0) nav_h = std::clamp(dir, -1, 1);
             if (nav_v != 0) editor.StopTyping(window);
         }
 
@@ -1661,6 +1666,20 @@ int main(int argc, char** argv) {
                                         editor.loaded = false;
                                     };
                                 }});
+                rows.push_back({
+                    T(Text::DlcUnlock),
+                    cfg.dlc_unlock ? T(Text::Enabled) : T(Text::DisabledDefault),
+                    T(Text::DlcUnlockDesc),
+                    true, [&](int) { cfg.dlc_unlock = !cfg.dlc_unlock; SaveConfigAtomic(cfg); }
+                });
+                rows.push_back({
+                    T(Text::SkipIntro), cfg.skip_intro ? T(Text::Enabled) : T(Text::DisabledDefault), T(Text::SkipIntroDesc),
+                    true, [&](int) { cfg.skip_intro = !cfg.skip_intro; SaveConfigAtomic(cfg); }
+                });
+                rows.push_back({
+                    T(Text::SkipEntrance), cfg.skip_entrance ? T(Text::Enabled) : T(Text::DisabledDefault), T(Text::SkipEntranceDesc),
+                    true, [&](int) { cfg.skip_entrance = !cfg.skip_entrance; SaveConfigAtomic(cfg); }
+                });
             } else if (active_tab == Tab::Controls) {
                 tab_title = T(Text::ControlsTitle);
                 rows.push_back({
@@ -1694,16 +1713,6 @@ int main(int argc, char** argv) {
                                          : cfg.game_dir,
                     T(Text::GameFolderDesc),
                     false, [&](int) { browser.Open(cfg.game_dir); }
-                });
-                rows.push_back({
-                    T(Text::DlcUnlock),
-                    cfg.dlc_unlock ? T(Text::Enabled) : T(Text::DisabledDefault),
-                    T(Text::DlcUnlockDesc),
-                    true, [&](int) { cfg.dlc_unlock = !cfg.dlc_unlock; SaveConfigAtomic(cfg); }
-                });
-                rows.push_back({
-                    T(Text::SkipIntro), cfg.skip_intro ? T(Text::Enabled) : T(Text::DisabledDefault), T(Text::SkipIntroDesc),
-                    true, [&](int) { cfg.skip_intro = !cfg.skip_intro; SaveConfigAtomic(cfg); }
                 });
                 rows.push_back({
                     T(Text::Records), "", T(Text::RecordsDesc),
