@@ -35,7 +35,25 @@ static const U4GraphicsPatch u4_graphics[] = {
     {"UFC4_CROWD", 0x505a02, 7, {0x49, 0x8d, 0xbe, 0xc0, 0, 0, 0}, {0xeb, 0x25, 0x90, 0x90, 0x90, 0x90, 0x90}},
 };
 
+/* UFC4_SCENE_HEIGHT=1440 or 2160: the size the game draws everything in as a PS4 Pro (BB_NEO=1), in place of
+ * 1920x1080. These are the two numbers of its choice at +0x51ae0e: mov ecx, 1080; mov edx, 1920. */
+static void ufc4_graphics_scene(void) {
+    static const uint8_t from[10] = {0xb9, 0x38, 0x04, 0, 0, 0xba, 0x80, 0x07, 0, 0};
+    const char *value = getenv("UFC4_SCENE_HEIGHT");
+    const uint32_t height = value ? (uint32_t)atoi(value) : 0, width = height * 16 / 9, offset = 0x51ae1a;
+    if (height != 1440 && height != 2160) return;
+    uint8_t to[10];
+    memcpy(to, from, sizeof(to));
+    memcpy(to + 1, &height, 4);
+    memcpy(to + 6, &width, 4);
+    const int known = runtime_guest_image && offset + sizeof(from) <= runtime_guest_image_size &&
+                      !memcmp(runtime_guest_image + offset, from, sizeof(from));
+    printf("UFC4 graphics: scene %ux%u: %s\n", width, height,
+           known && runtime_guest_patch(offset, to, sizeof(to)) ? "applied" : "not applied (other bytes)");
+}
+
 void ufc4_graphics_install(void) {
+    ufc4_graphics_scene();
     for (unsigned i = 0; i < sizeof(u4_graphics) / sizeof(*u4_graphics); ++i) {
         const U4GraphicsPatch *p = &u4_graphics[i];
         const char *value = getenv(p->name);

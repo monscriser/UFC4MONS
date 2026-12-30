@@ -3,6 +3,7 @@
 #pragma once
 
 #include "ufc4mons_i18n.h"
+#include "ufc4mons_steam.h"
 
 #include <cctype>
 #include <algorithm>
@@ -86,7 +87,7 @@ struct Config {
     bool driver_pipeline_cache = true;// BB_DRIVER_PIPELINE_CACHE=1 (GNSB UFC-90)
     bool parallel_warmup = true;      // BB_PARALLEL_WARMUP=1 (GNSB UFC-90)
     bool radv_dcc_opt = true;         // BB_RADV_DCC_OPT=1 + RADV_PERFTEST=dccmsaa (+6.3% 1% low, -1.32 ms P99)
-    bool scene_1080p = true;          // BB_NEO=1: the 3D scene at 1920x1080 (PS4 base mode draws it at 1600x900)
+    int scene_1080p = 1;              // the 3D scene: 0 1600x900 (base PS4), 1 1920x1080 (BB_NEO=1), 2 2560x1440, 3 3840x2160
     bool fused_mad = true;            // BB_FUSED_MAD=1: one instruction per GCN mad in pixel/compute shaders
     bool wave32_gfx = false;          // BB_WAVE32_GFX=1 (RDNA3 opt-in, best P99)
     bool early_z_5264 = false;        // BB_BP5264=1 (shadPS4 #5264 opt-in)
@@ -348,7 +349,7 @@ inline bool SaveConfigAtomic(const Config& cfg) {
       << "driver_pipeline_cache=" << (cfg.driver_pipeline_cache ? 1 : 0) << "\n"
       << "parallel_warmup=" << (cfg.parallel_warmup ? 1 : 0) << "\n"
       << "radv_dcc_opt=" << (cfg.radv_dcc_opt ? 1 : 0) << "\n"
-      << "scene_1080p=" << (cfg.scene_1080p ? 1 : 0) << "\n"
+      << "scene_1080p=" << cfg.scene_1080p << "\n"
       << "fused_mad=" << (cfg.fused_mad ? 1 : 0) << "\n"
       << "wave32_gfx=" << (cfg.wave32_gfx ? 1 : 0) << "\n"
       << "early_z_5264=" << (cfg.early_z_5264 ? 1 : 0) << "\n"
@@ -429,7 +430,7 @@ inline Config LoadSavedConfig() {
         else if (k == "driver_pipeline_cache") cfg.driver_pipeline_cache = as_int(1) != 0;
         else if (k == "parallel_warmup") cfg.parallel_warmup = as_int(1) != 0;
         else if (k == "radv_dcc_opt") cfg.radv_dcc_opt = as_int(1) != 0;
-        else if (k == "scene_1080p") cfg.scene_1080p = as_int(1) != 0;
+        else if (k == "scene_1080p") cfg.scene_1080p = std::clamp(as_int(1), 0, 3);
         else if (k == "fused_mad") cfg.fused_mad = as_int(1) != 0;
         else if (k == "wave32_gfx") cfg.wave32_gfx = as_int(0) != 0;
         else if (k == "early_z_5264") cfg.early_z_5264 = as_int(0) != 0;
@@ -505,6 +506,7 @@ inline std::map<std::string, std::string> BuildRuntimeEnv(const Config& cfg,
     env["BB_USER_DIR"] = user_dir.string();
     env["BB_GPU_USER_DIR"] = user_dir.string();
     env["BB_NEO"] = cfg.scene_1080p ? "1" : "0";
+    if (cfg.scene_1080p > 1) env["UFC4_SCENE_HEIGHT"] = cfg.scene_1080p == 2 ? "1440" : "2160"; // src/ufc4_graphics.c
     env["BB_FUSED_MAD"] = cfg.fused_mad ? "1" : "0";
     env["BB_HEAP_HOOKS"] = "0";
     env["BB_HEAP_SITES"] = "0";
@@ -1332,18 +1334,49 @@ inline LaunchResult LaunchRuntimeSync(const Config& cfg, const fs::path& runtime
     return res;
 }
 
+inline std::string RunCareerCheatToolSync(const fs::path& exe_dir, const std::vector<std::string>& args);
+inline std::string ClearShaderCacheSafe();
+
+/// What the game's menu left for when the game is closed (user/on_restart, src/ufc4_menu.c): the career's save,
+/// the shader cache and Steam. The answers go to user/on_restart.log.
+inline void RunMenuTasks(const fs::path& exe_dir) {
+    const fs::path user = WritableBaseDir() / "user", file = user / "on_restart";
+    std::error_code ec;
+    if (!fs::is_regular_file(file, ec)) return;
+    std::map<std::string, std::string> tasks;
+    {
+        std::ifstream f(file);
+        for (std::string line; std::getline(f, line);)
+            if (const size_t at = line.find('='); at != std::string::npos) tasks[line.substr(0, at)] = line.substr(at + 1);
+    }
+    fs::remove(file, ec); // before the work: a problem does not repeat at every start
+    std::ofstream log(user / "on_restart.log");
+    if (tasks.count("undo")) log << RunCareerCheatToolSync(exe_dir, {"--restore"}) << "\n";
+    std::vector<std::string> args = {"--offline"};
+    if (tasks.count("evo")) args.insert(args.end(), {"--set-evo", tasks["evo"]});
+    if (tasks.count("money")) args.insert(args.end(), {"--set-money", tasks["money"]});
+    if (args.size() > 1) {
+        log << RunCareerCheatToolSync(exe_dir, args) << "\n";
+        std::ofstream(user / "save_edited") << "1\n"; // unlocks from now are Casual in RecompLauncher
+    }
+    if (tasks.count("cache")) log << ClearShaderCacheSafe() << "\n";
+    if (tasks.count("steam") && !Managed()) log << steam::AddToSteamLinux(exe_dir, WritableBaseDir()) << "\n";
+}
+
 /// Runs the game, again for as long as its menu asks for a restart (the file `restart`, src/ufc4_menu.c), and
 /// takes the options changed there into `cfg`.
-inline LaunchResult PlayGame(Config& cfg, const fs::path& runtime_bin) {
+inline LaunchResult PlayGame(Config& cfg, const fs::path& runtime_bin, const fs::path& exe_dir) {
     const fs::path asked = WritableBaseDir() / "user" / "restart";
     std::error_code ec;
     LaunchResult res;
     do {
         fs::remove(asked, ec);
+        RunMenuTasks(exe_dir);
         res = LaunchRuntimeSync(cfg, runtime_bin);
         cfg = LoadConfig();
         cfg.fps_limit = ReadGameSetting("fps_limit", cfg.fps_limit);
     } while (res.error.empty() && fs::exists(asked, ec));
+    RunMenuTasks(exe_dir);
     return res;
 }
 

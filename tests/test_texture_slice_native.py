@@ -8,6 +8,7 @@ import ctypes as c
 from pathlib import Path
 import struct
 import sys
+if len(sys.argv) <= 2: sys.exit(print('SKIP: needs the files of the v0.1.5 build as arguments'))
 sys.dont_write_bytecode=True
 sys.path.insert(0,str(Path(__file__).resolve().parent.parent/'tools'))
 from link_runtime_extension import coff

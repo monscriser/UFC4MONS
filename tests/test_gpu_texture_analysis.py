@@ -6,7 +6,7 @@ from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parent.parent/'tools'))
 from analyze_ufc4_gpu_textures import inspect_record
 
-with tempfile.TemporaryDirectory(dir=Path(sys.argv[1]),prefix='gpu-decode-') as folder:
+with tempfile.TemporaryDirectory(dir=sys.argv[1] if len(sys.argv) > 1 else None,prefix='gpu-decode-') as folder:
     root=Path(folder)
     for fmt,block in ((132,bytes.fromhex('00f800f800000000')),
                       (138,bytes.fromhex('ffff00000000000000f800f800000000'))):

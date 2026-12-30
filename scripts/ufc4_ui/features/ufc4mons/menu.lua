@@ -14,6 +14,7 @@ G.ufc4mons_menu = Menu
 
 local TEXT = {
     en = {
+        tools = "TOOLS", toolsHover = "Career save, shader cache and Steam", toolsGroup = "SYSTEM", keep = "KEEP", evo = "EVOLUTION POINTS", money = "CAREER MONEY", undo = "UNDO SAVE CHANGES", cache = "CLEAR SHADER CACHE", steam = "ADD TO STEAM", brightness = "PICTURE BRIGHTNESS", atRestart = "Done when the game restarts",
         hover = "Options, trophies and extras", quit = "QUIT GAME", quitHover = "Close UFC 4", sure = "ARE YOU SURE?",
         on = "ON", off = "OFF", none = "UNLIMITED", low = "LOW", medium = "MEDIUM", high = "HIGH", custom = "CUSTOM",
         window = "WINDOW", full = "FULL SCREEN", now = "Applies at once", needsRestart = "Applies when the game starts again", restart = "RESTART THE GAME", restartHover = "Close and open UFC 4 again",
@@ -35,6 +36,7 @@ local TEXT = {
         wins = "WINS", nextFight = "NEXT FIGHT", champion = "CHAMPION", rank = "RANKING", fans = "FANS",
     },
     pt = {
+        tools = "FERRAMENTAS", toolsHover = "Save da carreira, cache e Steam", toolsGroup = "SISTEMA", keep = "MANTER", evo = "PONTOS DE EVOLUÇÃO", money = "DINHEIRO DA CARREIRA", undo = "DESFAZER MUDANÇAS NO SAVE", cache = "LIMPAR CACHE DE SHADERS", steam = "ADICIONAR À STEAM", brightness = "BRILHO DA IMAGEM", atRestart = "Feito ao reiniciar o jogo",
         hover = "Opções, conquistas e extras", quit = "SAIR DO JOGO", quitHover = "Fechar o UFC 4", sure = "CERTEZA?",
         on = "LIGADO", off = "DESLIGADO", none = "SEM LIMITE", low = "BAIXO", medium = "MÉDIO", high = "ALTO", custom = "PERSONALIZADO",
         window = "JANELA", full = "TELA CHEIA", now = "Vale na hora", needsRestart = "Vale quando o jogo abrir de novo", restart = "REINICIAR O JOGO", restartHover = "Fechar e abrir o UFC 4 de novo",
@@ -56,6 +58,7 @@ local TEXT = {
         wins = "VITÓRIAS", nextFight = "PRÓXIMA LUTA", champion = "CAMPEÃO", rank = "RANKING", fans = "FÃS",
     },
     es = {
+        tools = "HERRAMIENTAS", toolsHover = "Partida de carrera, caché y Steam", toolsGroup = "SISTEMA", keep = "MANTENER", evo = "PUNTOS DE EVOLUCIÓN", money = "DINERO DE LA CARRERA", undo = "DESHACER CAMBIOS EN LA PARTIDA", cache = "LIMPIAR CACHÉ DE SHADERS", steam = "AÑADIR A STEAM", brightness = "BRILLO DE LA IMAGEN", atRestart = "Se hace al reiniciar el juego",
         hover = "Opciones, trofeos y extras", quit = "SALIR DEL JUEGO", quitHover = "Cerrar UFC 4", sure = "¿SEGURO?",
         on = "ACTIVADO", off = "DESACTIVADO", none = "SIN LÍMITE", low = "BAJO", medium = "MEDIO", high = "ALTO", custom = "PERSONALIZADO",
         window = "VENTANA", full = "PANTALLA COMPLETA", now = "Se aplica al momento", needsRestart = "Se aplica al abrir de nuevo el juego", restart = "REINICIAR EL JUEGO", restartHover = "Cerrar y abrir UFC 4 de nuevo",
@@ -85,8 +88,12 @@ local TEXT = {
 local PAGES = {
     root = { "options", "extras", "leave",
         "page:visual", "page:controls", "page:audio", "page:game", "trophies",
-        "own:settingsManual", "own:settingsCredits", "own:settingsLegalAgreements",
+        "page:tools", "own:settingsManual", "own:settingsCredits",
         "back", "restart", "quit" },
+    tools = { "career", "toolsGroup", "more",
+        "evo", "money", "undo", "dlc", "trophies",
+        "cache", "steam", "restart",
+        "page:game", "own:settingsLegalAgreements", "back" },
     visual = { "image", "display", "more",
         "level", "aa", "aniso", "limit", "fps",
         "scene", "output", "screen",
@@ -94,7 +101,7 @@ local PAGES = {
     effects = { "effects", "lens", "more",
         "level", "shadows", "crowd", "bloom", "set:global_momentary_stun_visual_effects_enabled",
         "blur", "grain", "vignette",
-        "page:fight", "own:settingsVisuals:calibration", "back" },
+        "brightness", "own:settingsVisuals:calibration", "back" },
     fight = { "fight", "hud", "more",
         "set:global_camera_style", "set:hudopacity_setting", "set:mainmenu_show_clock",
         "set:render_turn_off_flashes", "set:render_colour_blind",
@@ -122,7 +129,8 @@ local VOLUMES = { "audio_master_volume", "audio_commentary_volume", "audio_train
     "audio_crowds_volume", "audio_sfx_volume", "audio_music_volume" }
 local VOLUME_DATA = { "Audio_Master_Volume", "Commentary_Volume", "Trainers_Volume", "Crowds_Volume",
     "SFX_Volume", "Music_Volume" }
-local LIVE = { aa = true, aniso = true, limit = true, fps = true, rumble = true, mouse = true, sound = true }
+local AT_RESTART = { evo = true, money = true, undo = true, cache = true, steam = true }
+local LIVE = { brightness = true, aa = true, aniso = true, limit = true, fps = true, rumble = true, mouse = true, sound = true }
 local PREFIX = "ufc4mons:"
 
 local calls = 0
@@ -145,8 +153,11 @@ local function valueText(name)
     if name == "aniso" then return value == "0" and t.off or value .. "X" end
     if name == "aa" then return value == "0" and t.off or value end
     if name == "level" then return ({ ["0"] = t.low, ["1"] = t.medium, ["2"] = t.high })[value] or t.custom end
-    if name == "scene" then return value == "1" and "1080P" or "900P" end
+    if name == "scene" then return ({ ["1"] = "1080P", ["2"] = "1440P", ["3"] = "4K" })[value] or "900P" end
     if name == "output" then return value .. "P" end
+    if name == "brightness" then return value .. "%" end
+    if name == "evo" then return value == "0" and t.keep or value end
+    if name == "money" then return value == "0" and t.keep or "$ " .. string.sub(value, 1, -7) .. " M" end
     if name == "screen" then return value == "1" and t.full or t.window end
     if name == "xbox" then return value == "1" and "XBOX" or "PLAYSTATION" end
     if name == "lang" then return ({ ["0"] = "PORTUGUÊS", ["1"] = "ENGLISH", ["2"] = "ESPAÑOL" })[value] or value end
@@ -254,7 +265,7 @@ local function line(menu, what)
         entry.title, entry.hoverString = t[name or what], t[(name or what) .. "Hover"]
     else
         entry.title = t[what] .. ":  < " .. valueText(what) .. " >"
-        entry.hoverString = LIVE[what] and t.now or t.needsRestart
+        entry.hoverString = LIVE[what] and t.now or AT_RESTART[what] and t.atRestart or t.needsRestart
         entry.enabled = Menu.state[what] ~= nil
     end
     return entry

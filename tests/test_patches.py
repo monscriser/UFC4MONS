@@ -1,4 +1,5 @@
 from paths import ROOT
+import shutil
 import json
 import struct
 import tempfile
@@ -113,18 +114,25 @@ class SignatureTests(unittest.TestCase):
 
 
 class GamePatchTests(unittest.TestCase):
-    """The bundled CTR patches, chosen through bbport.ini patch_* keys (the in-game menu)."""
+    """The CTR patches, chosen through bbport.ini patch_* keys. This port ships them turned off, under another name."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.patches = Path(folder.name)
+        shutil.copy(ROOT / 'patches/.CrashTeamRacing.xml.disabled', self.patches / 'CrashTeamRacing.xml')
+        self.assertEqual(external_patches(ROOT / 'patches'), [])
 
     def test_bundled_file_lists_every_menu_patch(self):
-        found = external_patches(ROOT / 'patches')
+        found = external_patches(self.patches)
         keys = {key for key, _, _ in found}
         for patch in GAME_PATCH_KEYS.values():
             self.assertIn(patch, keys)
-        self.assertEqual(external_patches(ROOT / 'patches', title_id='CUSA99999'), [])
-        self.assertEqual(external_patches(ROOT / 'patches', app_version='01.00'), [])
+        self.assertEqual(external_patches(self.patches, title_id='CUSA99999'), [])
+        self.assertEqual(external_patches(self.patches, app_version='01.00'), [])
 
     def test_ini_keys_select_patches(self):
-        found = external_patches(ROOT / 'patches')
+        found = external_patches(self.patches)
         self.assertEqual(external_selection(found, None, {}), [])
         selected = external_selection(found, None, {'patch_60fps': '1', 'patch_no_motion_blur': '0'})
         self.assertEqual([key for key, _, _ in selected], ['CrashTeamRacing.xml/60 FPS Unlock'])
@@ -143,7 +151,7 @@ class GamePatchTests(unittest.TestCase):
         if not elf_path.is_file():
             self.skipTest('no prepared game in out/')
         elf = elf_path.read_bytes()
-        found = external_patches(ROOT / 'patches')
+        found = external_patches(self.patches)
         for key, _, meta in found:
             for line in meta.iter('Line'):
                 self.assertTrue(line.get('Signature'), key)

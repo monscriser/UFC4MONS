@@ -20,7 +20,7 @@ class Trigger:
     def touch(self,exist_ok):assert exist_ok;self.count+=1
     def unlink(self,missing_ok):assert missing_ok
 
-with tempfile.TemporaryDirectory(prefix='materials-test-',dir=Path(sys.argv[1])) as folder:
+with tempfile.TemporaryDirectory(prefix='materials-test-',dir=sys.argv[1] if len(sys.argv) > 1 else None) as folder:
     root=Path(folder)
     for case,code,stopped,large,expected in (
         ('normal',None,False,False,180),('exited',0,False,False,0),

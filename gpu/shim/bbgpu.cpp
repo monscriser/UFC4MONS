@@ -439,6 +439,8 @@ extern "C" int bbgpu_menu_option(const char* name, int step) {
         v.show_fps = (value = from({0, 1}, v.show_fps)) != 0;
     } else if (key == "aniso") {
         v.aniso = value = from({0, 2, 4, 8, 16}, v.aniso);
+    } else if (key == "brightness") {
+        v.brightness = value = from({60, 70, 80, 90, 100, 110, 120, 130, 140}, v.brightness);
     } else if (key == "limit") {
         value = from({0, 60, 30}, v.fps_limit >= 0 ? v.fps_limit.load() : int(EmulatorSettings.GetFrameLimit()));
         if (step) v.fps_limit = value;

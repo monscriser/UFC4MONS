@@ -210,7 +210,7 @@
     {
       "id": "scene_1080p",
       "label": "3D scene resolution",
-      "help": "1080p is sharper. 900p, as on a base PS4, gives more FPS.",
+      "help": "900p, as on a base PS4, gives more FPS. 1440p and 4K are sharper and much heavier.",
       "group": "Video",
       "choices": [
         {
@@ -223,6 +223,18 @@
           "label": "1600x900 (PS4)",
           "set": {
             "scene_1080p": "0"
+          }
+        },
+        {
+          "label": "2560x1440",
+          "set": {
+            "scene_1080p": "2"
+          }
+        },
+        {
+          "label": "3840x2160 (4K)",
+          "set": {
+            "scene_1080p": "3"
           }
         }
       ],
@@ -300,6 +312,72 @@
       ],
       "defaults": {
         "antialiasing": "2"
+      }
+    },
+    {
+      "id": "brightness",
+      "label": "Picture brightness",
+      "help": "100% is the game's own picture.",
+      "group": "Video",
+      "in": "game",
+      "choices": [
+        {
+          "label": "60%",
+          "set": {
+            "brightness": "60"
+          }
+        },
+        {
+          "label": "70%",
+          "set": {
+            "brightness": "70"
+          }
+        },
+        {
+          "label": "80%",
+          "set": {
+            "brightness": "80"
+          }
+        },
+        {
+          "label": "90%",
+          "set": {
+            "brightness": "90"
+          }
+        },
+        {
+          "label": "100%",
+          "set": {
+            "brightness": "100"
+          }
+        },
+        {
+          "label": "110%",
+          "set": {
+            "brightness": "110"
+          }
+        },
+        {
+          "label": "120%",
+          "set": {
+            "brightness": "120"
+          }
+        },
+        {
+          "label": "130%",
+          "set": {
+            "brightness": "130"
+          }
+        },
+        {
+          "label": "140%",
+          "set": {
+            "brightness": "140"
+          }
+        }
+      ],
+      "defaults": {
+        "brightness": "100"
       }
     },
     {

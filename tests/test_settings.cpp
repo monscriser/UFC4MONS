@@ -28,8 +28,11 @@ int main() {
 
     BbSettings::Load();
     auto& s = BbSettings::Get();
-    assert(s.upscaler == BbSettings::UpscalerFsr3 && !s.show_fps && s.menu_x < 0.0f);
+    // the port starts without a temporal upscaler, whatever the file says
+    assert(s.upscaler == BbSettings::UpscalerOff && !s.show_fps && s.menu_x < 0.0f);
+    assert(s.brightness == 100);
     s.show_fps = true;
+    s.brightness = 120;
     s.upscaler = BbSettings::UpscalerFsr411;
     s.menu_x = 0.625f;
     s.menu_y = 0.125f;
@@ -45,8 +48,10 @@ int main() {
 
     s.menu_x = -1.0f;
     s.menu_y = -1.0f;
+    s.brightness = 100;
     BbSettings::Load();
-    assert(s.menu_x == 0.625f && s.menu_y == 0.125f && s.upscaler == BbSettings::UpscalerFsr411);
+    assert(s.brightness == 120);
+    assert(s.menu_x == 0.625f && s.menu_y == 0.125f && s.upscaler == BbSettings::UpscalerOff);
     unlink(path);
     std::puts("PASS: settings save keeps other keys, menu position");
 }

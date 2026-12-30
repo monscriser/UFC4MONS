@@ -8,6 +8,7 @@ from pathlib import Path
 import os
 import subprocess
 import sys
+if len(sys.argv) <= 2: sys.exit(print('SKIP: needs the files of the v0.1.5 build as arguments'))
 
 source = Path(__file__).resolve().parents[1]
 compiler = Path(sys.argv[1]).resolve()

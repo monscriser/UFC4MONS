@@ -66,6 +66,8 @@ void Set(Values& v, const std::string& key, const std::string& value) {
         v.show_fps = i != 0;
     } else if (key == "aniso16") {
         v.aniso = i == 1 ? 16 : std::clamp(i, 0, 16);
+    } else if (key == "brightness") {
+        v.brightness = std::clamp(i, 60, 140);
     } else if (key == "antialiasing") {
         v.antialiasing = std::clamp(i, 0, AaCount - 1);
     } else if (key == "fps_unlocked") {
@@ -306,6 +308,7 @@ void Save() {
     put("show_fps", flag(v.show_fps));
     if (v.fps_limit >= 0) put("fps_limit", std::to_string(v.fps_limit.load())); // read by the launcher
     put("aniso16", std::to_string(v.aniso.load())); // shared with the ufc4mons launcher
+    put("brightness", std::to_string(v.brightness.load())); // and this one
     put("antialiasing", std::to_string(v.antialiasing.load())); // and this one
     put("fps_unlocked", flag(v.fps_unlocked)); // read by run.sh and the Windows launcher at start
     put("fsr4_auto_exposure", flag(v.fsr4_auto_exposure));

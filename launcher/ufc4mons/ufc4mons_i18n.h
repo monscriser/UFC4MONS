@@ -155,11 +155,13 @@ inline const LanguageInfo& ResolveLanguage(int language) {
     X(SceneResolution, "Resolução da cena 3D", "3D scene resolution", "Resolución de la escena 3D") \
     X(Scene1080, "1920x1080 (PS4 Pro)", "1920x1080 (PS4 Pro)", "1920x1080 (PS4 Pro)") \
     X(Scene900, "1600x900 (PS4 base)", "1600x900 (base PS4)", "1600x900 (PS4 base)") \
-    X(SceneResolutionDesc, "1080p nativo real, ou 900p como no PS4 base (mais FPS, menos nitidez).", "Real native 1080p, or 900p as on a base PS4 (more FPS, less sharp).", "1080p nativo real, o 900p como en la PS4 base (más FPS, menos nitidez).") \
+    X(SceneResolutionDesc, "1080p é o recomendado. 900p, como no PS4 base, rende mais FPS; 1440p e 4K são mais nítidos e pesam muito na GPU.", "1080p is recommended. 900p, as on a base PS4, gives more FPS; 1440p and 4K are sharper and much heavier for the GPU.", "1080p es lo recomendado. 900p, como en la PS4 base, da más FPS; 1440p y 4K son más nítidos y pesan mucho en la GPU.") \
     X(MsaaOriginal, "MSAA 4x (original)", "MSAA 4x (original)", "MSAA 4x (original)") \
     X(AntiAliasingOff, "Desligada", "Off", "Desactivado") \
     X(AntiAliasing, "Suavização (anti-aliasing)", "Anti-aliasing", "Suavizado (anti-aliasing)") \
     X(AntiAliasingDesc, "SMAA é o recomendado; MSAA 4x é o original, mais pesado. Vale na próxima vez que abrir o jogo.", "SMAA is recommended; MSAA 4x is the original and heavier. Applies at the next start of the game.", "SMAA es el recomendado; MSAA 4x es el original, más pesado. Se aplica al abrir el juego de nuevo.") \
+    X(Brightness, "Brilho da imagem", "Picture brightness", "Brillo de la imagen") \
+    X(BrightnessDesc, "100% é a imagem do próprio jogo. Também muda dentro do jogo, na hora.", "100% is the game's own picture. It can also be changed inside the game, at once.", "100% es la imagen del propio juego. También se cambia dentro del juego, al momento.") \
     X(TextureFilter, "Filtro de textura", "Texture filtering", "Filtro de texturas") \
     X(AnisoTimes, "Anisotrópico ", "Anisotropic ", "Anisotrópico ") \
     X(FpsCounter, "Contador de FPS", "FPS counter", "Contador de FPS") \

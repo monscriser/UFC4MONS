@@ -411,6 +411,8 @@ Frame* Presenter::PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& 
     pp_settings.srgb_input =
         attribute.attrib.pixel_format == Libraries::VideoOut::PixelFormat::A2R10G10B10Srgb;
 
+    pp_settings.gamma = 2.0f - BbSettings::Get().brightness * 0.01f; // ufc4mons: above 100 is brighter
+
     // ufc4mons: SMAA or FXAA of the finished frame, in place of the game's 4x multisampling
     // (BbSettings::AntiAliasing). An sRGB view gives linear light, the 10-bit formats encoded values.
     const int aa_mode = BbSettings::PostAntiAliasing();

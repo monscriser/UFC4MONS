@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import struct
 import sys
+if len(sys.argv) <= 1: sys.exit(print('SKIP: needs the files of the v0.1.5 build as arguments'))
 import tempfile
 
 sys.dont_write_bytecode=True

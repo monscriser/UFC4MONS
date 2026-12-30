@@ -20,13 +20,15 @@ WALK = [(D, 0)]*3 + [(X, 0), (X, 0)] \
     + [(D, 0), (R, 'scene'), (D, 0), (R, 'output'), (D, 0), (R, 'screen'), (D, 0), (X, 0)] \
     + [(D, 0), (R, 'shadows'), (D, 0), (R, 'crowd'), (D, 0), (R, 'bloom'),
        (D, 0), (R, 'set-global_momentary_stun_visual_effects_enabled'),
-       (D, 0), (R, 'blur'), (D, 0), (R, 'grain'), (D, 0), (R, 'vignette'), (O, 0), (O, 0)] \
+       (D, 0), (R, 'blur'), (D, 0), (R, 'grain'), (D, 0), (R, 'vignette'), (D, 0), (R, 'brightness'), (O, 0), (O, 0)] \
     + [(D, 0), (X, 0), (D, 0), (R, 'rumble'), (D, 0), (R, 'set-setting_haptic_feedback'), (D, 0), (R, 'xbox'),
        (D, 0), (R, 'mouse'), (O, 0)] \
     + [(D, 0), (X, 0), ('left', 'set-audio_master_volume')] \
     + [(U, 0)]*3 + [(R, 'sound'), (O, 0)] \
     + [(D, 0), (X, 0), (R, 'set-mainmenugameplay_round_length'), (D, 0), (R, 'set-mainmenu_grapple_assist_type'),
-       (D, 0), (R, 'set-mainmenu_show_user_recommendations'), (D, 0), (R, 'dlc'), (D, 0), (R, 'lang'), (O, 0), (O, 0)]
+       (D, 0), (R, 'set-mainmenu_show_user_recommendations'), (D, 0), (R, 'dlc'), (D, 0), (R, 'lang'), (O, 0)] \
+    + [(D, 0), (D, 0), (X, 0), (R, 'evo'), (D, 0), (R, 'money')] + [(D, 0)]*4 + [(R, 'cache'), (O, 0), (O, 0)]
+TASKS = ('evo', 'money', 'undo', 'cache', 'steam')  # done by the launcher at the restart; not Steam: it is the user's
 CONFIG = dict(language=0, internal_width=1920, internal_height=1080, fullscreen=0, fps_limit=0, shadows=1, crowd=1,
               bloom=1, motion_blur=1, film_grain=1, vignette=1, scene_1080p=1, dlc_unlock=0, vibration=1,
               xbox_buttons=0, mouse_sticks=0, trophy_sound=1, player_name='Nome do QA')
@@ -104,7 +106,14 @@ def main():
         if log() == first: result['problems'].append('the game did not restart')
         pid = menu(); after = state()
         picture(pid, a.out/'after.png')
-        skip = {'pending', 'step', 'text', 'trace', 'selectdelay'}
+        done = base/'user/on_restart.log'
+        result['tasks'] = done.read_text(encoding='utf8', errors='replace') if done.exists() else ''
+        slot = base/'user/savedata/1'/a.save.name/'CAREERSAVE0'
+        if slot.is_dir():
+            from ufc4_career_cheats import inspect_slot
+            info = inspect_slot(slot); result['career'] = [info.evo_points, info.money]
+            if result['career'] != [int(chosen['evo']), int(chosen['money'])]: result['problems'].append(f'career save: {result["career"]}')
+        skip = {*TASKS, 'pending', 'step', 'text', 'trace', 'selectdelay'}
         for k in chosen:
             if k in skip: continue
             if chosen[k] != after.get(k): result['problems'].append(f'{k}: chosen {chosen[k]}, after the restart {after.get(k)}')

@@ -13,13 +13,21 @@ static struct Ufc4MenuOption { const char *name,*key,*env; int missing,value,sta
     {"shadows","shadows","UFC4_SHADOWS",1,-1,-1}, {"crowd","crowd","UFC4_CROWD",1,-1,-1},
     {"bloom","bloom","UFC4_BLOOM",1,-1,-1}, {"blur","motion_blur","UFC4_MOTION_BLUR",1,-1,-1},
     {"grain","film_grain","UFC4_FILM_GRAIN",1,-1,-1}, {"vignette","vignette","UFC4_VIGNETTE",1,-1,-1},
-    {"scene","scene_1080p","BB_NEO",0,-1,-1}, {"screen","fullscreen","BB_FULLSCREEN",0,-1,-1},
+    {"screen","fullscreen","BB_FULLSCREEN",0,-1,-1},
     {"xbox","xbox_buttons","UFC4_BUTTONS",0,-1,-1}, {"dlc","dlc_unlock","UFC4_ROSTER_UNLOCK",0,-1,-1},
     {"rumble","vibration","BB_VIBRATION",1,-1,-1}, {"mouse","mouse_sticks","UFC4_MOUSE_STICKS",0,-1,-1},
     {"sound","trophy_sound","UFC4_TROPHY_SOUND",1,-1,-1},
 };
 enum { UFC4_MENU_OPTIONS=sizeof(ufc4_menu_options)/sizeof(ufc4_menu_options[0]), UFC4_MENU_EFFECTS=6 };
+/* Done by the launcher while the game is closed (RunMenuTasks): the career's save and the shader cache are in use
+ * here. The file user/on_restart has the ones chosen. */
+static struct Ufc4MenuTask { const char *name; int count,values[5],at; } ufc4_menu_tasks[]={
+    {"evo",5,{0,1000,3000,5000,9999},0}, {"money",5,{0,1000000,5000000,10000000,50000000},0},
+    {"undo",2,{0,1},0}, {"cache",2,{0,1},0}, {"steam",2,{0,1},0},
+};
+enum { UFC4_MENU_TASKS=sizeof(ufc4_menu_tasks)/sizeof(ufc4_menu_tasks[0]) };
 static int ufc4_menu_output=-1,ufc4_menu_lang=-1,ufc4_menu_started_output,ufc4_menu_started_lang;
+static int ufc4_menu_scene,ufc4_menu_started_scene; /* scene_1080p of the launcher: 0 900p, 1 1080p, 2 1440p, 3 4K */
 static void ufc4_menu_load(void) {
     if (ufc4_menu_output>=0) return;
     for (int i=0;i<UFC4_MENU_OPTIONS;++i) {
@@ -27,6 +35,8 @@ static void ufc4_menu_load(void) {
         const char *v=getenv(o->env);
         o->started=o->value=!v || !*v ? o->missing : !strcmp(v,"xbox") || atoi(v)!=0;
     }
+    const char *neo=getenv("BB_NEO"),*scene=getenv("UFC4_SCENE_HEIGHT");
+    ufc4_menu_started_scene=ufc4_menu_scene=!neo || atoi(neo)!=1 ? 0 : !scene ? 1 : atoi(scene)==2160 ? 3 : atoi(scene)==1440 ? 2 : 1;
     const char *h=getenv("BB_INTERNAL_HEIGHT"),*l=getenv("BB_LANGUAGE");
     ufc4_menu_started_output=ufc4_menu_output=h && atoi(h)==720 ? 720 : 1080;
     const int n=l ? atoi(l) : 1;
@@ -61,6 +71,7 @@ static int ufc4_menu_level(void) {
     if (o[1].value!=scene || o[2].value!=scene || o[4].value!=post || o[5].value!=post || (post && !scene)) return 3;
     return scene+post;
 }
+static int ufc4_menu_task(const char *name,int step);
 static void ufc4_menu_next(const char *name,int step) {
     int value=bbgpu_menu_option(name,step);
     if (value<0 && !strcmp(name,"level")) {
@@ -71,13 +82,36 @@ static void ufc4_menu_next(const char *name,int step) {
         value=ufc4_menu_output=ufc4_menu_output==1080 ? 720 : 1080;
         ufc4_menu_write("internal_width",value==1080 ? 1920 : 1280);
         ufc4_menu_write("internal_height",value);
+    } else if (value<0 && !strcmp(name,"scene")) {
+        value=ufc4_menu_scene=(ufc4_menu_scene+step+4)%4;
+        ufc4_menu_write("scene_1080p",value);
     } else if (value<0 && !strcmp(name,"lang")) {
         value=ufc4_menu_lang=(ufc4_menu_lang+step+3)%3;
         ufc4_menu_write("language",value);
     }
+    if (value<0) value=ufc4_menu_task(name,step);
     for (int i=0;value<0 && i<UFC4_MENU_OPTIONS;++i)
         if (!strcmp(name,ufc4_menu_options[i].name)) ufc4_menu_set(&ufc4_menu_options[i],value=!ufc4_menu_options[i].value);
     printf("UFC4MONS menu: %s -> %d\n",name,value);
+}
+static int ufc4_menu_task(const char *name,int step) {
+    int value=-1;
+    for (int i=0;i<UFC4_MENU_TASKS;++i) {
+        struct Ufc4MenuTask *t=&ufc4_menu_tasks[i];
+        if (strcmp(name,t->name)) continue;
+        value=t->values[t->at=(t->at+step+t->count)%t->count];
+        if (i==2) ufc4_menu_tasks[0].at=ufc4_menu_tasks[1].at=0; /* the save without the changes, or with them */
+        else if (i<2) ufc4_menu_tasks[2].at=0;
+    }
+    if (value<0) return -1;
+    char path[1200];
+    snprintf(path,sizeof(path),"%s/on_restart",user_root);
+    FILE *f=fopen(path,"wb");
+    if (!f) return value;
+    for (int i=0;i<UFC4_MENU_TASKS;++i)
+        if (ufc4_menu_tasks[i].at) fprintf(f,"%s=%d\n",ufc4_menu_tasks[i].name,ufc4_menu_tasks[i].values[ufc4_menu_tasks[i].at]);
+    fclose(f);
+    return value;
 }
 /* What differs from the start and needs another one, by name; "" when nothing does. */
 static void ufc4_menu_pending(char *out,size_t size) {
@@ -86,7 +120,10 @@ static void ufc4_menu_pending(char *out,size_t size) {
         if (ufc4_menu_options[i].value!=ufc4_menu_options[i].started)
             snprintf(out+strlen(out),size-strlen(out)," %s",ufc4_menu_options[i].name);
     if (ufc4_menu_output!=ufc4_menu_started_output) snprintf(out+strlen(out),size-strlen(out)," output");
+    if (ufc4_menu_scene!=ufc4_menu_started_scene) snprintf(out+strlen(out),size-strlen(out)," scene%d",ufc4_menu_scene);
     if (ufc4_menu_lang!=ufc4_menu_started_lang) snprintf(out+strlen(out),size-strlen(out)," lang");
+    for (int i=0;i<UFC4_MENU_TASKS;++i)
+        if (ufc4_menu_tasks[i].at) snprintf(out+strlen(out),size-strlen(out)," %s%d",ufc4_menu_tasks[i].name,ufc4_menu_tasks[i].at);
 }
 void runtime_services_show_trophies(void);
 /* runtime_pad.c: on an option, Left and Right reach the game as Cross; the step is their direction. */
@@ -151,6 +188,9 @@ static int ufc4_menu_open(const char *guest,char *path,size_t size) {
         if (mode>=0 && mode<5) fprintf(f,",\"aa\":\"%s\"",aa[mode]); /* -1: started with MSAA, needs a restart */
         for (int i=0;i<UFC4_MENU_OPTIONS;++i)
             fprintf(f,",\"%s\":\"%d\"",ufc4_menu_options[i].name,ufc4_menu_options[i].value);
+        for (int i=0;i<UFC4_MENU_TASKS;++i)
+            fprintf(f,",\"%s\":\"%d\"",ufc4_menu_tasks[i].name,ufc4_menu_tasks[i].values[ufc4_menu_tasks[i].at]);
+        fprintf(f,",\"brightness\":\"%d\"",bbgpu_menu_option("brightness",0));
         static const char grades[]="PBSSSSSSSSSGSBSGBBBBBSGSBSGG"; /* ufc4_trophy_list.hpp */
         int have[3]={0},all[3]={0};
         ufc4_trophies_init(runtime_file_user_dir(),runtime_savedata_title());
@@ -163,7 +203,7 @@ static int ufc4_menu_open(const char *guest,char *path,size_t size) {
         char pending[200];
         ufc4_menu_pending(pending,sizeof(pending));
         fprintf(f,",\"pending\":\"%s\",\"step\":\"%d\"",pending,runtime_pad_menu_step());
-        fprintf(f,",\"level\":\"%d\",\"output\":\"%d\",\"lang\":\"%d\"}",ufc4_menu_level(),ufc4_menu_output,ufc4_menu_lang);
+        fprintf(f,",\"level\":\"%d\",\"output\":\"%d\",\"scene\":\"%d\",\"lang\":\"%d\"}",ufc4_menu_level(),ufc4_menu_output,ufc4_menu_scene,ufc4_menu_lang);
         fclose(f);
     }
     pthread_mutex_unlock(&lock);

@@ -55,15 +55,15 @@ class ResolutionTests(unittest.TestCase):
         env = session_environment(dict(DEFAULTS, resolution='3840x2160'), Path('/tmp'), {})
         self.assertEqual(env['BB_NEO'], '1')
         self.assertEqual((env['BB_INTERNAL_WIDTH'], env['BB_INTERNAL_HEIGHT']), ('3840', '2160'))
-        self.assertTrue(env['BB_PATCHES_DIR'].endswith('patches/experiments/ufc45-4k'))
-        self.assertTrue(env['BB_PATCHES_CONFIG'].endswith('ufc45-4k/patches-4k.json'))
+        self.assertTrue(Path(env['BB_PATCHES_DIR']).as_posix().endswith('patches/experiments/ufc45-4k'))
+        self.assertTrue(Path(env['BB_PATCHES_CONFIG']).as_posix().endswith('ufc45-4k/patches-4k.json'))
 
     def test_2k_experiment_environment_and_user_exports_win(self):
         env = session_environment(dict(DEFAULTS, resolution='2560x1440'), Path('/tmp'), {})
         self.assertEqual(env['BB_NEO'], '1')
         self.assertEqual((env['BB_INTERNAL_WIDTH'], env['BB_INTERNAL_HEIGHT']), ('2560', '1440'))
-        self.assertTrue(env['BB_PATCHES_DIR'].endswith('patches/experiments/ufc46-1440p'))
-        self.assertTrue(env['BB_PATCHES_CONFIG'].endswith('ufc46-1440p/patches-1440p.json'))
+        self.assertTrue(Path(env['BB_PATCHES_DIR']).as_posix().endswith('patches/experiments/ufc46-1440p'))
+        self.assertTrue(Path(env['BB_PATCHES_CONFIG']).as_posix().endswith('ufc46-1440p/patches-1440p.json'))
         exported = session_environment(dict(DEFAULTS, resolution='2560x1440'), Path('/tmp'),
                                        {'BB_INTERNAL_WIDTH': '1920', 'BB_PATCHES_DIR': '/custom'})
         self.assertEqual(exported['BB_INTERNAL_WIDTH'], '1920')

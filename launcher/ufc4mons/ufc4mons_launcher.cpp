@@ -978,7 +978,7 @@ int main(int argc, char** argv) {
     if (play) { // straight into the game (the Steam shortcut); the launcher only when it cannot start
         std::string id;
         if (DetectGameStatus(cfg.game_dir, id) == "ready") {
-            const LaunchResult lr = PlayGame(cfg, ResolveRuntimeBinary(cfg, exe_dir));
+            const LaunchResult lr = PlayGame(cfg, ResolveRuntimeBinary(cfg, exe_dir), exe_dir);
             std::printf("UFC4MONS: exit code %d %s\nrecording: %s\n", lr.exit_code, lr.error.c_str(), lr.run_dir.c_str());
             if (lr.error.empty() || Managed()) return lr.exit_code; // there it shows the reason (exit_codes)
             play_error = lr.error;
@@ -1498,10 +1498,9 @@ int main(int argc, char** argv) {
                 });
                 rows.push_back({
                     T(Text::SceneResolution),
-                    cfg.scene_1080p ? T(Text::Scene1080)
-                                    : T(Text::Scene900),
+                    cfg.scene_1080p == 2 ? "2560x1440" : cfg.scene_1080p == 3 ? "3840x2160 (4K)" : cfg.scene_1080p ? T(Text::Scene1080) : T(Text::Scene900),
                     T(Text::SceneResolutionDesc),
-                    true, [&](int) { cfg.scene_1080p = !cfg.scene_1080p; SaveConfigAtomic(cfg); }
+                    true, [&](int d) { cfg.scene_1080p = (cfg.scene_1080p + (d < 0 ? 3 : 1)) % 4; SaveConfigAtomic(cfg); }
                 });
                 static int show_fps, settings_read = -1;
                 if (settings_read != games_ended) {
@@ -1544,11 +1543,12 @@ int main(int argc, char** argv) {
                 });
             } else if (active_tab == Tab::Performance) {
                 tab_title = T(Text::PerformanceTitle);
-                static int aniso16 = 0, antialiasing = kAntiAliasingDefault;
+                static int brightness = 100, aniso16 = 0, antialiasing = kAntiAliasingDefault;
                 static Uint64 settings_read = 0;
                 if (const Uint64 now = SDL_GetTicks(); !settings_read || now - settings_read > 500) {
                     aniso16 = ReadGameSetting("aniso16");
                     if (aniso16 == 1) aniso16 = 16;
+                    brightness = std::clamp(ReadGameSetting("brightness", 100), 60, 140);
                     antialiasing = std::clamp(ReadGameSetting("antialiasing", kAntiAliasingDefault), 0, kAntiAliasingCount - 1);
                     settings_read = now;
                 }
@@ -1574,6 +1574,13 @@ int main(int argc, char** argv) {
                         const int at = static_cast<int>(std::find(levels, levels + 5, aniso16) - levels) % 5;
                         const int next = levels[(at + (d < 0 ? 4 : 1)) % 5];
                         if (WriteGameSetting("aniso16", next)) aniso16 = next;
+                    }
+                });
+                rows.push_back({
+                    T(Text::Brightness), std::to_string(brightness) + "%", T(Text::BrightnessDesc),
+                    true, [&](int d) {
+                        const int next = std::clamp(brightness + (d < 0 ? -10 : 10), 60, 140);
+                        if (WriteGameSetting("brightness", next)) brightness = next;
                     }
                 });
                 const auto effect = [&](Text name, Text description, bool Config::*option) {
@@ -1911,7 +1918,7 @@ int main(int argc, char** argv) {
             } else {
                 SaveConfigAtomic(cfg);
                 SDL_HideWindow(window);
-                LaunchResult lr = PlayGame(cfg, rt_bin); // with the options changed in the game's menu
+                LaunchResult lr = PlayGame(cfg, rt_bin, exe_dir); // with the options changed in the game's menu
                 if (lr.error.empty()) { // the launcher ends with the game; "restart" in its menu is handled above
                     exit_code = lr.exit_code;
                     running = false;

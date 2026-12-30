@@ -87,6 +87,8 @@ struct Values {
     /// ufc4mons: forced anisotropic filtering, 2 to 16 times (0: the game's own). BB_ANISO overrides it.
     /// In the file: aniso16, once 0 or 1 (1: 16 times).
     std::atomic<int> aniso{0};
+    /// ufc4mons: brightness of the finished picture, 60 to 140 (100: the game's own); see vk_presenter.cpp.
+    std::atomic<int> brightness{100};
     /// The chosen AntiAliasing (BB_AA=msaa4, msaa2, smaa, fxaa or off overrides it) and the one the
     /// scene's images were created for: the number of samples changes at the next start.
     std::atomic<int> antialiasing{AaSmaa};

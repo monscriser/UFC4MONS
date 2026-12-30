@@ -6,6 +6,7 @@ import importlib.util
 import io
 import os
 import sys
+if len(sys.argv) <= 1: sys.exit(print('SKIP: needs the files of the v0.1.5 build as arguments'))
 from types import SimpleNamespace
 sys.dont_write_bytecode=True
 package=Path(sys.argv[1]).resolve()
