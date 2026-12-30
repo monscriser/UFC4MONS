@@ -317,10 +317,12 @@ static ABI int32_t ime_term(void) { memset(&ime,0,sizeof(ime)); return 0; }
 
 /* ---- Trophies: Module 14 local idempotent persistence + non-intrusive toast ---- */
 #include "ufc4_trophies.c"
+#include "runtime_recomplauncher.h"
 extern const char *runtime_file_user_dir(void);
 extern void runtime_audio_trophy_sound(void);
 static int32_t g_trophy_active_user = 1;
 static void show_trophy(int32_t id) {
+    if (runtime_recomplauncher_quiet() && id>=1 && id<=25) return; /* RecompLauncher shows it */
     char file[1024];
     if (runtime_file_translate("/app0/sce_sys/trophy/trophy00.trp",file,sizeof(file))) file[0]=0;
     bbgpu_notify_trophy(id,file);
@@ -339,6 +341,11 @@ static ABI int32_t trophy_context(int32_t *ctx,int32_t user,uint32_t label,uint6
     if (!ctx) return TROPHY_INVALID;
     g_trophy_active_user = user;
     ufc4_trophies_init(runtime_file_user_dir(), runtime_savedata_title());
+    if (runtime_recomplauncher_start()) {
+        const char *edited=getenv("UFC4_SAVE_EDITED");
+        if (edited && *edited=='1') runtime_recomplauncher_casual("save_editor");
+        for (int i=0;i<UFC4_TROPHY_MAX_ID;++i) if (ufc4_trophies_is_unlocked(i)) runtime_recomplauncher_trophy(i,1);
+    }
     /* Development: shows a notification without unlocking anything. */
     const char *preview=getenv("BB_TROPHY_PREVIEW");
     if (preview) show_trophy(atoi(preview));
@@ -355,6 +362,7 @@ static ABI int32_t trophy_unlock(int32_t ctx,int32_t handle,int32_t id,int32_t *
     int32_t rc = ufc4_trophies_unlock(g_trophy_active_user, id, &newly);
     if (newly) {
         printf("Runtime: trophy %d unlocked (total local: %u)\n", id, ufc4_trophies_unlocked_count());
+        runtime_recomplauncher_trophy(id,0);
         show_trophy(id);
         /* The offline equivalents and the platinum came with it. */
         const int have = ufc4_trophies_list_unlocked(after, UFC4_TROPHY_MAX_ID);

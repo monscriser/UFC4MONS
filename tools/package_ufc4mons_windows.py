@@ -3,6 +3,7 @@
 
     UFC4MONS/launcher.exe    the launcher
     UFC4MONS/ufc4.exe        the runtime
+    UFC4MONS/recomplauncher.json  how RecompLauncher installs and starts it (docs/RECOMPLAUNCHER.md)
     UFC4MONS/data/           everything else: DLLs, Python, preparation scripts, art, licences
 
 The DLLs live in data/ as a private side-by-side assembly named "data": the manifests of the two
@@ -158,14 +159,15 @@ def main():
     pth.write_text(f'{pth.stem}.zip\n.\n..\\scripts\n..\\tools\n')
     shared_data(data)
 
+    shutil.copyfile(ROOT / 'recomplauncher.json', out / 'recomplauncher.json')
     for pattern in FORBIDDEN:
         if found := list(out.rglob(pattern)):
             raise SystemExit(f'{found[0]} must not be packed')
-    if {p.name for p in out.iterdir()} != {'launcher.exe', 'ufc4.exe', 'data'}:
+    if {p.name for p in out.iterdir()} != {'launcher.exe', 'ufc4.exe', 'recomplauncher.json', 'data'}:
         raise SystemExit('unexpected files beside the programs')
     (data / 'release.json').write_text(release('windows', {p.relative_to(out).as_posix(): p for p in out.rglob('*') if p.is_file()}), encoding='utf-8')
     if a.zip:
-        archive = out.with_name(out.name + '-Windows.zip')
+        archive = out.with_name(out.name + '-Windows-x64.zip')
         with zipfile.ZipFile(archive, 'w', zipfile.ZIP_DEFLATED) as z:
             for p in sorted(out.rglob('*')):
                 if p.is_file():

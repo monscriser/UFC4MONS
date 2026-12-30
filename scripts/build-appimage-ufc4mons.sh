@@ -108,6 +108,7 @@ export LD_LIBRARY_PATH="$HERE/usr/lib:$HERE/usr/bin/gpu${LD_LIBRARY_PATH:+:$LD_L
 exec "$HERE/usr/bin/ufc4mons-launcher" "$@"
 R
     chmod 755 "$app/AppRun"
+    cp recomplauncher.json "$app/" # RecompLauncher reads it there
     printf '[Desktop Entry]\nType=Application\nName=UFC4MONS\nComment=EA SPORTS UFC 4 Native Linux Runtime & Launcher\nExec=ufc4mons-launcher\nIcon=ufc4mons\nCategories=Game;\nTerminal=false\n' > "$app/UFC4MONS.desktop"
     git rev-parse --short HEAD > "$data/VERSION"
     printf '{"name": "UFC4MONS", "platform": "linux", "build": %s, "files": {}}\n' "$(git rev-list --count HEAD)" > "$data/release.json"

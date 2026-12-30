@@ -1,0 +1,689 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "UFC4MONS",
+  "inputs": [
+    {
+      "id": "game",
+      "role": "game",
+      "label": "Your EA SPORTS UFC 4 game folder (CUSA14209 or CUSA14204)",
+      "help": "The folder dumped from your own PS4 copy: the one with eboot.bin and sce_sys inside. It is only read, never changed.",
+      "formats": [
+        {
+          "type": "folder"
+        }
+      ],
+      "check": {
+        "file": "eboot.bin",
+        "ids": [
+          "CUSA14209",
+          "CUSA14204"
+        ]
+      }
+    }
+  ],
+  "start": {
+    "program": [
+      "launcher.exe",
+      "UFC4MONS-Linux-x64.AppImage"
+    ],
+    "args": [
+      "--play",
+      "--game",
+      "{input:game}"
+    ],
+    "opens": "game"
+  },
+  "prepare": {
+    "program": [
+      "launcher.exe",
+      "UFC4MONS-Linux-x64.AppImage"
+    ],
+    "args": [
+      "--prepare",
+      "--game",
+      "{input:game}"
+    ],
+    "label": "Preparing the game's program",
+    "done": [
+      "{data}/prepared.ok"
+    ]
+  },
+  "saves": [
+    "{data}/user/savedata",
+    "{data}/user/trophies"
+  ],
+  "system": {
+    "windows": {
+      "version": "10",
+      "graphics": {
+        "vulkan": "1.3"
+      }
+    },
+    "linux": {
+      "glibc": "2.38",
+      "graphics": {
+        "vulkan": "1.3"
+      }
+    }
+  },
+  "folders": {
+    "logs": [
+      {
+        "path": "{data}/measurements",
+        "if": "{data}/measurements"
+      },
+      {
+        "path": "{data}"
+      }
+    ],
+    "saves": [
+      {
+        "path": "{data}/user/savedata"
+      }
+    ],
+    "shaders": [
+      {
+        "path": "{data}/user/cache"
+      }
+    ]
+  },
+  "actions": [
+    {
+      "id": "saves",
+      "label": "Open Saves Folder",
+      "open": "saves"
+    },
+    {
+      "id": "logs",
+      "label": "Open Recordings and Logs",
+      "help": "Each session's log and performance recording.",
+      "open": "logs"
+    },
+    {
+      "id": "shaders",
+      "label": "Clear Shader Cache",
+      "help": "Only if the picture looks wrong after a driver update. The next start is slower while it is made again.",
+      "clear": "shaders"
+    }
+  ],
+  "exit_codes": {
+    "0": "ok",
+    "20": "UFC 4 was not found in the folder you chose. Pick your CUSA14209 or CUSA14204 folder again on the game's page.",
+    "21": "The game's program could not be prepared. Your copy may be damaged or incomplete: run the setup again to see the reason.",
+    "22": "The game could not be started. Reinstall UFC4MONS from its page and try again."
+  },
+  "config": [
+    {
+      "id": "main",
+      "format": "ini",
+      "file": [
+        {
+          "path": "{data}/ufc4mons_config.ini"
+        }
+      ],
+      "new": {
+        "schema_version": "3"
+      },
+      "ensure": {
+        "schema_version": "3"
+      }
+    },
+    {
+      "id": "game",
+      "format": "ini",
+      "file": [
+        {
+          "path": "{data}/ufc4.ini"
+        }
+      ]
+    }
+  ],
+  "groups": [
+    {
+      "id": "Video"
+    },
+    {
+      "id": "Effects"
+    },
+    {
+      "id": "Controls"
+    },
+    {
+      "id": "Game"
+    },
+    {
+      "id": "Diagnostics",
+      "advanced": true
+    }
+  ],
+  "settings": [
+    {
+      "id": "fullscreen",
+      "label": "Display mode",
+      "help": "Big Picture mode always starts it full screen.",
+      "group": "Video",
+      "choices": [
+        {
+          "label": "Fullscreen",
+          "set": {
+            "fullscreen": "1"
+          }
+        },
+        {
+          "label": "Window",
+          "set": {
+            "fullscreen": "0"
+          }
+        }
+      ],
+      "defaults": {
+        "fullscreen": "1"
+      }
+    },
+    {
+      "id": "output",
+      "label": "Output resolution",
+      "help": "The size of the final picture.",
+      "group": "Video",
+      "choices": [
+        {
+          "label": "1920x1080",
+          "set": {
+            "internal_width": "1920",
+            "internal_height": "1080"
+          }
+        },
+        {
+          "label": "1280x720",
+          "set": {
+            "internal_width": "1280",
+            "internal_height": "720"
+          }
+        }
+      ],
+      "defaults": {
+        "internal_width": "1920",
+        "internal_height": "1080"
+      }
+    },
+    {
+      "id": "scene_1080p",
+      "label": "3D scene resolution",
+      "help": "1080p is sharper. 900p, as on a base PS4, gives more FPS.",
+      "group": "Video",
+      "choices": [
+        {
+          "label": "1920x1080 (PS4 Pro)",
+          "set": {
+            "scene_1080p": "1"
+          }
+        },
+        {
+          "label": "1600x900 (PS4)",
+          "set": {
+            "scene_1080p": "0"
+          }
+        }
+      ],
+      "defaults": {
+        "scene_1080p": "1"
+      }
+    },
+    {
+      "id": "fps_limit",
+      "label": "Frame rate limit",
+      "help": "The fight keeps its speed at any frame rate. 30 is the console's own.",
+      "group": "Video",
+      "in": "game",
+      "choices": [
+        {
+          "label": "Unlimited",
+          "set": {
+            "fps_limit": "0"
+          }
+        },
+        {
+          "label": "60 FPS",
+          "set": {
+            "fps_limit": "60"
+          }
+        },
+        {
+          "label": "30 FPS (PS4)",
+          "set": {
+            "fps_limit": "30"
+          }
+        }
+      ],
+      "defaults": {
+        "fps_limit": "0"
+      }
+    },
+    {
+      "id": "antialiasing",
+      "label": "Anti-aliasing",
+      "help": "SMAA is recommended. MSAA 4x is the console's own and works the graphics card harder.",
+      "group": "Video",
+      "in": "game",
+      "choices": [
+        {
+          "label": "SMAA (default)",
+          "set": {
+            "antialiasing": "2"
+          }
+        },
+        {
+          "label": "FXAA",
+          "set": {
+            "antialiasing": "3"
+          }
+        },
+        {
+          "label": "MSAA 2x",
+          "set": {
+            "antialiasing": "1"
+          }
+        },
+        {
+          "label": "MSAA 4x",
+          "set": {
+            "antialiasing": "0"
+          }
+        },
+        {
+          "label": "Off",
+          "set": {
+            "antialiasing": "4"
+          }
+        }
+      ],
+      "defaults": {
+        "antialiasing": "2"
+      }
+    },
+    {
+      "id": "aniso16",
+      "label": "Texture filtering",
+      "help": "Keeps the canvas sharp when seen at an angle.",
+      "group": "Video",
+      "in": "game",
+      "choices": [
+        {
+          "label": "Off (game's own)",
+          "set": {
+            "aniso16": "0"
+          }
+        },
+        {
+          "label": "2x",
+          "set": {
+            "aniso16": "2"
+          }
+        },
+        {
+          "label": "4x",
+          "set": {
+            "aniso16": "4"
+          }
+        },
+        {
+          "label": "8x",
+          "set": {
+            "aniso16": "8"
+          }
+        },
+        {
+          "label": "16x",
+          "set": {
+            "aniso16": "16"
+          }
+        }
+      ],
+      "defaults": {
+        "aniso16": "0"
+      }
+    },
+    {
+      "id": "show_fps",
+      "label": "FPS counter",
+      "help": "Shows the frame rate in a corner of the picture.",
+      "group": "Video",
+      "in": "game",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "show_fps": "0"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "show_fps": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "show_fps": "0"
+      }
+    },
+    {
+      "id": "shadows",
+      "label": "Shadows",
+      "help": "Shadows of the fighters and the arena.",
+      "group": "Effects",
+      "choices": [
+        {
+          "label": "On",
+          "set": {
+            "shadows": "1"
+          }
+        },
+        {
+          "label": "Off",
+          "set": {
+            "shadows": "0"
+          }
+        }
+      ],
+      "defaults": {
+        "shadows": "1"
+      }
+    },
+    {
+      "id": "crowd",
+      "label": "Crowd",
+      "help": "The people around the Octagon.",
+      "group": "Effects",
+      "choices": [
+        {
+          "label": "On",
+          "set": {
+            "crowd": "1"
+          }
+        },
+        {
+          "label": "Off",
+          "set": {
+            "crowd": "0"
+          }
+        }
+      ],
+      "defaults": {
+        "crowd": "1"
+      }
+    },
+    {
+      "id": "bloom",
+      "label": "Bloom",
+      "help": "The glow of bright lights.",
+      "group": "Effects",
+      "choices": [
+        {
+          "label": "On",
+          "set": {
+            "bloom": "1"
+          }
+        },
+        {
+          "label": "Off",
+          "set": {
+            "bloom": "0"
+          }
+        }
+      ],
+      "defaults": {
+        "bloom": "1"
+      }
+    },
+    {
+      "id": "motion_blur",
+      "label": "Motion blur",
+      "help": "Blurs fast movement.",
+      "group": "Effects",
+      "choices": [
+        {
+          "label": "On",
+          "set": {
+            "motion_blur": "1"
+          }
+        },
+        {
+          "label": "Off",
+          "set": {
+            "motion_blur": "0"
+          }
+        }
+      ],
+      "defaults": {
+        "motion_blur": "1"
+      }
+    },
+    {
+      "id": "film_grain",
+      "label": "Film grain",
+      "help": "The grain of a TV broadcast.",
+      "group": "Effects",
+      "choices": [
+        {
+          "label": "On",
+          "set": {
+            "film_grain": "1"
+          }
+        },
+        {
+          "label": "Off",
+          "set": {
+            "film_grain": "0"
+          }
+        }
+      ],
+      "defaults": {
+        "film_grain": "1"
+      }
+    },
+    {
+      "id": "vignette",
+      "label": "Vignette",
+      "help": "Darker corners of the picture.",
+      "group": "Effects",
+      "choices": [
+        {
+          "label": "On",
+          "set": {
+            "vignette": "1"
+          }
+        },
+        {
+          "label": "Off",
+          "set": {
+            "vignette": "0"
+          }
+        }
+      ],
+      "defaults": {
+        "vignette": "1"
+      }
+    },
+    {
+      "id": "xbox_buttons",
+      "label": "Button pictures",
+      "help": "Which controller's buttons the game shows.",
+      "group": "Controls",
+      "choices": [
+        {
+          "label": "Xbox",
+          "set": {
+            "xbox_buttons": "1"
+          }
+        },
+        {
+          "label": "PlayStation",
+          "set": {
+            "xbox_buttons": "0"
+          }
+        }
+      ],
+      "defaults": {
+        "xbox_buttons": "1"
+      }
+    },
+    {
+      "id": "vibration",
+      "label": "Vibration",
+      "help": "Rumble of the controller.",
+      "group": "Controls",
+      "choices": [
+        {
+          "label": "On",
+          "set": {
+            "vibration": "1"
+          }
+        },
+        {
+          "label": "Off",
+          "set": {
+            "vibration": "0"
+          }
+        }
+      ],
+      "defaults": {
+        "vibration": "1"
+      }
+    },
+    {
+      "id": "mouse_sticks",
+      "label": "Mouse as sticks",
+      "help": "Hold the left or right button: the mouse is that stick.",
+      "group": "Controls",
+      "choices": [
+        {
+          "label": "On",
+          "set": {
+            "mouse_sticks": "1"
+          }
+        },
+        {
+          "label": "Off",
+          "set": {
+            "mouse_sticks": "0"
+          }
+        }
+      ],
+      "defaults": {
+        "mouse_sticks": "1"
+      }
+    },
+    {
+      "id": "language",
+      "label": "Language",
+      "help": "The language of the game and of its UFC4MONS menu.",
+      "group": "Game",
+      "choices": [
+        {
+          "label": "Automatic",
+          "set": {
+            "language": "-1"
+          }
+        },
+        {
+          "label": "English",
+          "set": {
+            "language": "1"
+          }
+        },
+        {
+          "label": "Português (Brasil)",
+          "set": {
+            "language": "0"
+          }
+        },
+        {
+          "label": "Español (Latinoamérica)",
+          "set": {
+            "language": "2"
+          }
+        },
+        {
+          "label": "Español (España)",
+          "set": {
+            "language": "3"
+          }
+        }
+      ],
+      "defaults": {
+        "language": "-1"
+      }
+    },
+    {
+      "id": "trophy_sound",
+      "label": "Trophy sound",
+      "help": "A sound when you earn a trophy.",
+      "group": "Game",
+      "choices": [
+        {
+          "label": "On",
+          "set": {
+            "trophy_sound": "1"
+          }
+        },
+        {
+          "label": "Off",
+          "set": {
+            "trophy_sound": "0"
+          }
+        }
+      ],
+      "defaults": {
+        "trophy_sound": "1"
+      }
+    },
+    {
+      "id": "dlc_unlock",
+      "label": "Ignore ownership checks",
+      "help": "Shows fighters and clothes already in your copy as owned. Off by default.",
+      "group": "Game",
+      "choices": [
+        {
+          "label": "On",
+          "set": {
+            "dlc_unlock": "1"
+          }
+        },
+        {
+          "label": "Off",
+          "set": {
+            "dlc_unlock": "0"
+          }
+        }
+      ],
+      "defaults": {
+        "dlc_unlock": "0"
+      }
+    },
+    {
+      "id": "measurement_mode",
+      "label": "Record performance (Linux)",
+      "help": "Keeps a small recording of each session, to find slowdowns.",
+      "group": "Diagnostics",
+      "choices": [
+        {
+          "label": "On",
+          "set": {
+            "measurement_mode": "1"
+          }
+        },
+        {
+          "label": "Off",
+          "set": {
+            "measurement_mode": "0"
+          }
+        }
+      ],
+      "defaults": {
+        "measurement_mode": "1"
+      }
+    }
+  ]
+}

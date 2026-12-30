@@ -9,6 +9,7 @@ extern int runtime_file_translate(const char *guest,char *out,size_t size) __asm
 extern int runtime_file_translate(const char *guest,char *out,size_t size);
 #endif
 #include "ufc4_save_space.h"
+#include "runtime_recomplauncher.h"
 typedef struct { void *buffer; uint64_t buffer_size,data_size; uint8_t reserved[32]; } U4SaveIcon;
 typedef int32_t (GUEST *U4SaveMount)(const void *,void *);
 typedef int32_t (GUEST *U4SavePoint)(const void *);
@@ -66,6 +67,7 @@ static GUEST int32_t u4_save_mount(const void *param,void *result) {
     int32_t user=0;uint64_t blocks=0;uint32_t mode=0;
     if(param){memcpy(&user,param,4);memcpy(&blocks,(const char *)param+16,8);memcpy(&mode,(const char *)param+24,4);}
     if(!code && result && blocks && blocks<=32768)u4_set_quota(result,blocks);
+    if(!code && (mode&1))runtime_recomplauncher_save_loaded(); /* mounted to be read */
     printf("UFC4 save: Mount2 user=%d blocks=%llu mode=%x returned %08x\n",user,(unsigned long long)blocks,mode,(unsigned)code);return code;
 }
 static GUEST int32_t u4_save_umount_backup(const void *point) {

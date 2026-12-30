@@ -146,7 +146,21 @@ inline std::string AutoDetectGameDir() {
     return {};
 }
 
+/// Started by RecompLauncher (recomplauncher.json, docs/RECOMPLAUNCHER.md): it installs, updates and moves the
+/// game as one folder, so everything written goes to the folder it names and nothing here updates itself.
+inline bool Managed() {
+    const char* on = std::getenv("RECOMPLAUNCHER");
+    return on && std::strcmp(on, "1") == 0;
+}
+
+/// --game DIR: this folder instead of the saved one, for as long as the launcher runs.
+inline std::string& GameDirOverride() {
+    static std::string dir;
+    return dir;
+}
+
 inline fs::path WritableBaseDir() {
+    if (const char* data = std::getenv("RECOMPLAUNCHER_DATA"); data && *data) return fs::path(data);
 #ifdef _WIN32
     if (const char* appdata = std::getenv("LOCALAPPDATA"); appdata && *appdata) {
         return fs::path(appdata) / "UFC4MONS";
@@ -360,8 +374,10 @@ inline bool SaveConfigAtomic(const Config& cfg) {
     return !ec;
 }
 
-inline Config LoadConfig() {
+inline Config LoadSavedConfig() {
     Config cfg;
+    if (const char* pad = std::getenv("RECOMPLAUNCHER_PAD"); pad && *pad) // until the player chooses
+        cfg.xbox_buttons = std::strcmp(pad, "playstation") != 0;
     std::ifstream f(ConfigFilePath());
     if (!f) {
         cfg.game_dir = AutoDetectGameDir();
@@ -446,6 +462,12 @@ inline Config LoadConfig() {
     return cfg;
 }
 
+inline Config LoadConfig() {
+    Config cfg = LoadSavedConfig();
+    if (!GameDirOverride().empty()) cfg.game_dir = GameDirOverride();
+    return cfg;
+}
+
 inline const char* PresetName(MeasurePreset p) {
     switch (p) {
     case MeasurePreset::B1_Opt: return "B1_opt";
@@ -493,13 +515,17 @@ inline std::map<std::string, std::string> BuildRuntimeEnv(const Config& cfg,
     env["BB_Z16S8_AS_D16"] = "1";
     env["SHADPS4_BC_MODE"] = "3";
     env["MESA_SHADER_CACHE_MAX_SIZE"] = "4G";
+    if (Managed()) env["MESA_SHADER_CACHE_DIR"] = (WritableBaseDir() / "cache" / "mesa").string();
+    if (std::error_code ec; fs::exists(WritableBaseDir() / "user" / "save_edited", ec)) env["UFC4_SAVE_EDITED"] = "1";
     env["BB_USER_NAME"] = cfg.player_name.empty() ? "Player 1" : cfg.player_name;
     env["BB_LANGUAGE"] = std::to_string(ResolveLanguage(cfg.language).game_language);
 
     env["BB_INTERNAL_WIDTH"] = std::to_string(cfg.internal_width);
     env["BB_INTERNAL_HEIGHT"] = std::to_string(cfg.internal_height);
     env["BB_WINDOW_SIZE"] = std::to_string(cfg.internal_width) + "x" + std::to_string(cfg.internal_height);
-    env["BB_FULLSCREEN"] = cfg.fullscreen ? "1" : "0";
+    const char* managed_mode = std::getenv("RECOMPLAUNCHER_MODE");
+    const bool big_picture = managed_mode && std::strcmp(managed_mode, "bigpicture") == 0;
+    env["BB_FULLSCREEN"] = cfg.fullscreen || big_picture ? "1" : "0";
     env["BB_FPS_LIMIT"] = std::to_string(cfg.fps_limit);
     env["BB_PRESENT_MODE"] = "Mailbox";
     env["BB_VBLANK_HZ"] = "480";
@@ -720,6 +746,9 @@ inline void PackMeasurements(const fs::path& support) {
 }
 #endif
 
+/// What the launcher itself answers, explained to the player in recomplauncher.json.
+enum { kExitNoGame = 20, kExitPrepare = 21, kExitStart = 22 };
+
 struct LaunchResult {
     int exit_code = -1;
     std::string run_dir;
@@ -744,6 +773,15 @@ inline fs::path ResolveSupportRoot(const fs::path& exe_dir) {
         }
     }
     return {};
+}
+
+/// "1.0.<build>" of the package (release.json); a build tree has none.
+inline std::string PackageVersion(const fs::path& support) {
+    std::ifstream f(support / "release.json");
+    const std::string text((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    const auto at = text.find("\"build\"");
+    const auto digit = at == std::string::npos ? at : text.find_first_of("0123456789", at);
+    return "1.0." + (digit == std::string::npos ? std::string("0") : std::to_string(std::atoi(text.c_str() + digit)));
 }
 
 inline int ParseTlsLoadsFromLinkJson(const fs::path& link_json) {
@@ -858,6 +896,7 @@ struct UpdatePlace {
 };
 inline UpdatePlace ResolveUpdatePlace(const fs::path& exe_dir) {
     std::error_code ec;
+    if (Managed()) return {}; // RecompLauncher brings the updates
 #ifdef _WIN32
     if (fs::is_regular_file(exe_dir / "data" / "release.json", ec)) return {exe_dir, "launcher.exe"};
 #else
@@ -1057,6 +1096,45 @@ inline bool EnsureGamePrepared(const std::string& game_dir, const fs::path& exe_
 #endif
 }
 
+/// --prepare --game DIR: the setup step of RecompLauncher (docs/RECOMPLAUNCHER.md). No window and no question:
+/// "progress <0..1> <text>" and "wrong-input game <reason>" lines, the reason of a failure last.
+inline int RunPrepareStep(const std::string& game_dir, const fs::path& exe_dir) {
+    const auto say = [](const std::string& line) { std::printf("%s\n", line.c_str()); std::fflush(stdout); };
+    std::error_code ec;
+    say("progress 0.01 Checking your copy");
+    if (!fs::is_regular_file(fs::path(game_dir) / "eboot.bin", ec)) {
+        say("wrong-input game There is no eboot.bin in that folder. Choose the CUSA14209 or CUSA14204 folder itself.");
+        return kExitNoGame;
+    }
+    if (ReadGameTitle(game_dir).empty()) {
+        say("wrong-input game That is another game. UFC4MONS needs EA SPORTS UFC 4 (CUSA14209 or CUSA14204).");
+        return kExitNoGame;
+    }
+    const fs::path mark = WritableBaseDir() / "prepared.ok";
+    fs::path cache;
+    int tls = 0;
+    std::string err;
+    const bool ready = EnsureGamePrepared(game_dir, exe_dir, cache, tls, err, true);
+    if (!ready) {
+        fs::remove(mark, ec); // a preparation cut short never looks finished
+        say("progress 0.2 Preparing the game's program");
+        if (!EnsureGamePrepared(game_dir, exe_dir, cache, tls, err)) {
+            std::string line, last;
+            for (std::ifstream f(cache / "prepare.log"); std::getline(f, line);)
+                if (!line.empty()) last = line;
+            if (!last.empty()) say(last);
+            say(err);
+            return kExitPrepare;
+        }
+    }
+    if (!(std::ofstream(mark, std::ios::trunc) << PreparedStamp(game_dir) << "\n").flush()) {
+        say("Could not write to " + mark.string());
+        return kExitPrepare;
+    }
+    say(ready ? "progress 1 Already built" : "progress 1 Ready to play");
+    return 0;
+}
+
 /// Prepares the chosen game in the background, so that nothing is left for the Play button.
 class GamePreparer {
 public:
@@ -1116,6 +1194,7 @@ inline LaunchResult LaunchRuntimeSync(const Config& cfg, const fs::path& runtime
     std::string prep_err;
     if (!EnsureGamePrepared(cfg.game_dir, runtime_bin.parent_path(), cache_dir, tls_loads, prep_err)) {
         res.error = prep_err;
+        res.exit_code = kExitPrepare;
         return res;
     }
     const fs::path user_dir = WritableBaseDir() / "user";
@@ -1141,6 +1220,7 @@ inline LaunchResult LaunchRuntimeSync(const Config& cfg, const fs::path& runtime
     if (const fs::path support = ResolveSupportRoot(runtime_bin.parent_path()); !support.empty()) {
         env_map["UFC4_UI_DIR"] = (support / "scripts" / "ufc4_ui").string();
         env_map["UFC4_CONFIG"] = ConfigFilePath().string(); // the options changed there
+        env_map["UFC4MONS_VERSION"] = PackageVersion(support);
     }
     if (!run_dir.empty()) {
         std::ofstream ef(run_dir / "effective_env.txt", std::ios::trunc);
@@ -1189,6 +1269,7 @@ inline LaunchResult LaunchRuntimeSync(const Config& cfg, const fs::path& runtime
                         std::to_string(tls_loads), "--timeout", "0"},
                        runtime_bin.parent_path(), log, code, error)) {
         res.error = std::string(T(Text::StartFailed)) + " (" + std::to_string(error) + ")";
+        res.exit_code = kExitStart;
         return res;
     }
     res.exit_code = static_cast<int>(code);
@@ -1235,9 +1316,10 @@ inline LaunchResult LaunchRuntimeSync(const Config& cfg, const fs::path& runtime
         if (!run_dir.empty()) recorder.Start(run_dir, pid);
         int status = 0;
         waitpid(pid, &status, 0);
-        res.exit_code = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+        res.exit_code = WIFEXITED(status) ? WEXITSTATUS(status) : WIFSIGNALED(status) ? 128 + WTERMSIG(status) : -1;
     } else {
         res.error = std::string(T(Text::StartFailed)) + " (fork).";
+        res.exit_code = kExitStart;
     }
     recorder.Stop();
 #endif

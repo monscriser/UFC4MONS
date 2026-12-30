@@ -1,0 +1,185 @@
+{
+ "format": 1,
+ "game": "ufc4mons",
+ "source": "events",
+ "achievements": [
+  {
+   "id": 1,
+   "title": "Thrown to the Wolves",
+   "description": "Make your amateur debut in the opening.",
+   "points": 5,
+   "event": "trophy_01",
+   "type": "progression"
+  },
+  {
+   "id": 2,
+   "title": "Risky Offer",
+   "description": "Take an amateur fight against a high-level wrestler.",
+   "points": 10,
+   "event": "trophy_02"
+  },
+  {
+   "id": 3,
+   "title": "The Pro",
+   "description": "Finish training and sign your first Career contract.",
+   "points": 10,
+   "event": "trophy_03",
+   "type": "progression"
+  },
+  {
+   "id": 4,
+   "title": "Unleashed on Cam",
+   "description": "Knock out your partner in a streamed Career session.",
+   "points": 10,
+   "event": "trophy_04"
+  },
+  {
+   "id": 5,
+   "title": "Employee of the Month",
+   "description": "Complete an optional contract bonus in Career.",
+   "points": 10,
+   "event": "trophy_05"
+  },
+  {
+   "id": 6,
+   "title": "No Pain No Gain",
+   "description": "Suffer a major injury and still win in Career.",
+   "points": 10,
+   "event": "trophy_06"
+  },
+  {
+   "id": 7,
+   "title": "I'm Back!",
+   "description": "Win back a lost attribute point with Evolution Points.",
+   "points": 10,
+   "event": "trophy_07"
+  },
+  {
+   "id": 8,
+   "title": "Rubbing Shoulders with the Best",
+   "description": "Invite a top 5 fighter and learn a new move in Career.",
+   "points": 10,
+   "event": "trophy_08"
+  },
+  {
+   "id": 9,
+   "title": "Did My Homework",
+   "description": "Unlock every gameplan for a fighter in Career.",
+   "points": 10,
+   "event": "trophy_09"
+  },
+  {
+   "id": 10,
+   "title": "Overachiever",
+   "description": "Complete all optional challenges of a Career sparring session.",
+   "points": 10,
+   "event": "trophy_10"
+  },
+  {
+   "id": 11,
+   "title": "Undefeated",
+   "description": "Defend the belt 12 times in a row in Career.",
+   "points": 25,
+   "event": "trophy_11"
+  },
+  {
+   "id": 12,
+   "title": "The Specialist",
+   "description": "Unlock 5 perks of one category with Evolution Points.",
+   "points": 10,
+   "event": "trophy_12"
+  },
+  {
+   "id": 13,
+   "title": "The Apprentice",
+   "description": "Upgrade a move in a Career fight or training.",
+   "points": 5,
+   "event": "trophy_13"
+  },
+  {
+   "id": 14,
+   "title": "The Master",
+   "description": "Prestige a move by dropping opponents with a 5-star move.",
+   "points": 10,
+   "event": "trophy_14"
+  },
+  {
+   "id": 15,
+   "title": "The Legend",
+   "description": "Become the GOAT in Career.",
+   "points": 25,
+   "event": "trophy_15",
+   "type": "win"
+  },
+  {
+   "id": 16,
+   "title": "Facebreaker",
+   "description": "Finish a fight by ground and pound.",
+   "points": 5,
+   "event": "trophy_16"
+  },
+  {
+   "id": 17,
+   "title": "Sleepy Time",
+   "description": "Finish a fight by choke.",
+   "points": 5,
+   "event": "trophy_17"
+  },
+  {
+   "id": 18,
+   "title": "Bend to my Will",
+   "description": "Finish a fight by joint submission.",
+   "points": 5,
+   "event": "trophy_18"
+  },
+  {
+   "id": 19,
+   "title": "Stay Down!",
+   "description": "Land 5 takedowns in one fight.",
+   "points": 5,
+   "event": "trophy_19"
+  },
+  {
+   "id": 20,
+   "title": "High Impact",
+   "description": "Knock out your opponent from the clinch.",
+   "points": 5,
+   "event": "trophy_20"
+  },
+  {
+   "id": 21,
+   "title": "This is Me",
+   "description": "Edit every category of your Player Card.",
+   "points": 10,
+   "event": "trophy_21"
+  },
+  {
+   "id": 22,
+   "title": "Wear'em with Pride",
+   "description": "Equip 5 accolades on your Player Card.",
+   "points": 25,
+   "event": "trophy_22"
+  },
+  {
+   "id": 23,
+   "title": "Show the Flag",
+   "description": "Equip a Legendary background on your Player Card.",
+   "points": 10,
+   "event": "trophy_23"
+  },
+  {
+   "id": 24,
+   "title": "Words of Wisdom",
+   "description": "Add flair text to your Player Card.",
+   "points": 5,
+   "event": "trophy_24"
+  },
+  {
+   "id": 25,
+   "title": "Back to the Arcades",
+   "description": "Play a KO Mode match.",
+   "points": 10,
+   "event": "trophy_25"
+  }
+ ]
+}

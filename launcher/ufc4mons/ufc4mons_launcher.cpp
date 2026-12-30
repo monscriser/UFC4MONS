@@ -595,6 +595,7 @@ struct SaveEditor {
             args.push_back(std::to_string(f.value));
         }
         const std::string res = RunCareerCheatToolSync(exe_dir, args);
+        std::ofstream(WritableBaseDir() / "user" / "save_edited") << "1\n"; // unlocks from now are Casual in RecompLauncher
         loaded = false;
         return res;
     }
@@ -930,12 +931,15 @@ int main(int argc, char** argv) {
         if (!p.empty()) exe_dir = p.parent_path();
     }
 
+    // --game DIR: plays this folder whatever the settings say; "" leaves theirs.
+    for (int i = 1; i + 1 < argc; ++i)
+        if (std::strcmp(argv[i], "--game") == 0) GameDirOverride() = argv[i + 1];
     Config cfg = LoadConfig();
     // These also change in the UFC4MONS entry of the game's own menu.
     cfg.fps_limit = ReadGameSetting("fps_limit", cfg.fps_limit);
     int games_ended = 0; // the options above are read again after each game
     bool self_test = false;
-    bool play = false;
+    bool play = false, prepare = false;
     DetectSystemLanguage();
     // --shots DIR [--size WxH] [--lang CODE]: draws every tab to DIR/<n>.png without a window (layout
     // checks), the end of the lists that scroll to <n>_end.png and the folder browser to browser*.png.
@@ -964,7 +968,9 @@ int main(int argc, char** argv) {
         }
         if (std::strcmp(argv[i], "--self-test") == 0) self_test = true;
         if (std::strcmp(argv[i], "--play") == 0) play = true;
+        if (std::strcmp(argv[i], "--prepare") == 0) prepare = true;
     }
+    if (prepare) return RunPrepareStep(cfg.game_dir, exe_dir);
     if (!shot_lang.empty() && (self_test || !shots_dir.empty())) cfg.language = LanguageFromTag(shot_lang);
     ActiveTextColumn() = ResolveLanguage(cfg.language).column;
     if (self_test) return RunSelfTest(cfg, exe_dir);
@@ -974,10 +980,14 @@ int main(int argc, char** argv) {
         if (DetectGameStatus(cfg.game_dir, id) == "ready") {
             const LaunchResult lr = PlayGame(cfg, ResolveRuntimeBinary(cfg, exe_dir));
             std::printf("UFC4MONS: exit code %d %s\nrecording: %s\n", lr.exit_code, lr.error.c_str(), lr.run_dir.c_str());
-            if (lr.error.empty()) return lr.exit_code;
+            if (lr.error.empty() || Managed()) return lr.exit_code; // there it shows the reason (exit_codes)
             play_error = lr.error;
         } else {
             play_error = T(Text::SelectBeforePlay);
+            if (Managed()) {
+                std::printf("UFC4MONS: %s\n", play_error.c_str());
+                return kExitNoGame;
+            }
         }
     }
 
