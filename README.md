@@ -87,7 +87,7 @@ A dedicated keyboard remapping system with customizable controls.
 
 - **Dialogue Boost:** Increased the center dialogue channel by +3 dB for clearer commentary, referee announcements, and fighter dialogue.
 - **Adaptive Soft Limiter:** Helps reduce intense audio peaks and prevent digital distortion and clipping.
-- **Audio Volume Control:** Adjust the audio volume directly from the launcher, with levels ranging from 75% to 200%.
+- **Controller Navigation:** The whole launcher works from a controller. In the game, a second controller joins when a button is pressed on it.
 
 ### 🚀 Dedicated Launcher
 
@@ -154,6 +154,8 @@ This repository does **not** include or distribute the game, game updates, add-o
 You must provide your own extracted copy of the base game.
 
 Graphics options (Performance tab, on by default, applied the next time the game starts): `UFC4_SHADOWS`, `UFC4_CROWD`, `UFC4_BLOOM`, `UFC4_MOTION_BLUR`, `UFC4_FILM_GRAIN` and `UFC4_VIGNETTE`; `=0` turns the effect off inside the game itself (v28.00 executable only).
+
+`UFC4_EXACT_BUFFERS=0` turns off the exact copies in the four loops with which the game fills its GPU buffers (v28.00); without them each one waited for the GPU several times a frame. On the ROG Ally, `python3 tools/ally_cuts.py` compares the settings and prints one table.
 
 `BB_EXACT_COPY=0` goes back to reading GPU data back when the game copies over it. `BB_RELAXED_FP=1` (off by default, gain not measured) lets the driver fuse and simplify pixel and compute shader arithmetic; changing it rebuilds the shader cache.
 

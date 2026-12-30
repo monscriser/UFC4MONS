@@ -1,6 +1,21 @@
 # STATUS — diário de execução
 
-**Cópias sem leitura de volta, opções gráficas reais e controle 2 no QA — 29/12/2026 (LER PRIMEIRO)**
+**GPU do Ally no topo, launcher por controle, CUSA14204 — 29/12/2026, noite (LER PRIMEIRO)**
+- **Prioridade definida pelo usuário:** otimização de GPU para o Ally em primeiro lugar. Medir FPS no PC voltou a ser permitido, e usar a tela em primeiro plano também.
+- **Cópias do próprio jogo sem esperar a GPU (`f82dce8`, `src/ufc4_buffer_copy.c`, ligado por padrão; `UFC4_EXACT_BUFFERS=0` desliga).** Quatro laços do jogo (`0x3c8a11`, `0x3f9dc9`, `0x463630`, `0x3e1726`: ossos, instâncias, constantes) escreviam em páginas que também têm dados da GPU. Cada um parava o quadro até a GPU terminar. São os mesmos pontos que aparecem no registro do Ally (`all_v12`), junto do `memcpy` já corrigido em `9004346`. Só entram se os bytes originais conferirem. `tests/test_ufc4_buffer_copy.c` executa o código gerado e passa.
+  - *Exploração no PC, luta, 47 s por rodada:* 109,0 e 108,4 FPS antes; 137,0 e 143,4 depois. Leituras de volta de 175 para 1,6 por segundo. GPU parada entre envios de ~4,4 para ~2,1 ms. Imagem íntegra, sem falha.
+  - **Ganho no Ally ainda não medido.** Lá a espera entre envios era 0,98 ms de 13,0 ms por quadro; o resto do tempo é trabalho real da GPU.
+- **Rejeitado:** `BB_SUBMIT_AHEAD=8` parecia +5% antes das cópias exatas; com elas, 135,9 contra 131,9 a 142,9 FPS. `=4` e `BB_RELAXED_FP=1` também sem ganho visível no PC. Janela de escrita acima de 256 B continua proibida (falha anterior em `0x12a58fd`).
+- **Série com o save de teste antigo interrompida** (`cut-*-z*`): em `z1-antes` abriu o tutorial de chão e a luta parou, então ela é inválida. A pedido do usuário, o QA passa a usar uma **cópia** do save do Ally, refeita antes de cada rodada; o original do kit só é lido (SHA conferido). O save de teste antigo foi movido para `qa/save-qa-antigo-CUSA14209`. Série nova: `cut-*-s[1-3]-exato|antes`, em execução.
+- **Teste no Ally num comando:** `python3 tools/ally_cuts.py` (padrão contra versão anterior, 2 rodadas cada, uma tabela); `--all` inclui as opções ainda desligadas.
+- **Launcher (`6fdd8ac`):** navegação completa por controle, imagem principal nova, som de troféu na aba Troféus, sem linha do jogador 2, sem volume, sem o indicador de teclado. Janela sem a moldura do sistema: **o Windows também duplicava os botões**. Conferido em janela real no Windows: área interna igual à janela, arrastar, bordas, minimizar, fechar, maximizar (0,0 1920x1032) e restaurar. **Linux: só código, falta ver no aparelho.** Trocar de aba com a barra superior selecionada não fecha mais o launcher ao apertar A.
+- **`fight.png` não está no Git** (`*.png` ignorado). A imagem nova é a do usuário; a anterior continua no `source.tar.gz` do kit. Ela precisa ir junto no pacote para o Ally.
+- **CUSA14204:** aceita na validação, com save, cache e troféus próprios. Regiões e hashes do UFC4 Native Plus (GPL-2.0-or-later): mesmo executável, só `libc.prx` e o identificador mudam. **Não testada com o jogo americano**, que não existe aqui.
+- **Jogador 2:** entra ao apertar um botão no segundo controle (`91e69cd`); falta testar com dois controles físicos.
+- **XERJ:** o serviço tinha caído e foi religado (rc.105). O índice `ufc4code` precisa ser sincronizado depois da série.
+- **Próxima ação única:** fechar a série `s*`, gerar o pacote de commits para o Ally e rodar lá `tools/ally_cuts.py`.
+
+**Cópias sem leitura de volta, opções gráficas reais e controle 2 no QA — 29/12/2026**
 - **Pedido do usuário nesta etapa:** opção de desbloqueio no launcher; lista do Ally; depois GPU. Durante o trabalho pediu **não medir FPS** (outro jogo aberto no PC): só corrigir e validar funcionamento. Os números de tempo das rodadas `cut-*` deste dia não servem para comparação.
 - **Sessão manual do usuário:** aviso de troféu, elenco e vanity confirmados em tela por ele.
 - **Desbloqueio de DLC e loja:** agora é opção na aba Sistema, desligada por padrão (`dlc_unlock` -> `UFC4_ROSTER_UNLOCK`/`UFC4_VANITY_UNLOCK`). Commit `4f8d6d5`.
