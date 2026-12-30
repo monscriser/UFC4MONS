@@ -87,7 +87,6 @@ fs::path ResolveAssetFile(const fs::path& exe_dir, const char* filename) {
         exe_dir / "data" / "assets",
         exe_dir / ".." / ".." / "launcher" / "ufc4mons" / "assets",
         exe_dir / ".." / ".." / ".." / "launcher" / "ufc4mons" / "assets", // out/windows/bin
-        fs::path("/home/monscriser/UFC4MONS_WORK/source/launcher/ufc4mons/assets"),
     };
     for (const auto& d : dirs) {
         fs::path p = d / filename;
