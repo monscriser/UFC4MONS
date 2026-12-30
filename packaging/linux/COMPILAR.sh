@@ -22,6 +22,7 @@ if ((${#missing[@]})); then
     exit 1
 fi
 export CC=${CC:-gcc} CXX=${CXX:-g++} BB_LINUX_BUILD=$PWD/out/linux
+export TAR_OPTIONS=--no-same-owner # root of the private mount alone: it cannot give files to others
 export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0='*'
 major=$("$CXX" -dumpversion | cut -d. -f1)
 if [[ $major == 16 && ${BB_PGO:-use} == use ]]; then
