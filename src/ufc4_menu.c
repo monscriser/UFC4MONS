@@ -2,12 +2,13 @@
  * Included by runtime_file.c. Two things are served to the game here:
  * - the Lua files, under the names the game looks for on its disc and does not find;
  * - .../features/ufc4mons/call/<number>_<request>.json: does the request (next-<option>, arrows-<0|1>,
- *   trophies, quit, restart, or only state) once for each number and answers with the options, in JSON.
+ *   trophies, tag-<name> (ufc4_tag.c), quit, restart, or only state) once for each number and answers with the options, in JSON.
  * An option of the launcher is written to the launcher's own file (UFC4_CONFIG, key=value, the last
  * line counts) and applies at the next start, or at once when the runtime reads it at each use.
  * UFC4_UI_DIR: the folder of the Lua files; without it the menus are the game's.
  * UFC4_UI_TRACE=1: the times of the fighter selection go to the log. UFC4_SELECT_DELAY: frames the
  * selection waits before it asks for a fighter (default 4; the game: 15, half a second). */
+#include "ufc4_trophies.h"
 static struct Ufc4MenuOption { const char *name,*key,*env; int missing,value,started; } ufc4_menu_options[]={
     {"shadows","shadows","UFC4_SHADOWS",1,-1,-1}, {"crowd","crowd","UFC4_CROWD",1,-1,-1},
     {"bloom","bloom","UFC4_BLOOM",1,-1,-1}, {"blur","motion_blur","UFC4_MOTION_BLUR",1,-1,-1},
@@ -127,6 +128,8 @@ static int ufc4_menu_open(const char *guest,char *path,size_t size) {
             ufc4_menu_next(request+5,runtime_pad_menu_step());
         else if (!strncmp(request,"arrows-",7))
             runtime_pad_menu_arrows(request[7]=='1');
+        else if (!strncmp(request,"tag-",4))
+            ufc4_tag_name(request+4);
         else if (!strcmp(request,"trophies")) {
             printf("UFC4MONS menu: trophies\n");
             runtime_services_show_trophies();
@@ -148,6 +151,15 @@ static int ufc4_menu_open(const char *guest,char *path,size_t size) {
         if (mode>=0 && mode<5) fprintf(f,",\"aa\":\"%s\"",aa[mode]); /* -1: started with MSAA, needs a restart */
         for (int i=0;i<UFC4_MENU_OPTIONS;++i)
             fprintf(f,",\"%s\":\"%d\"",ufc4_menu_options[i].name,ufc4_menu_options[i].value);
+        static const char grades[]="PBSSSSSSSSSGSBSGBBBBBSGSBSGG"; /* ufc4_trophy_list.hpp */
+        int have[3]={0},all[3]={0};
+        ufc4_trophies_init(runtime_file_user_dir(),runtime_savedata_title());
+        for (int i=0;grades[i];++i) {
+            const int g=grades[i]=='B' ? 0 : grades[i]=='S' ? 1 : 2; /* the platinum with the gold ones */
+            ++all[g]; have[g]+=ufc4_trophies_is_unlocked(i)!=0;
+        }
+        fprintf(f,",\"bronze\":\"%d\",\"silver\":\"%d\",\"gold\":\"%d\",\"bronzes\":\"%d\",\"silvers\":\"%d\",\"golds\":\"%d\"",
+                have[0],have[1],have[2],all[0],all[1],all[2]);
         char pending[200];
         ufc4_menu_pending(pending,sizeof(pending));
         fprintf(f,",\"pending\":\"%s\",\"step\":\"%d\"",pending,runtime_pad_menu_step());

@@ -31,6 +31,8 @@ local TEXT = {
         shadows = "SHADOWS", crowd = "CROWD", bloom = "BLOOM", blur = "MOTION BLUR", grain = "FILM GRAIN", vignette = "VIGNETTE",
         rumble = "VIBRATION", xbox = "BUTTON ICONS", mouse = "MOUSE AS STICKS", sound = "TROPHY SOUND",
         dlc = "UNLOCK FIGHTERS", lang = "LANGUAGE",
+        bronze = "BRONZE", silver = "SILVER", gold = "GOLD", done = "COMPLETED", career = "CAREER",
+        wins = "WINS", nextFight = "NEXT FIGHT", champion = "CHAMPION", rank = "RANKING", fans = "FANS",
     },
     pt = {
         hover = "Opções, conquistas e extras", quit = "SAIR DO JOGO", quitHover = "Fechar o UFC 4", sure = "CERTEZA?",
@@ -50,6 +52,8 @@ local TEXT = {
         shadows = "SOMBRAS", crowd = "PLATEIA", bloom = "BRILHO DAS LUZES", blur = "DESFOQUE DE MOVIMENTO", grain = "GRANULADO", vignette = "BORDAS ESCURAS",
         rumble = "VIBRAÇÃO", xbox = "ÍCONES DOS BOTÕES", mouse = "MOUSE COMO ANALÓGICO", sound = "SOM DE CONQUISTA",
         dlc = "LIBERAR LUTADORES", lang = "IDIOMA",
+        bronze = "BRONZE", silver = "PRATA", gold = "OURO", done = "COMPLETO", career = "CARREIRA",
+        wins = "VITÓRIAS", nextFight = "PRÓXIMA LUTA", champion = "CAMPEÃO", rank = "RANKING", fans = "FÃS",
     },
     es = {
         hover = "Opciones, trofeos y extras", quit = "SALIR DEL JUEGO", quitHover = "Cerrar UFC 4", sure = "¿SEGURO?",
@@ -69,6 +73,8 @@ local TEXT = {
         shadows = "SOMBRAS", crowd = "PÚBLICO", bloom = "BRILLO DE LAS LUCES", blur = "DESENFOQUE DE MOVIMIENTO", grain = "GRANO", vignette = "BORDES OSCUROS",
         rumble = "VIBRACIÓN", xbox = "ICONOS DE BOTONES", mouse = "RATÓN COMO PALANCA", sound = "SONIDO DE TROFEO",
         dlc = "DESBLOQUEAR PELEADORES", lang = "IDIOMA",
+        bronze = "BRONCE", silver = "PLATA", gold = "ORO", done = "COMPLETO", career = "CARRERA",
+        wins = "VICTORIAS", nextFight = "PRÓXIMA PELEA", champion = "CAMPEÓN", rank = "RANKING", fans = "FANS",
     },
 }
 
@@ -496,6 +502,122 @@ local function hookFighterLoad(class)
     end
 end
 
+-- The home page's card "no challenge available" (challenges come from EA's servers) shows the trophies and
+-- the career last played, in turns. Selecting it opens the trophies.
+local CARD_SECONDS = 8
+
+local function cardRow(id, title, value, limit)
+    return { id = id, title = title, lowerValue = value, upperValue = limit, complete = limit > 0 and value >= limit,
+        completeTxt = Menu.text.done, claimable = false, claimTxt = "", rewards = {}, time = "" }
+end
+
+local function trophyCard()
+    local t, state = Menu.text, Menu.state
+    local count = function(name) return tonumber(state[name] or "") or 0 end
+    return t.trophies .. "  " .. count("bronze") + count("silver") + count("gold") .. "/" ..
+        count("bronzes") + count("silvers") + count("golds"),
+        { cardRow(1, t.bronze, count("bronze"), count("bronzes")), cardRow(2, t.silver, count("silver"), count("silvers")),
+          cardRow(3, t.gold, count("gold"), count("golds")) }
+end
+
+local function careerCard(career, loc)
+    local t = Menu.text
+    local upper = function(id) return loc.LocalizeString(id, { case = "upper" }) end
+    local name = function(kind) return string.upper((career[kind .. "_FIRST_NAME"] or "") .. " " .. (career[kind .. "_LAST_NAME"] or "")) end
+    local wins, losses, draws = tonumber(career.WINS) or 0, tonumber(career.LOSSES) or 0, tonumber(career.DRAWS) or 0
+    local rows = { cardRow(1, t.wins .. "  " .. upper(career.WEIGHT_CLASS or ""), wins, wins + losses + draws) }
+    rows[1].complete = false
+    if (career.OPPONENT_LAST_NAME or "") ~= "" then
+        rows[2] = cardRow(2, t.nextFight .. "  " .. name("OPPONENT"), 0, 0)
+    end
+    rows[#rows + 1] = cardRow(3, "UFC " .. tostring(career.EVENT_NUMBER) .. "  " .. upper(career.EVENT_TYPE or ""), 0, 0)
+    return name("FIGHTER") .. "  " .. wins .. "-" .. losses .. "-" .. draws, rows
+end
+
+local function hookHome(class)
+    local publish, select, update = class.publishWidgetData, class.handleSelectTile, class.update
+    local career, shownCareer, elapsed = nil, false, 0
+    local fighter, tries, waited = nil, 0, 0
+
+    -- The career's fighter stands on the home screen in place of the avatar; nothing is saved. The game
+    -- may still be loading the avatar: asked again until it says that this one is there.
+    local function standIn(self, delta)
+        if tries == 0 then return end
+        waited = waited + (tonumber(delta) or 0)
+        if waited < 1.5 then return end
+        waited, tries = 0, tries - 1
+        local fighters = self.api("LoadFighter")
+        if not self.ufc4monsLoaded then
+            self.ufc4monsLoaded = function(id)
+                call("loaded-" .. tostring(id))
+                if tonumber(id) == fighter then tries = 0 end
+            end
+            fighters.RegisterBlueFighterCallback(self.ufc4monsLoaded, function() end)
+        end
+        fighters.LoadBlueFighter(fighter)
+        fighters.LoadRedFighter(fighter)
+    end
+    local finalize = class.finalize
+    class.finalize = function(self, ...)
+        tries = 0
+        if self.ufc4monsLoaded then
+            safely(function() self.api("LoadFighter").UnRegisterBlueFighterCallback(self.ufc4monsLoaded) end)
+            self.ufc4monsLoaded = nil
+        end
+        return finalize(self, ...)
+    end
+
+    class.publishWidgetData = function(self)
+        safely(function()
+            local card = self.mWidgetData.data.challengesData
+            if not card or not (card.isOffline or card.ufc4mons) then return end
+            if not self.ufc4monsAsked then -- every time the page opens
+                self.ufc4monsAsked = true
+                call("state", function(reply) takeState(reply) self.mWidgetData.isDirty = true self:publishWidgetData() end)
+                self.mRequestContext.RequestService("ufc:01.00.00:career:save-load-manager:get-career-save-metadata",
+                    { noInput = {} }, function(ok, out)
+                        safely(function()
+                            for _, one in ipairs(ok and out.CAREER_SAVE_METADATA or {}) do
+                                if one.VALID and (one.IS_LAST_PLAYED or not career) then career = one end
+                            end
+                            fighter = career and tonumber(string.match(career.FIGHTER_IMAGE or "", "^cap_(%d+)$") or "")
+                            tries, waited = fighter and 6 or 0, 0
+                            local name = career and (career.FIGHTER_FIRST_NAME or "") .. (career.FIGHTER_LAST_NAME or "") or ""
+                            call("tag-" .. string.sub(string.gsub(string.lower(name), "[^a-z0-9]", ""), 1, 20))
+                        end)
+                    end)
+            end
+            card.ufc4mons, card.isOffline, card.offlineString = true, false, nil
+            card.remainingTime = 0 -- its timer is always drawn: the spaces push it off the screen
+            if shownCareer and career then
+                card.dailyChallengesText, card.list = careerCard(career, self.loc)
+            else
+                card.dailyChallengesText, card.list = trophyCard()
+            end
+            card.resetText = string.rep(" ", 300)
+        end)
+        return publish(self)
+    end
+    class.update = function(self, delta, ...)
+        safely(function() standIn(self, delta) end)
+        elapsed = elapsed + (tonumber(delta) or 0)
+        if elapsed >= CARD_SECONDS then
+            elapsed = 0
+            if career and self.mWidgetData.data.challengesData then
+                shownCareer = not shownCareer
+                self.mWidgetData.isDirty = true
+                self:publishWidgetData()
+            end
+        end
+        if update then return update(self, delta, ...) end
+    end
+    class.handleSelectTile = function(self, data)
+        local card = self.mWidgetData.data.challengesData
+        if data and data.arubaID == -1 and card and card.ufc4mons then return call("trophies") end
+        return select(self, data)
+    end
+end
+
 -- The classes are made after this file runs; their first use is setmetatable(object, class).
 local hooked = setmetatable({}, { __mode = "k" })
 local setmetatableOriginal = setmetatable
@@ -503,6 +625,8 @@ G.setmetatable = function(object, class)
     if type(class) == "table" then
         if rawget(class, "_initMenuData") and rawget(class, "_selectionMade") then
             if not hooked[class] then hooked[class] = true; safely(function() hookMainMenu(class) end) end
+        elseif rawget(class, "setDisconnectedState") and rawget(class, "getChallengesList") then
+            if not hooked[class] then hooked[class] = true; safely(function() hookHome(class) end) end
         elseif rawget(class, "queueFighterLoad") and rawget(class, "requestLoadFighter") and rawget(class, "loadComplete") then
             if not hooked[class] then hooked[class] = true; safely(function() hookFighterLoad(class) end) end
             local frames = tonumber(Menu.state.selectdelay or "")

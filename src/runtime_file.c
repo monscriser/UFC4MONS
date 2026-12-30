@@ -327,6 +327,7 @@ static int commit_file(const File *f) {
 }
 /* All operations return >=0 or -(host errno); wrappers adapt the convention. */
 static void button_art_open(const char *guest,int host);
+#include "ufc4_tag.c"
 #include "ufc4_menu.c"
 static int64_t do_open(const char *guest,int flags,int mode) {
     if (game_path(guest) && (flags & (3|0x8|0x200|0x400|0x800))) return -EROFS;
@@ -372,6 +373,7 @@ static int64_t do_open(const char *guest,int flags,int mode) {
     snprintf(files[fd].path,sizeof(files[fd].path),"%s",guest);
     ++opens;
     button_art_open(guest,host);
+    ufc4_tag_open(guest,host,s.size);
     pthread_mutex_unlock(&lock);
     if (audio_trace() && strstr(guest,"sound/")) printf("Audio trace: open(%s) -> fd %d, %lld bytes\n",guest,fd,(long long)s.size);
     const char *mod_trace=getenv("BB_MOD_TRACE"), *mod_root=getenv("BB_MODS_DIR");
@@ -490,10 +492,10 @@ static int64_t do_read(int fd,void *buffer,uint64_t size) {
     if (h<0) return -EBADF;
     runtime_memory_note_write((uintptr_t)buffer,size);
     touch_for_write(buffer,size);
-    const int64_t start=button_art_state==1 ? platform_lseek(h,0,SEEK_CUR) : -1;
+    const int64_t start=button_art_state==1 || ufc4_tag.state==1 ? platform_lseek(h,0,SEEK_CUR) : -1;
     ssize_t n=read_retrying(h,buffer,size,0,0);
     if (n<0) { if (audio_trace()) printf("Audio trace: read(fd %d, %llu) failed, errno %d\n",fd,(unsigned long long)size,errno); return -errno; }
-    if (n>0 && start>=0) button_art_patch(fd,buffer,start,n);
+    if (n>0 && start>=0) { button_art_patch(fd,buffer,start,n); ufc4_tag_patch(fd,buffer,start,n); }
     if (n>0) runtime_memory_note_write((uintptr_t)buffer,(uint64_t)n); /* and once the data is there */
     t4_io(fd,"read",buffer,n,1);
     __atomic_add_fetch(&reads,1,__ATOMIC_RELAXED); __atomic_add_fetch(&bytes_read,(uint64_t)n,__ATOMIC_RELAXED);
@@ -506,7 +508,7 @@ static int64_t do_pread(int fd,void *buffer,uint64_t size,int64_t offset) {
     touch_for_write(buffer,size);
     ssize_t n=read_retrying(h,buffer,size,offset,1);
     if (n<0) { if (audio_trace()) printf("Audio trace: pread(fd %d, %llu @%lld) failed, errno %d\n",fd,(unsigned long long)size,(long long)offset,errno); return -errno; }
-    if (n>0) button_art_patch(fd,buffer,offset,n);
+    if (n>0) { button_art_patch(fd,buffer,offset,n); ufc4_tag_patch(fd,buffer,offset,n); }
     if (n>0) runtime_memory_note_write((uintptr_t)buffer,(uint64_t)n); /* and once the data is there */
     t4_io(fd,"pread",buffer,n,1);
     __atomic_add_fetch(&reads,1,__ATOMIC_RELAXED); __atomic_add_fetch(&bytes_read,(uint64_t)n,__ATOMIC_RELAXED);

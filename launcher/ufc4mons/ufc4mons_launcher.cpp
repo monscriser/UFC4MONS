@@ -1596,6 +1596,20 @@ int main(int argc, char** argv) {
                 if (!editor.loaded && !busy) busy = [&] { editor.Load(exe_dir); };
                 rows.push_back({T(Text::CareerSave), !editor.loaded ? "..." : editor.found ? editor.fighter : T(Text::NoCareerSave),
                                 T(Text::CareerSaveDesc), false, [&](int) { editor.loaded = false; }});
+                if (editor.name_done) {
+                    editor.name_done = false;
+                    SaveConfigAtomic(cfg);
+                }
+                const bool typing_name = editor.typing == editor.kPlayerName;
+                rows.push_back({
+                    T(Text::PlayerName),
+                    typing_name ? cfg.player_name + "_" : cfg.player_name.empty() ? "Player 1" : cfg.player_name,
+                    T(Text::PlayerNameDesc),
+                    false, [&, typing_name](int) {
+                        editor.name = &cfg.player_name;
+                        typing_name ? editor.StopTyping(window) : editor.StartTyping(window, editor.kPlayerName);
+                    }
+                });
                 for (int i = 0; i < 2 && editor.found; ++i) {
                     SaveEditor::Field& field = editor.fields[i];
                     const bool typing = editor.typing == i;
@@ -1663,20 +1677,6 @@ int main(int argc, char** argv) {
                                          : cfg.game_dir,
                     T(Text::GameFolderDesc),
                     false, [&](int) { browser.Open(cfg.game_dir); }
-                });
-                if (editor.name_done) {
-                    editor.name_done = false;
-                    SaveConfigAtomic(cfg);
-                }
-                const bool typing_name = editor.typing == editor.kPlayerName;
-                rows.push_back({
-                    T(Text::PlayerName),
-                    typing_name ? cfg.player_name + "_" : cfg.player_name.empty() ? "Player 1" : cfg.player_name,
-                    T(Text::PlayerNameDesc),
-                    false, [&, typing_name](int) {
-                        editor.name = &cfg.player_name;
-                        typing_name ? editor.StopTyping(window) : editor.StartTyping(window, editor.kPlayerName);
-                    }
                 });
                 rows.push_back({
                     T(Text::DlcUnlock),
