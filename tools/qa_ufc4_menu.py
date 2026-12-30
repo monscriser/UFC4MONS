@@ -56,7 +56,7 @@ def main():
     def game():
         """The process that writes runtime.log: the launcher's child."""
         out = subprocess.run(['powershell', '-NoProfile', '-Command',
-                              f'(Get-CimInstance Win32_Process -Filter "ParentProcessId={proc.pid} AND Name LIKE \'sacredfire%\'").ProcessId'],
+                              f'(Get-CimInstance Win32_Process -Filter "ParentProcessId={proc.pid} AND (Name LIKE \'sacredfire%\' OR Name=\'ufc4.exe\')").ProcessId'],
                              capture_output=True, text=True).stdout.split()
         return int(out[0]) if out else 0
     def key(name):
