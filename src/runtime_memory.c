@@ -949,6 +949,41 @@ void runtime_memory_read_backing(uintptr_t address, void *data, uint64_t size) {
     }
     read_unlock();
 }
+/* The next data of direct memory at or after *address (moved there): copies up to size bytes, the end of
+ * its mapping at most, and returns their number; 0: no more. Pages never written stay without memory
+ * (a read through the mapping would give them some). For the search of loaded shaders (vk_recipes.cpp). */
+uint64_t runtime_memory_scan(uintptr_t *address, void *data, uint64_t size) {
+    uint64_t n=0;
+#ifdef _WIN32
+again:
+#endif
+    read_lock();
+    for (size_t i=vma_index(*address); i<vma_count; ++i) {
+        if (vmas[i].kind!=KIND_DIRECT || vmas[i].end<=*address) continue;
+        uintptr_t at=vmas[i].start>*address ? vmas[i].start : *address;
+        const uint64_t phys=vmas[i].phys+(at-vmas[i].start);
+#ifndef _WIN32
+        if (chunk_alloc) break; /* the pool is device memory: slow to read */
+        const off_t first=lseek(pool_fd,(off_t)phys,SEEK_DATA);
+        if (first<0 || (uint64_t)first-phys>=vmas[i].end-at) continue;
+        at+=(uint64_t)first-phys;
+        n=vmas[i].end-at<size ? vmas[i].end-at : size;
+        const ssize_t got=pread(pool_fd,data,n,first);
+        n=got>0 ? (uint64_t)got : 0;
+#else
+        int used;
+        const uintptr_t page=at&~(uintptr_t)4095;
+        const uint64_t run=platform_pages_used(page,(vmas[i].end-page+4095)/4096,&used)*4096-(at-page);
+        if (!used) { *address=at+run; read_unlock(); goto again; }
+        n=run<size ? run : size;
+        memcpy(data,backing_base+phys,n);
+#endif
+        *address=at;
+        break;
+    }
+    read_unlock();
+    return n;
+}
 /* Per-thread cache of recently found regions for the GPU's per-draw queries:
  * entries hold for as long as the table generation they were read at. */
 typedef struct { uint64_t generation; uintptr_t start, end; int kind; } CachedRegion;

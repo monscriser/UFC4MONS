@@ -36,8 +36,12 @@ struct VertexAttribute {
         return static_cast<InstanceIdType>(instance_data);
     }
 
-    constexpr AmdGpu::Buffer GetSharp(const Shader::Info& info) const noexcept {
-        auto buffer = info.ReadUdReg<AmdGpu::Buffer>(sgpr_base, dword_offset);
+    AmdGpu::Buffer ReplayedSharp(const Shader::Replay& replay) const noexcept;
+
+    AmdGpu::Buffer GetSharp(const Shader::Info& info) const noexcept {
+        const auto* replay = info.Replayed();
+        auto buffer = replay ? ReplayedSharp(*replay)
+                             : info.ReadUdReg<AmdGpu::Buffer>(sgpr_base, dword_offset);
         buffer.base_address += inst_offset;
         if (data_format) {
             buffer.data_format = data_format;
@@ -73,3 +77,15 @@ const u32* GetFetchShaderCode(const Info& info, u32 sgpr_base);
 std::optional<FetchShaderData> ParseFetchShader(const Shader::Info& info);
 
 } // namespace Shader::Gcn
+
+namespace Shader {
+
+/// ufc4mons: what the translation of a stage read of the game's memory, recorded (vk_recipes.h).
+struct Replay {
+    HwStage hw_stage{};
+    std::vector<u32> flat;
+    std::optional<Gcn::FetchShaderData> fetch;
+    std::vector<AmdGpu::Buffer> sharps; ///< of the fetch shader's attributes, in their order
+};
+
+} // namespace Shader

@@ -32,6 +32,9 @@ void SetTextPrompt(bool active, const std::string& prompt, const std::string& te
 /// Any thread: queues a 3.5 s non-intrusive local trophy unlock toast (zero input capture).
 void NotifyTrophy(int32_t trophy_id, const char* trophy_file);
 
+/// Any thread: shaders prepared ahead so far, of all there are. The bar shows while the numbers move.
+void ShaderProgress(int done, int total);
+
 /// The trophy list, as on the PS4, over the whole frame until Circle closes it (bbgpu.h).
 void ShowTrophies(const char* trophy_file, const char* const* dates, int count);
 bool TrophiesOpen();

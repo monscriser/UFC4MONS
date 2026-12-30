@@ -606,6 +606,7 @@ inline std::map<std::string, std::string> BuildRuntimeEnv(const Config& cfg,
     if (cfg.measurement_mode && !run_dir.empty()) {
         env["BB_FRAME_STATS"] = "1";
         env["BB_FRAME_LOG"] = (run_dir / "frames.csv").string();
+        env["BB_RECIPES_OUT"] = (run_dir / "recipes.bin").string(); // the shaders this player's game uses, for the package's list
         env["BB_BIG_UPLOAD_LOG"] = "1"; // large allocations and texture uploads (stutters)
         env["BB_GPU_PROFILE"] = "4";    // GPU time per pass for 5 s of every minute
         const auto preset = static_cast<MeasurePreset>(cfg.measure_preset);
@@ -1242,6 +1243,8 @@ inline LaunchResult LaunchRuntimeSync(const Config& cfg, const fs::path& runtime
         env_map["UFC4_UI_DIR"] = (support / "scripts" / "ufc4_ui").string();
         env_map["UFC4_CONFIG"] = ConfigFilePath().string(); // the options changed there
         env_map["UFC4MONS_VERSION"] = PackageVersion(support);
+        if (const fs::path recipes = support / "recipes.bin"; fs::is_regular_file(recipes, ec))
+            env_map["BB_RECIPES"] = recipes.string(); // shaders prepared before their first use (vk_recipes.h)
     }
     if (!run_dir.empty()) {
         std::ofstream ef(run_dir / "effective_env.txt", std::ios::trunc);

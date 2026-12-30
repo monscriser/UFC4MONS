@@ -81,6 +81,10 @@ struct InfoPersistent {
         : hw_stage{hw_stage_}, sw_stage{sw_stage_}, pgm_hash{pgm_hash_} {}
 };
 
+struct Replay;
+std::span<const u32> ReplayFlat(const Replay& replay);
+HwStage ReplayStage(const Replay& replay);
+
 struct Info : InfoPersistent {
     struct AttributeFlags {
         bool Get(IR::Attribute attrib, u32 comp = 0) const {
@@ -207,6 +211,17 @@ struct Info : InfoPersistent {
         return *reinterpret_cast<const T*>(&FlatUserData()[sharp_idx]);
     }
 
+    /// ufc4mons: set while a recipe is built (vk_recipes.h): what this stage reads of the game's memory.
+    static inline thread_local std::span<const Replay* const> replays{};
+    const Replay* Replayed() const noexcept {
+        for (const Replay* replay : replays) {
+            if (ReplayStage(*replay) == hw_stage) {
+                return replay;
+            }
+        }
+        return nullptr;
+    }
+
     template <typename T>
     T ReadUdReg(u32 ptr_index, u32 dword_offset) const noexcept {
         T data;
@@ -243,6 +258,12 @@ struct Info : InfoPersistent {
 
     void RefreshFlatBuf() {
         flattened_ud_buf.resize(srt_info.flattened_bufsize_dw);
+        if (const auto* replay = Replayed()) [[unlikely]] {
+            std::ranges::fill(flattened_ud_buf, 0u);
+            std::memcpy(flattened_ud_buf.data(), ReplayFlat(*replay).data(),
+                        std::min(flattened_ud_buf.size(), ReplayFlat(*replay).size()) * sizeof(u32));
+            return;
+        }
         ASSERT(user_data.size() <= NUM_USER_DATA_REGS);
         std::memcpy(flattened_ud_buf.data(), user_data.data(), user_data.size_bytes());
         if (srt_info.walker_func) {

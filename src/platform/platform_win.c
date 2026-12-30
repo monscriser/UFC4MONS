@@ -17,6 +17,7 @@
 #include <mmsystem.h>
 #include <bcrypt.h>
 #include <tlhelp32.h>
+#include <psapi.h>
 #include <direct.h>
 #include <dirent.h>
 #include <errno.h>
@@ -249,6 +250,16 @@ int platform_pool_protect(uintptr_t address, uint64_t size, int prot) {
     return 0;
 }
 void platform_pool_discard(unsigned char *backing, uint64_t phys, uint64_t size) { memset(backing + phys, 0, size); }
+uint64_t platform_pages_used(uintptr_t address, uint64_t pages, int *used) {
+    PSAPI_WORKING_SET_EX_INFORMATION info[512];
+    uint64_t n = 1;
+    if (pages > 512) pages = 512;
+    for (uint64_t i = 0; i < pages; ++i) info[i].VirtualAddress = (void *)(address + i * 4096);
+    if (!K32QueryWorkingSetEx(GetCurrentProcess(), info, (DWORD)(pages * sizeof(*info)))) { *used = 0; return pages; }
+    *used = info[0].VirtualAttributes.Valid;
+    while (n < pages && (int)info[n].VirtualAttributes.Valid == *used) ++n;
+    return n;
+}
 
 /* ---- threads ---- */
 /* TEB TlsSlots[64] start at gs:0x1480; slots 64+ live in TlsExpansionSlots and cannot be used. */

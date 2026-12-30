@@ -132,6 +132,10 @@ struct PrepWorker {
 struct PreparedDraw;
 
 class PipelineCompiler;
+namespace Recipes {
+struct Recipe;
+class Watcher;
+} // namespace Recipes
 
 /// Window-close checkpoint: the native host terminates without C++ destructors.
 void SaveDriverPipelineCaches();
@@ -236,6 +240,15 @@ private:
     static bool TranslatesAhead();
     PipelineCompiler& Translators();
     void SubmitAhead(const AmdGpu::Regs& regs);
+    /// ufc4mons: pipelines built from recipes before their first draw (vk_recipes.h).
+    void StartRecipes();
+    void BuildRecipe(const Recipes::Recipe& recipe);
+    std::atomic<u32> recipes_built{0}, recipes_failed{0};
+    std::atomic<u64> recipes_ns{0};
+    std::atomic<u32> recipes_given{0};
+    u32 recipes_total = 0; ///< shown on the screen; 0 once that is over
+    std::mutex recipes_mutex;
+    std::vector<u64> recipes_done; ///< not in the file beside the driver's cache yet
     struct AheadJob;
     std::unordered_set<u64> early_compute, early_draws; ///< scanner thread only
     std::mutex early_mutex; ///< early, early_requested, translators
@@ -299,6 +312,8 @@ private:
     void CompileDeferred(Pipeline& target, Build build);
     std::unique_ptr<PipelineCompiler> compiler; ///< last: its threads are joined first
     std::unique_ptr<PipelineCompiler> translators;
+    std::unique_ptr<PipelineCompiler> recipe_builders;
+    std::unique_ptr<Recipes::Watcher> recipe_watcher; ///< after the builders: stops first
 };
 
 } // namespace Vulkan

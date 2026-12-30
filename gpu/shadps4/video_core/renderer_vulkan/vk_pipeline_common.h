@@ -46,6 +46,9 @@ public:
         return *pipeline;
     }
 
+    /// ufc4mons: its recipe is in this session's list (vk_recipes.h; GPU thread).
+    mutable bool recorded = false;
+
     vk::PipelineLayout GetLayout() const noexcept {
         return *pipeline_layout;
     }

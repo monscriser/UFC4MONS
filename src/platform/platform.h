@@ -78,6 +78,9 @@ int platform_pool_unmap(uintptr_t address, uint64_t size);
 int platform_pool_protect(uintptr_t address, uint64_t size, int prot);
 /* Released pool pages read as zero again (the memfd punches a hole; the section is cleared). */
 void platform_pool_discard(unsigned char *backing, uint64_t phys, uint64_t size);
+/* Of the pages at a page-aligned address (512 at most): how many from the first on are in memory, or, with
+ * *used 0, how many are not. */
+uint64_t platform_pages_used(uintptr_t address, uint64_t pages, int *used);
 #endif
 
 /* ---- threads ---- */

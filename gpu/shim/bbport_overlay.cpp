@@ -307,6 +307,58 @@ static void DrawTrophyToast(vk::Extent2D extent) {
     dl->AddText(font, line, ImVec2(a.x + text_x + 38.0f * sc, a.y + 60.0f * sc), alpha(255, 255, 255, 1), name);
 }
 
+// The first time the game runs on this computer: shaders are prepared while it loads.
+static std::atomic<int> shaders_done{0}, shaders_total{0};
+static std::atomic<int64_t> shaders_until{0}; ///< steady clock, ms
+
+static int64_t NowMs() {
+    using namespace std::chrono;
+    return duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
+}
+
+void ShaderProgress(int done, int total) {
+    shaders_done = done;
+    shaders_total = total;
+    shaders_until = NowMs() + (done == 0 ? 8000 : 2500);
+}
+
+static bool ShaderProgressActive() {
+    return shaders_total > 0 && NowMs() < shaders_until;
+}
+
+static void DrawShaderProgress(vk::Extent2D extent) {
+    const int total = shaders_total, done = std::min(shaders_done.load(), total);
+    const float left = float(shaders_until - NowMs()) / 1000.0f;
+    if (total <= 0 || left <= 0.0f) {
+        return;
+    }
+    const float ease = std::min(left / 0.4f, 1.0f);
+    const auto alpha = [&](int r, int g, int b, float a) { return IM_COL32(r, g, b, int(a * ease * 255.0f)); };
+    const char* env = std::getenv("BB_LANGUAGE");
+    const int code = env ? std::atoi(env) : 1; // SCE_SYSTEM_PARAM_LANG
+    const int lang = code == 7 || code == 17 ? 0 : code == 3 || code == 20 ? 2 : 1;
+    static constexpr const char* kTitle[] = {"Pré-compilando shaders (só na primeira vez)",
+                                             "Precompiling shaders (first time only)",
+                                             "Precompilando shaders (solo la primera vez)"};
+    static constexpr const char* kReady[] = {"Shaders prontos", "Shaders ready", "Shaders listos"};
+    char count[32];
+    std::snprintf(count, sizeof(count), "%d / %d", done, total);
+    const float sc = float(extent.height) / 1080.0f, line = 25.0f * sc, pad = 22.0f * sc;
+    ImFont* font = toast_font ? toast_font : ImGui::GetFont();
+    const float width = 640.0f * sc, height = 88.0f * sc;
+    const ImVec2 a((float(extent.width) - width) * 0.5f, float(extent.height) - height - 48.0f * sc);
+    const ImVec2 b(a.x + width, a.y + height);
+    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    dl->AddRectFilled(a, b, alpha(16, 20, 30, 0.88f), 5.0f * sc);
+    dl->AddText(font, line, ImVec2(a.x + pad, a.y + 16.0f * sc), alpha(255, 255, 255, 1),
+                done == total ? kReady[lang] : kTitle[lang]);
+    const float w = font->CalcTextSizeA(line, FLT_MAX, 0.0f, count).x;
+    dl->AddText(font, line, ImVec2(b.x - pad - w, a.y + 16.0f * sc), alpha(206, 255, 0, 1), count);
+    const ImVec2 ta(a.x + pad, b.y - 26.0f * sc), tb(b.x - pad, b.y - 18.0f * sc);
+    dl->AddRectFilled(ta, tb, alpha(255, 255, 255, 0.18f), 4.0f * sc);
+    dl->AddRectFilled(ta, ImVec2(ta.x + (tb.x - ta.x) * float(done) / float(total), tb.y), alpha(206, 255, 0, 1), 4.0f * sc);
+}
+
 static SDL_Surface* LoadTrophyPicture(const char* trophy_file, int id) {
     const auto png = ufc4::ReadTrophyIcon(trophy_file ? trophy_file : "", id);
     if (png.empty()) return nullptr;
@@ -511,7 +563,8 @@ void NotifyTrophy(int32_t trophy_id, const char* trophy_file) {
 
 bool Visible() {
     return initialized &&
-           (prompt_active || BbSettings::Get().show_fps || TrophyToastActive() || TrophiesOpen());
+           (prompt_active || BbSettings::Get().show_fps || TrophyToastActive() || TrophiesOpen() ||
+            ShaderProgressActive());
 }
 
 bool CapturesInput() {
@@ -553,6 +606,7 @@ void Render(vk::CommandBuffer cmdbuf, vk::ImageView view, vk::Extent2D extent) {
     }
     DrawTrophyList(extent, io.DeltaTime);
     DrawTrophyToast(extent);
+    DrawShaderProgress(extent);
     ImGui::Render();
 
     const vk::RenderingAttachmentInfo attachment{

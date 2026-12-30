@@ -38,8 +38,10 @@
 #include "video_core/renderer_vulkan/vk_driver_cache_blob.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
 #include "video_core/renderer_vulkan/vk_pipeline_serialization.h"
+#include "video_core/renderer_vulkan/vk_recipes.h"
 #include "video_core/renderer_vulkan/vk_scheduler.h"
 #include "video_core/renderer_vulkan/vk_shader_util.h"
+#include "bbport_overlay.h"
 #include "bbport_toggles.h"
 
 extern thread_local bool bb_assert_recovers; // shim/common/assert.cpp
@@ -619,6 +621,39 @@ PipelineCache::PipelineCache(const Instance& instance_, Scheduler& scheduler_,
     };
     CreateDriverCache();
     WarmUp();
+    StartRecipes();
+}
+
+void PipelineCache::StartRecipes() {
+    if (!TranslatesAhead()) {
+        return;
+    }
+    std::unordered_set<u64> known;
+    for (const auto& [hash, _] : program_cache) {
+        known.insert(hash);
+    }
+    Recipes::RecordKnown(known);
+    std::unordered_set<u64> built;
+    if (!driver_cache_path.empty() && std::filesystem::exists(driver_cache_path)) {
+        const Common::FS::IOFile file{std::filesystem::path{driver_cache_path} += ".recipes",
+                                      Common::FS::FileAccessMode::Read};
+        for (u64 id; file.IsOpen() && file.Read(id);) {
+            built.insert(id);
+        }
+    }
+    recipe_watcher = std::make_unique<Recipes::Watcher>(known, built, [this](u32 total) {
+        if (total >= 20) { // a few left over are not worth a message
+            recipes_total = total;
+            BbOverlay::ShaderProgress(0, int(total));
+        }
+    }, [this](std::shared_ptr<const Recipes::Recipe> recipe) {
+        if (!recipe_builders) {
+            recipe_builders = std::make_unique<PipelineCompiler>(
+                std::clamp(std::thread::hardware_concurrency() / 4, 1u, 4u));
+        }
+        ++recipes_given;
+        recipe_builders->Submit([this, recipe = std::move(recipe)] { BuildRecipe(*recipe); });
+    });
 }
 
 struct PipelineCache::PendingPipeline {
@@ -631,6 +666,8 @@ struct PipelineCache::PendingPipeline {
 };
 
 PipelineCache::~PipelineCache() {
+    recipe_watcher.reset();
+    recipe_builders.reset();
     translators.reset();
     compiler.reset();
     warmup_compiler.reset();
@@ -935,6 +972,98 @@ void PipelineCache::SubmitAhead(const AmdGpu::Regs& regs) {
     });
 }
 
+/// A builder's job: the state of the recipe through the path of a draw, then the driver's work, whose
+/// result stays in its pipeline cache.
+void PipelineCache::BuildRecipe(const Recipes::Recipe& recipe) {
+    const auto start = std::chrono::steady_clock::now();
+    const auto job = std::make_unique<AheadJob>();
+    job->sel.regs = &job->regs;
+    job->sel.worker = &job->worker;
+    job->worker.pools = &JobPools();
+    boost::container::static_vector<const Shader::Replay*, MaxShaderStages> replays;
+    for (const auto& stage : recipe.stages) {
+        replays.push_back(&stage.replay);
+    }
+    Shader::Info::replays = {replays.data(), replays.size()};
+    SCOPE_EXIT {
+        Shader::Info::replays = {};
+        recipes_ns += u64(std::chrono::nanoseconds(std::chrono::steady_clock::now() - start).count());
+    };
+    bool built = false;
+    size_t key_hash = 0; // BB_RECIPES_LOG=1: which recipes give the same pipeline (tools/ufc4_recipes.py --same)
+    if (recipe.compute) {
+        AmdGpu::ComputeProgram program;
+        std::memcpy(&program, recipe.program.data(), sizeof(program));
+        program.address = std::bit_cast<u64>(recipe.stages[0].code.get()) >> 8;
+        job->worker.cs = &program;
+        Shader::Backend::Bindings binding{};
+        ComputePipelineKey key{};
+        const Shader::Info* info{};
+        vk::ShaderModule module{};
+        std::optional<Shader::Gcn::FetchShaderData> fetch;
+        std::tie(info, module, fetch, key.value) = GetProgram(job->sel, HwStage::Compute, SwStage::Compute,
+                                                              AmdGpu::GetParams(program), binding);
+        if (info && module && !job->worker.failed) {
+            key_hash = std::hash<ComputePipelineKey>{}(key);
+            job->sel.modules[0] = module;
+            ComputePipeline::SerializationSupport sdata{};
+            const ComputePipeline pipeline{instance, scheduler, desc_heap, profile, *pipeline_cache,
+                                           key, *info, module, sdata, false, PipelineBuild{}};
+            built = true;
+        }
+    } else {
+        for (const auto& [first, words] : recipe.regs) {
+            std::ranges::copy(words, job->regs.reg_array.begin() + first);
+        }
+        for (const auto& stage : recipe.stages) {
+            auto* program = const_cast<AmdGpu::ShaderProgram*>(job->regs.ProgramForStage(u32(stage.replay.hw_stage)));
+            if (!program) {
+                return;
+            }
+            program->address = std::bit_cast<u64>(stage.code.get()) >> 8;
+        }
+        if (PrepareGraphicsPipeline(job->sel)) {
+            key_hash = std::hash<GraphicsPipelineKey>{}(job->sel.graphics_key);
+            GraphicsPipeline::SerializationSupport sdata{};
+            const GraphicsPipeline pipeline{instance, scheduler, desc_heap, profile, job->sel.graphics_key,
+                                            *pipeline_cache, job->sel.infos, job->sel.runtime_infos,
+                                            job->sel.fetch_shader, job->sel.modules, sdata, false,
+                                            PipelineBuild{}};
+            built = true;
+        }
+    }
+    static const bool log = std::getenv("BB_RECIPES_LOG") != nullptr;
+    if (log && built) {
+        // The key of a job names every variant of a shader as its first: the module tells them apart.
+        for (const auto module : job->sel.modules) {
+            key_hash = HashCombine(u64(key_hash), std::bit_cast<u64>(static_cast<VkShaderModule>(module)));
+        }
+        std::printf("[recipe] %u %016llx\n", recipe.index, static_cast<unsigned long long>(key_hash));
+    }
+    std::scoped_lock lk{recipes_mutex};
+    ++(built ? recipes_built : recipes_failed);
+    recipes_done.push_back(recipe.id);
+    const u32 done = recipes_built + recipes_failed;
+    // The few that come later (a mode's own) do not bring the message back.
+    const bool over = done == recipes_given && done >= recipes_total * 9 / 10;
+    if (recipes_total) {
+        BbOverlay::ShaderProgress(int(over ? recipes_total : done), int(recipes_total));
+        recipes_total = over ? 0 : recipes_total;
+    }
+    if (done == recipes_given) { // all that is in memory by now
+        SaveDriverCache();
+        if (!driver_cache_path.empty()) {
+            const Common::FS::IOFile file{std::filesystem::path{driver_cache_path} += ".recipes",
+                                          Common::FS::FileAccessMode::Append};
+            if (file.IsOpen() && file.Write(recipes_done) == recipes_done.size()) {
+                recipes_done.clear();
+            }
+        }
+        std::printf("GPU: recipes: %u pipelines built ahead, %u not possible, %.0f ms of work\n",
+                    recipes_built.load(), recipes_failed.load(), recipes_ns / 1e6);
+    }
+}
+
 bool PipelineCache::PrepareGraphicsPipeline(PipelineSelection& worker_sel) {
     // Tessellation stages read constant buffers from memory at selection time: not prepared.
     if (worker_sel.regs->stage_enable.hs_en) {
@@ -979,7 +1108,10 @@ const GraphicsPipeline* PipelineCache::TryPreparedPipeline(const PreparedDraw& p
         }
     }
     const auto it = graphics_pipelines.find(prepared.key);
-    return it != graphics_pipelines.end() ? it->second.get() : nullptr;
+    if (it == graphics_pipelines.end() || (Recipes::Recording() && !it->second->recorded)) {
+        return nullptr; // the regular path writes its recipe
+    }
+    return it->second.get();
 }
 
 namespace {
@@ -1175,6 +1307,9 @@ const GraphicsPipeline* PipelineCache::GetGraphicsPipeline(const DrawIndirectPar
         return nullptr;
     }
     if (const auto found = graphics_pipelines.find(sel.graphics_key); found != graphics_pipelines.end()) {
+        if (Recipes::Recording() && !std::exchange(found->second->recorded, true)) {
+            Recipes::RecordGraphics(liverpool->regs, sel.infos, sel.fetch_shader);
+        }
         return found->second.get();
     }
     // bbport BB_ASYNC_PIPELINES: being compiled on a worker, or to be.
@@ -1428,6 +1563,9 @@ const ComputePipeline* PipelineCache::GetComputePipeline() {
             auto& m = sel.modules[0];
             module_related_pipelines[m].emplace_back(compute_key);
         }
+    }
+    if (Recipes::Recording() && !std::exchange(it->second->recorded, true)) {
+        Recipes::RecordCompute(liverpool->GetCsRegs(), *sel.infos[0]);
     }
     return it->second.get();
 }

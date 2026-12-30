@@ -5,11 +5,17 @@
  * text takes the place of "No challenges available.", which the menu no longer shows. The game's file
  * is only read: what the game gets from it is changed in memory. The name comes from the career save at the
  * start, so that the first home screen has it (a card already drawn keeps its text), and later from the menu
- * (tag-<letters>, ufc4_menu.c); it is kept in user/ufc4mons_tag.txt, for a save this does not find. */
+ * (tag-<letters>, ufc4_menu.c); it is kept in user/ufc4mons_tag.txt, for a save this does not find.
+ * Two texts of the start about servers this port does not use become one space
+ * (without letters the game stops). */
 #include <sys/stat.h>
 #define UFC4_TAG_HASH 0x556c210eu   /* TXT_GPP_OFFLINE */
 #define UFC4_TAG_SPARE 0xccaecbdbu  /* TXT_CHALLENGE_UNAVAILABLE */
+static const uint32_t ufc4_tag_quiet[]={0x4e6bb571u,  /* TXT_CHECKING_ROSTER_BODY */
+                                        0xd4c85dc8u}; /* TXT_CHECKING_DLC_BODY */
 static struct {
+    unsigned quiet[2],blank_size; /* the places of those; one space */
+    unsigned char blank[8];
     int state; /* 0 not looked at, 1 ready, -1 another file */
     char path[256];
     unsigned char tree[1024], place[4], text[64];
@@ -95,12 +101,18 @@ static void ufc4_tag_open(const char *guest,int host,int64_t size) {
             const unsigned char *r=table+i*16;
             const uint32_t hash=ufc4_tag_u32(r+4);
             if (hash==UFC4_TAG_HASH) { ufc4_tag.own=ufc4_tag_u32(r); ufc4_tag.record=(int64_t)sizeof(head)+i*16; }
+            for (int q=0;q<2;++q) if (hash==ufc4_tag_quiet[q]) ufc4_tag.quiet[q]=ufc4_tag_u32(r);
             if (hash==UFC4_TAG_SPARE) { ufc4_tag.spare=ufc4_tag_u32(r); ufc4_tag.room=ufc4_tag_u32(r+8)-ufc4_tag.spare; }
         }
         if (ufc4_tag.record && ufc4_tag.spare && ufc4_tag.room>2 && ufc4_tag.room<=sizeof(ufc4_tag.text) &&
             ufc4_tag.heap+ufc4_tag.spare+ufc4_tag.room<=size &&
             platform_pread(host,ufc4_tag.tree,sizeof(ufc4_tag.tree),ufc4_tag.heap)==sizeof(ufc4_tag.tree)) {
-            char path[1200],name[32]="";
+            char path[1200],name[32]="",bits[32];
+            if (ufc4_tag_code(0,' ',bits,0)) {
+                ufc4_tag.blank[1]=1;
+                for (const char *b=bits;*b;++b) if (*b=='1') ufc4_tag.blank[2+(b-bits)/8]|=(unsigned char)(128>>(b-bits)%8);
+                ufc4_tag.blank_size=2+(unsigned)(strlen(bits)+7)/8;
+            }
             ufc4_tag_career(name,21); /* 20 letters, as the menu */
             snprintf(path,sizeof(path),"%s/ufc4mons_tag.txt",user_root);
             FILE *f=*name ? NULL : fopen(path,"rb");
@@ -127,6 +139,8 @@ static void ufc4_tag_patch(int fd,void *buffer,int64_t offset,int64_t size) {
     if (!f || strcmp(f->path,ufc4_tag.path)) return;
     unsigned char *p=ufc4_tag_copy(buffer,offset,size,ufc4_tag.record,ufc4_tag.place,4);
     if (p) ufc4_tag.seen_record=p;
+    for (int q=0;q<2;++q) if (ufc4_tag.quiet[q])
+        ufc4_tag_copy(buffer,offset,size,ufc4_tag.heap+ufc4_tag.quiet[q],ufc4_tag.blank,ufc4_tag.blank_size);
     if (!ufc4_tag.size) {
         const int64_t at=ufc4_tag.heap+ufc4_tag.spare;
         if (at>=offset && at+ufc4_tag.room<=offset+size) ufc4_tag.seen_text=(unsigned char *)buffer+(at-offset);

@@ -70,6 +70,7 @@ def shared_data(data):
     aerolib = ROOT / 'share/aerolib.inl'
     shutil.copyfile(aerolib if aerolib.is_file() else WIN / 'downloads/aerolib.inl', data / 'share/aerolib.inl')
     shutil.copytree(ROOT / 'launcher/ufc4mons/assets', data / 'assets')
+    shutil.copyfile(ROOT / 'launcher/ufc4mons/recipes.bin', data / 'recipes.bin') # tools/ufc4_recipes.py
 
     licences = data / 'licenses'
     licences.mkdir()

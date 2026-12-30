@@ -51,9 +51,24 @@ const u32* GetFetchShaderCode(const Info& info, u32 sgpr_base) {
 
 extern "C" void runtime_memory_read_backing(uintptr_t address, void* data, uint64_t size);
 
+AmdGpu::Buffer VertexAttribute::ReplayedSharp(const Shader::Replay& replay) const noexcept {
+    if (replay.fetch) {
+        for (size_t i = 0; i < replay.sharps.size(); ++i) {
+            const auto& a = replay.fetch->attributes[i];
+            if (a.sgpr_base == sgpr_base && a.dword_offset == dword_offset) {
+                return replay.sharps[i];
+            }
+        }
+    }
+    return {};
+}
+
 std::optional<FetchShaderData> ParseFetchShader(const Shader::Info& info) {
     if (!info.has_fetch_shader) {
         return std::nullopt;
+    }
+    if (const auto* replay = info.Replayed()) {
+        return replay->fetch;
     }
 
     const auto* code = GetFetchShaderCode(info, info.fetch_shader_sgpr_base);
@@ -146,3 +161,12 @@ std::optional<FetchShaderData> ParseFetchShader(const Shader::Info& info) {
 }
 
 } // namespace Shader::Gcn
+
+namespace Shader {
+std::span<const u32> ReplayFlat(const Replay& replay) {
+    return replay.flat;
+}
+HwStage ReplayStage(const Replay& replay) {
+    return replay.hw_stage;
+}
+} // namespace Shader
