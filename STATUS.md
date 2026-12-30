@@ -3,6 +3,7 @@
 ## Build 129 entregue; opções das referências fechadas (30/12/2026, noite)
 
 - **Pacotes do build 129 (`53f9cb9`):** `out/linux/UFC4MONS.AppImage` (PGO, medição marcada, enviado) `b1ac7c7b2b82df1bb46a14877a904c022d54f32fbbf7cde38c0a11694713c83b`; `dist/UFC4MONS-Windows-x64.zip` `f6a0024758a3533d8fa7aa34cf5da2bcaf65ef2307764cc14287f512958d121a`.
+- **AppImage normal (enviado):** `out/linux/normal/UFC4MONS-normal.AppImage` `50a46de4b36b42a2179ddaefa9f602706fe9e5c4b344ec9411fc9889d2ecf740`; o de medição sem a marca `measurement-build`, única diferença entre os dois. Registros desmarcados, 15 telas.
 - **AppImage conferido:** soma, autoteste, biblioteca C++ própria, 681 receitas, caixinha nos 5 casos, resolução da cena trocada por controle virtual (540p, 720p, 900p, 1080p, 4K vistas) e salva. O jogo não foi executado nele (regra do WSL).
 - **ZIP conferido:** íntegro, sem arquivo do jogo; jogo aberto pelo `launcher.exe --play` do pacote. **Caixinha desmarcada:** nenhuma pasta de medição, só `runtime.log` (substituído a cada abertura). **Marcada:** pasta com `frames.csv`, `recipes.bin`, `runtime.log`, `summary.json`, `effective_env.txt`. O replay em `user/temp0` é do próprio jogo.
 - **Controle no launcher:** sem defeito. No `--pad` o primeiro botão se perde quando o controle virtual acaba de ser ligado; começar a lista com um botão neutro (`x`).
