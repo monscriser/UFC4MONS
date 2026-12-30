@@ -71,7 +71,7 @@ if [[ $stage == all || $stage == --build ]]; then
     # shellcheck disable=SC2046
     quiet "$out/game.log" "$CC" -std=c11 -O2 ${march:+-march=$march} -g -Wall -Wextra -Werror -pthread -no-pie -I. -Isrc $(pkg-config --cflags vulkan sdl3) \
         src/probe.c src/runtime*.c src/platform/platform_posix.c src/vulkan_smoke.c "$out/libatrac9.a" -L"$work/gpu" -lbbgpu -Wl,-rpath,'$ORIGIN/gpu:$ORIGIN/../lib' -rdynamic \
-        -L"$prefix/lib" -lZydis -lZycore $(pkg-config --libs vulkan sdl3) -lm -o "$out/sacredfire-game"
+        -L"$prefix/lib" -lZydis -lZycore $(pkg-config --libs vulkan sdl3) -lm -Wl,-rpath-link,"$(dirname "$("$CXX" -print-file-name=libstdc++.so.6)")" -o "$out/sacredfire-game"
     if [[ $work != "$out" ]]; then mkdir -p "$out/gpu"; cp "$work"/gpu/{libbbgpu.so,ufc4mons-launcher} "$out/gpu/"; cp -L "$prefix/lib/libSDL3.so.0" "$out/"; fi
     echo "build: $out/sacredfire-game, gpu/libbbgpu.so, gpu/ufc4mons-launcher ($("$CXX" -dumpfullversion), ${march:-x86-64})"
 fi
@@ -96,18 +96,28 @@ P
     symbols=$out/symbols/$(git rev-parse --short HEAD); mkdir -p "$symbols"; cp "$app"/usr/bin/{sacredfire-game,gpu/libbbgpu.so} "$symbols/"
     strip --strip-debug "$app"/usr/bin/{sacredfire-game,ufc4mons-launcher,gpu/libbbgpu.so}
     cp -L "$([[ -e $out/libSDL3.so.0 ]] && echo "$out" || echo "$prefix/lib")/libSDL3.so.0" "$app/usr/lib/"
+    # The compiler's C++ library, for systems whose own is older. A newer system's is never replaced: its
+    # graphics driver needs it.
+    install -Dm644 "$(readlink -f "$("$CXX" -print-file-name=libstdc++.so.6)")" "$app/usr/lib/c++/libstdc++.so.6"
+    strip --strip-debug "$app/usr/lib/c++/libstdc++.so.6"
+    needs=$(objdump -T "$app"/usr/bin/{sacredfire-game,ufc4mons-launcher,gpu/libbbgpu.so} | grep -oE 'GLIBCXX_[0-9.]+' | sort -uV | tail -1)
     # The launcher's data: the same files as the Windows package's.
     python3 tools/package_ufc4mons_windows.py --data "$data"
+    for f in /usr/share/doc/gcc-*-base/copyright /usr/share/common-licenses/GPL-3 /usr/share/licenses/gcc-libs/RUNTIME.LIBRARY.EXCEPTION; do # Debian's; Arch's
+        [[ -f $f ]] && cp "$f" "$data/licenses/libstdc++-$(basename "$f").txt"
+    done
     find "$app" -name '__pycache__' -prune -exec rm -rf {} +
     cp launcher/ufc4mons/assets/cover_icon.png "$app/ufc4mons.png"; ln -s ufc4mons.png "$app/.DirIcon"
     cat > "$app/AppRun" <<'R'
 #!/usr/bin/env bash
 set -euo pipefail
 HERE="$(dirname "$(readlink -f "$0")")"
+own=$(PATH=$PATH:/usr/sbin:/sbin ldconfig -p 2>/dev/null | awk '/libstdc\+\+\.so\.6 .*x86-64/ && !n++ {print $NF}') || true
+[[ -n $own ]] && grep -aqwF @NEEDS@ "$own" || LD_LIBRARY_PATH="$HERE/usr/lib/c++${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 export LD_LIBRARY_PATH="$HERE/usr/lib:$HERE/usr/bin/gpu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 exec "$HERE/usr/bin/ufc4mons-launcher" "$@"
 R
-    chmod 755 "$app/AppRun"
+    sed -i "s/@NEEDS@/$needs/" "$app/AppRun"; chmod 755 "$app/AppRun"
     cp recomplauncher.json "$app/" # RecompLauncher reads it there
     printf '[Desktop Entry]\nType=Application\nName=UFC4MONS\nComment=EA SPORTS UFC 4 Native Linux Runtime & Launcher\nExec=ufc4mons-launcher\nIcon=ufc4mons\nCategories=Game;\nTerminal=false\n' > "$app/UFC4MONS.desktop"
     git rev-parse --short HEAD > "$data/VERSION"
