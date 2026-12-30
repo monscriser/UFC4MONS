@@ -7,6 +7,7 @@
 
 #include <cctype>
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -87,7 +88,7 @@ struct Config {
     bool driver_pipeline_cache = true;// BB_DRIVER_PIPELINE_CACHE=1 (GNSB UFC-90)
     bool parallel_warmup = true;      // BB_PARALLEL_WARMUP=1 (GNSB UFC-90)
     bool radv_dcc_opt = true;         // BB_RADV_DCC_OPT=1 + RADV_PERFTEST=dccmsaa (+6.3% 1% low, -1.32 ms P99)
-    int scene_1080p = 1;              // the 3D scene: 0 1600x900 (base PS4), 1 1920x1080 (BB_NEO=1), 2 2560x1440, 3 3840x2160
+    int scene_1080p = 1;              // the 3D scene: 0 1600x900 (base PS4), 1 1920x1080 (BB_NEO=1), 2 2560x1440, 3 3840x2160, 4 1280x720, 5 960x540
     bool fused_mad = true;            // BB_FUSED_MAD=1: one instruction per GCN mad in pixel/compute shaders
     bool wave32_gfx = false;          // BB_WAVE32_GFX=1 (RDNA3 opt-in, best P99)
     bool early_z_5264 = false;        // BB_BP5264=1 (shadPS4 #5264 opt-in)
@@ -453,7 +454,7 @@ inline Config LoadSavedConfig() {
         else if (k == "driver_pipeline_cache") cfg.driver_pipeline_cache = as_int(1) != 0;
         else if (k == "parallel_warmup") cfg.parallel_warmup = as_int(1) != 0;
         else if (k == "radv_dcc_opt") cfg.radv_dcc_opt = as_int(1) != 0;
-        else if (k == "scene_1080p") cfg.scene_1080p = std::clamp(as_int(1), 0, 3);
+        else if (k == "scene_1080p") cfg.scene_1080p = std::clamp(as_int(1), 0, 5);
         else if (k == "fused_mad") cfg.fused_mad = as_int(1) != 0;
         else if (k == "wave32_gfx") cfg.wave32_gfx = as_int(0) != 0;
         else if (k == "early_z_5264") cfg.early_z_5264 = as_int(0) != 0;
@@ -532,7 +533,7 @@ inline std::map<std::string, std::string> BuildRuntimeEnv(const Config& cfg,
     env["BB_USER_DIR"] = user_dir.string();
     env["BB_GPU_USER_DIR"] = user_dir.string();
     env["BB_NEO"] = cfg.scene_1080p ? "1" : "0";
-    if (cfg.scene_1080p > 1) env["UFC4_SCENE_HEIGHT"] = cfg.scene_1080p == 2 ? "1440" : "2160"; // src/ufc4_graphics.c
+    if (cfg.scene_1080p > 1) env["UFC4_SCENE_HEIGHT"] = std::array{"1440", "2160", "720", "540"}[cfg.scene_1080p - 2]; // src/ufc4_graphics.c
     env["BB_FUSED_MAD"] = cfg.fused_mad ? "1" : "0";
     env["BB_HEAP_HOOKS"] = "0";
     env["BB_HEAP_SITES"] = "0";

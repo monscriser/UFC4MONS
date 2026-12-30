@@ -25,7 +25,7 @@ enum { UFC4_MENU_OPTIONS=sizeof(ufc4_menu_options)/sizeof(ufc4_menu_options[0]),
  * in use here. evo and money are written only when they differ from the save's. */
 static int ufc4_menu_undo;
 static int ufc4_menu_output=-1,ufc4_menu_lang=-1,ufc4_menu_started_output,ufc4_menu_started_lang;
-static int ufc4_menu_scene,ufc4_menu_started_scene; /* scene_1080p of the launcher: 0 900p, 1 1080p, 2 1440p, 3 4K */
+static int ufc4_menu_scene,ufc4_menu_started_scene; /* scene_1080p of the launcher: 0 900p, 1 1080p, 2 1440p, 3 4K, 4 720p, 5 540p */
 static void ufc4_menu_load(void) {
     if (ufc4_menu_output>=0) return;
     for (int i=0;i<UFC4_MENU_OPTIONS;++i) {
@@ -34,7 +34,8 @@ static void ufc4_menu_load(void) {
         o->started=o->value=!v || !*v ? o->missing : !strcmp(v,"xbox") || atoi(v)!=0;
     }
     const char *neo=getenv("BB_NEO"),*scene=getenv("UFC4_SCENE_HEIGHT");
-    ufc4_menu_started_scene=ufc4_menu_scene=!neo || atoi(neo)!=1 ? 0 : !scene ? 1 : atoi(scene)==2160 ? 3 : atoi(scene)==1440 ? 2 : 1;
+    ufc4_menu_started_scene=ufc4_menu_scene=!neo || atoi(neo)!=1 ? 0 : !scene ? 1 :
+        atoi(scene)==2160 ? 3 : atoi(scene)==1440 ? 2 : atoi(scene)==720 ? 4 : atoi(scene)==540 ? 5 : 1;
     const char *h=getenv("BB_INTERNAL_HEIGHT"),*l=getenv("BB_LANGUAGE");
     ufc4_menu_started_output=ufc4_menu_output=h && atoi(h)==720 ? 720 : 1080;
     const int n=l ? atoi(l) : 1;
@@ -80,7 +81,10 @@ static void ufc4_menu_next(const char *name,int step) {
         ufc4_menu_write("internal_width",value==1080 ? 1920 : 1280);
         ufc4_menu_write("internal_height",value);
     } else if (value<0 && !strcmp(name,"scene")) {
-        value=ufc4_menu_scene=(ufc4_menu_scene+step+4)%4;
+        static const int order[6]={5,4,0,1,2,3}; /* 540p, 720p, 900p, 1080p, 1440p, 4K */
+        int at=0;
+        while (order[at]!=ufc4_menu_scene) ++at;
+        value=ufc4_menu_scene=order[(at+step+6)%6];
         ufc4_menu_write("scene_1080p",value);
     } else if (value<0 && !strcmp(name,"lang")) {
         value=ufc4_menu_lang=(ufc4_menu_lang+step+3)%3;

@@ -155,7 +155,7 @@ inline const LanguageInfo& ResolveLanguage(int language) {
     X(SceneResolution, "Resolução da cena 3D", "3D scene resolution", "Resolución de la escena 3D") \
     X(Scene1080, "1920x1080 (PS4 Pro)", "1920x1080 (PS4 Pro)", "1920x1080 (PS4 Pro)") \
     X(Scene900, "1600x900 (PS4 base)", "1600x900 (base PS4)", "1600x900 (PS4 base)") \
-    X(SceneResolutionDesc, "1080p é o recomendado. 900p, como no PS4 base, rende mais FPS; 1440p e 4K são mais nítidos e pesam muito na GPU.", "1080p is recommended. 900p, as on a base PS4, gives more FPS; 1440p and 4K are sharper and much heavier for the GPU.", "1080p es lo recomendado. 900p, como en la PS4 base, da más FPS; 1440p y 4K son más nítidos y pesan mucho en la GPU.") \
+    X(SceneResolutionDesc, "1080p é o recomendado. 900p (PS4 base), 720p e 540p rendem mais FPS com menos nitidez; 1440p e 4K são mais nítidos e pesam muito na GPU.", "1080p is recommended. 900p (base PS4), 720p and 540p give more FPS and a softer picture; 1440p and 4K are sharper and much heavier for the GPU.", "1080p es lo recomendado. 900p (PS4 base), 720p y 540p dan más FPS con menos nitidez; 1440p y 4K son más nítidos y pesan mucho en la GPU.") \
     X(MsaaOriginal, "MSAA 4x (original)", "MSAA 4x (original)", "MSAA 4x (original)") \
     X(AntiAliasingOff, "Desligada", "Off", "Desactivado") \
     X(AntiAliasing, "Suavização (anti-aliasing)", "Anti-aliasing", "Suavizado (anti-aliasing)") \

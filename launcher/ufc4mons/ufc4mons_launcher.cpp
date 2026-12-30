@@ -1504,9 +1504,13 @@ int main(int argc, char** argv) {
                 });
                 rows.push_back({
                     T(Text::SceneResolution),
-                    cfg.scene_1080p == 2 ? "2560x1440" : cfg.scene_1080p == 3 ? "3840x2160 (4K)" : cfg.scene_1080p ? T(Text::Scene1080) : T(Text::Scene900),
+                    std::array{T(Text::Scene900), T(Text::Scene1080), "2560x1440", "3840x2160 (4K)", "1280x720", "960x540"}[cfg.scene_1080p],
                     T(Text::SceneResolutionDesc),
-                    true, [&](int d) { cfg.scene_1080p = (cfg.scene_1080p + (d < 0 ? 3 : 1)) % 4; SaveConfigAtomic(cfg); }
+                    true, [&](int d) { // the saved numbers are older than the smaller sizes: 540p, 720p, 900p, 1080p, 1440p, 4K
+                        static constexpr std::array order{5, 4, 0, 1, 2, 3};
+                        const auto at = std::find(order.begin(), order.end(), cfg.scene_1080p) - order.begin();
+                        cfg.scene_1080p = order[(at + (d < 0 ? 5 : 1)) % 6]; SaveConfigAtomic(cfg);
+                    }
                 });
                 static int show_fps, settings_read = -1;
                 if (settings_read != games_ended) {

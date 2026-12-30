@@ -1,6 +1,27 @@
 # STATUS — diário de execução
 
-## Build 126 e página do GitHub, 30/12/2026, 17h30 (LER PRIMEIRO)
+## Opções dos projetos de inspiração em teste, 30/12/2026, noite (LER PRIMEIRO)
+
+- **Ordem do usuário:** nenhum AppImage nem ZIP do Windows novo antes de testar todas as opções vindas dos projetos de referência e dizer o resultado de cada uma.
+- **Achado nos registros do Ally (build 123, 20 W):** `lock add` do contador `memory_calls` em `guest_memcpy` = 1,9% das amostras (todas as threads disputando a mesma linha); laço do relógio das threads de tarefas (`process_time_counter`, já com espera de 10 us) = 4,9%. O contador só alimentava uma linha do relatório final: removido de `src/runtime.c` (**ganho isolado não medido**; compilado, ainda sem commit).
+- **Triagem em curso:** mesma luta, 60 FPS, janela de 66 a 98 s, uma opção por vez, base repetida para o ruído, imagem e erros por condição. É PC (NVIDIA): serve para ciclos de processador, tempo de GPU e defeitos, **não para FPS do Ally**.
+- **Rodada `va1` inválida:** executável com nome novo abriu 19 s mais tarde e a luta saiu da janela. A fila agora recusa rodada que não cobre a janela e para se o executável mudar.
+- **Versões antigas apagadas a pedido do usuário (Lixeira, 22 itens):** 8 `sacredfire-*` e 2 launchers em `out/windows/bin`, `build-pgo-gen`, `build-pgo-use`, `build-v3`, `dist/UFC4MONS-Windows.zip`, `release/UFC4MONS.AppImage`, símbolos de 7 versões. Ficam a atual, os pacotes da 126 e os símbolos `d2a5d69` (registros do Ally) e `5f14d05`.
+- **Site aprovado pelo usuário; deixar por último:** (1) resoluções no site e nos READMEs. No código: saída 1280x720 ou 1920x1080 (`internal_height`), cena 3D 900p, 1080p, 1440p ou 4K (`scene_1080p`); **540p não existe** e a cena não tem 720p. O site cita só a cena, os READMEs já citam a saída. (2) Atualizar os números do site e do GitHub com os testes que ele fará no Ally na próxima build. Servidor local encerrado; publicar só com o sim dele.
+- **Site, também por último (pedido do usuário):** dizer com clareza, junto dos números, que os testes no Ally foram em 1080p com gráficos no alto (conferir em cada sessão usada). E incluir as opções de cena 540p e 720p, se passarem no teste do jogo; código escrito (`UFC4_SCENE_HEIGHT` 540/720, `scene_1080p` 5/4), **sem compilar nem testar**.
+- **Resultado da triagem (33 variações, 1 rodada cada, `qa/cut-20261230-17*..18*-t-*` e `-u-*`; 0 inválidas, 0 erros).** Base, 7 rodadas: 267 a 284 Mciclos/quadro, GPU 3,61 a 3,97 ms.
+  - *Reprovadas:* `BB_READBACK_LINEAR=0` (GNSB PR #41): **tela preta na luta**, só o placar; `BB_HOT_PAGES=1`: GPU 12,0 ms; `UFC4_JOB_SPIN_US=0` (original do jogo): 326 Mciclos; `BB_RELAXED_FP=1`: 323 Mciclos e 56 FPS com limite de 60; `BB_TIMER_SLEEP=0`: tempo de núcleo de ~120% para 206%.
+  - *Candidata, em repetição:* `BB_PREP_WORKERS=0` (Bloodborne PC), 254 Mciclos (-6%).
+  - *Dentro do ruído, sem mudança:* workers 1/4/8, gravadores 1/2, `BB_ASYNC_SUBMIT=0`, `BB_WRITE_STEP=0`, `BB_WRITE_WINDOW=0`, `UFC4_JOB_SPIN_US=3`, `BB_STAGE_BARRIERS=1`, `BB_DEPTH_COLOR_ALWAYS=1`, `BB_READBACK_LINEAR_ONLY=a`, `BB_GUEST_MXCSR=0`, `BB_BP5240=0`, `BB_BP5264=1`, `BB_WAVE32_CS=1`, `BB_TEXTURE_HELPER=1`, `BB_FAULT_WINDOW=1024`, `BB_SUBMIT_AHEAD=4`, `BB_FRAMES_AHEAD=1/3`, `BB_VMA_BLOCK_MB=16`, `BB_EXACT_COPY=0`, `BB_VK_SEGMENT_KB=256`, `BB_HONEST_IDLE_FLUSH=0`.
+  - GPU perto de 3,6 ms aparece também na base quando a luta começa mais tarde (relógio em 4:36): não é ganho da opção.
+- **Repetição de `BB_PREP_WORKERS=0`:** 3 a 5% menos ciclos com limite de 60 (260 a 268 contra 272 a 276); sem limite, FPS igual (161 e 169 contra 165 e 168) e uma rodada com p99 de 11,8 ms contra 8,5 a 8,7. **Não aplicada: continua 2.**
+- **Cena em 540p e 720p (`UFC4_SCENE_HEIGHT` 540/720; `scene_1080p` 5/4, os números salvos antigos não mudam):** no launcher, no menu do jogo e no RecompLauncher. Na luta os passes saem em 960x540 e 1280x720, imagem correta (`c-540`, `c-720`); 540p com serrilhado. GPU do PC a 60 FPS: 3,93 -> 3,14 (720p) e 2,90 ms (540p). FPS do PC sem limite não sobe (limite é o processador). **Ally não medido.** Padrão 1080p.
+- **QA `menu-27`:** 30 opções, 0 problemas, 540p escolhido no menu e mantido depois do reinício; save 8000/400000 restaurado para 7374/223700. `test_recomplauncher` 7/7 com o launcher, `test_qa_ufc4` 18/18.
+- `--pad` com `--shots` no Windows não move o launcher (controle virtual do teste; código de navegação sem mudança): conferir no Linux.
+- **Próxima ação única:** gerar AppImage (medição) e ZIP do Windows, conferir e entregar; depois o site.
+- Reversão: `git revert` do commit "Scene at 540p and 720p".
+
+## Build 126 e página do GitHub, 30/12/2026, 17h30 
 
 - **Build 126 (`5f14d05`)** gerada e conferida. AppImage com medição ligada: SHA-256 `6eb6972e250ab94592f2730d0231c1de82e92e1cc0dfcf8d034ab0243dce594d`. Windows: `cbb8224c0c4b168d29f4fa7ddc641330928f44ce4fef1f56a2c674c256510a3d`.
 - Menu do jogo: página **Cheats** (pontos, dinheiro, liberar lutadores, pular abertura do jogo, pular entrada dos lutadores, restaurar save). No launcher a aba do editor de save virou **Cheats** e reúne as mesmas opções. RecompLauncher: grupo Cheats.

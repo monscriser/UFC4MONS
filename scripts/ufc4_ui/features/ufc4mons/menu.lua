@@ -166,7 +166,7 @@ local function valueText(name)
     if name == "aniso" then return value == "0" and t.off or value .. "X" end
     if name == "aa" then return value == "0" and t.off or value end
     if name == "level" then return ({ ["0"] = t.low, ["1"] = t.medium, ["2"] = t.high })[value] or t.custom end
-    if name == "scene" then return ({ ["1"] = "1080P", ["2"] = "1440P", ["3"] = "4K" })[value] or "900P" end
+    if name == "scene" then return ({ ["1"] = "1080P", ["2"] = "1440P", ["3"] = "4K", ["4"] = "720P", ["5"] = "540P" })[value] or "900P" end
     if name == "output" then return value .. "P" end
     if name == "brightness" then return value .. "%" end
     if name == "evo" then return grouped(value) end

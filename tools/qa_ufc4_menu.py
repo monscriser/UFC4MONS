@@ -17,7 +17,7 @@ STEP = 1.3
 D, R, X, O, U = 'down', 'right', 'cross', 'circle', 'up'
 WALK = [(D, 0)]*3 + [(X, 0), (X, 0)] \
     + [(D, 0), (R, 'aa'), (D, 0), (R, 'aniso'), (D, 0), (R, 'limit'), (D, 0), (R, 'fps')] \
-    + [(D, 0), (R, 'scene'), (D, 0), (R, 'output'), (D, 0), (R, 'screen'), (D, 0), (X, 0)] \
+    + [(D, 0)] + [('left', 'scene')]*3 + [(D, 0), (R, 'output'), (D, 0), (R, 'screen'), (D, 0), (X, 0)] \
     + [(R, 'shadows'), (D, 0), (R, 'crowd'), (D, 0), (R, 'bloom'),
        (D, 0), (R, 'set-global_momentary_stun_visual_effects_enabled'), (D, 0), (R, 'brightness'),
        (D, 0), (R, 'blur'), (D, 0), (R, 'grain'), (D, 0), (R, 'vignette'), (D, 0), (D, 0), (O, 0), (O, 0)] \

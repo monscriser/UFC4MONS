@@ -210,7 +210,7 @@
     {
       "id": "scene_1080p",
       "label": "3D scene resolution",
-      "help": "900p, as on a base PS4, gives more FPS. 1440p and 4K are sharper and much heavier.",
+      "help": "900p (base PS4), 720p and 540p give more FPS and a softer picture. 1440p and 4K are sharper and much heavier.",
       "group": "Video",
       "choices": [
         {
@@ -223,6 +223,18 @@
           "label": "1600x900 (PS4)",
           "set": {
             "scene_1080p": "0"
+          }
+        },
+        {
+          "label": "1280x720",
+          "set": {
+            "scene_1080p": "4"
+          }
+        },
+        {
+          "label": "960x540",
+          "set": {
+            "scene_1080p": "5"
           }
         },
         {
