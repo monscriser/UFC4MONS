@@ -23,7 +23,7 @@ mkdir -p "$kit/source/out/windows/deps/src" "$kit/source/out/windows/downloads" 
 tar -C out/windows/deps/src --exclude=.git --exclude='boost-*' -cf - . | tar -C "$kit/source/out/windows/deps/src" -xf -
 cp out/windows/downloads/boost-*-cmake.tar.xz "$kit/source/out/windows/downloads/"
 cp out/linux/appimage-runtime "$kit/source/out/linux/"
-for f in share/aerolib.inl launcher/ufc4mons/assets/fight.png; do [[ -f $f ]] && cp "$f" "$kit/source/$f"; done
+for f in share/aerolib.inl launcher/ufc4mons/assets/fight.png; do install -Dm644 "$f" "$kit/source/$f"; done
 tar -C "$kit" -xzf "$pgo"
 cp "$kit/source/packaging/linux/COMPILAR.sh" "$kit/"
 bad=$(find "$kit" -type f | grep -iE '/eboot|CAREERSAVE|/savedata/|\.pkg$|\.s?prx$|boot-linked|/\.env$|\.toc$|\.cas$|\.gnf$' || true)
