@@ -1846,7 +1846,36 @@ void TextureCache::RefreshImage(Image& image, u32 first_mip) {
         return;
     }
 
-    scheduler.EndRendering();
+    // ufc4mons: a new texture met in the middle of a render pass closed it, detiled, waited, copied,
+    // waited and opened it again: ~870 times in the frame a fight begins (some 200 ms of GPU).
+    const bool early = skipped == 0 && Vulkan::Runtime::CanUploadEarly(image) &&
+                       buffer_cache.ImageDataFromStaging(image.info.guest_address,
+                                                         image.info.guest_size);
+    // BB_EARLY_LOG=1: why uploads go in the middle of the stream after all, every 256 of them.
+    static const bool early_log = std::getenv("BB_EARLY_LOG") != nullptr;
+    if (early_log) {
+        static std::array<std::atomic<u32>, 8> why{};
+        static std::atomic<u32> uploads{0};
+        const auto& state = image.backing->state;
+        why[0] += early;
+        why[1] += skipped != 0;
+        why[2] += state.layout != vk::ImageLayout::eUndefined;
+        why[3] += !image.backing->subresource_states.empty() || image.backing_images.size() != 1;
+        why[4] += image.info.props.is_depth;
+        why[5] += is_gpu_modified;
+        why[6] += !buffer_cache.ImageDataFromStaging(image.info.guest_address,
+                                                     image.info.guest_size);
+        why[7] += image.backing->num_samples != image.info.num_samples;
+        if (++uploads % 256 == 0) {
+            std::printf("Early uploads: %u of %u; tail only %u, used before %u, subresources %u, "
+                        "depth %u, GPU data %u, not from staging %u, samples %u\n",
+                        why[0].load(), uploads.load(), why[1].load(), why[2].load(), why[3].load(),
+                        why[4].load(), why[5].load(), why[6].load(), why[7].load());
+        }
+    }
+    if (!early) {
+        scheduler.EndRendering();
+    }
 
     if (BbStats::big_upload_log && image.info.guest_size >= 8_MB) {
         u64 filled = 0, pages = image.info.guest_size / 4096;
@@ -1866,6 +1895,18 @@ void TextureCache::RefreshImage(Image& image, u32 first_mip) {
     }
     const auto [in_buffer, in_offset] = buffer_cache.ObtainBufferForImage(
         image.info.guest_address + skipped, image.info.guest_size - skipped);
+    if (early) {
+        Vulkan::EarlyUpload upload;
+        upload.bytes = image.info.guest_size;
+        upload.copied_by_threads = VideoCore::BufferCache::ImageCopyOnThreads(upload.bytes);
+        const u64 linear =
+            tile_manager.DetileImage(in_buffer, in_offset, image.info, &upload).second;
+        for (auto& copy : image_copies) {
+            copy.bufferOffset += linear;
+        }
+        runtime.UploadImageEarly(&image, std::move(upload), image_copies);
+        return;
+    }
     const auto [buffer, offset] = [&] {
         if (skipped == 0) {
             return tile_manager.DetileImage(in_buffer, in_offset, image.info);

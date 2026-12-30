@@ -225,8 +225,12 @@ void TileManager::RecordTilingDispatch(vk::Pipeline pipeline, const vk::Descript
 }
 
 std::pair<const Buffer*, u64> TileManager::DetileImage(const VideoCore::Buffer* in_buffer,
-                                                       u64 in_offset, const ImageInfo& info) {
+                                                       u64 in_offset, const ImageInfo& info,
+                                                       Vulkan::EarlyUpload* early) {
     if (!info.props.is_tiled) {
+        if (early) {
+            early->source = in_buffer->Handle();
+        }
         return {in_buffer, in_offset};
     }
 
@@ -251,8 +255,10 @@ std::pair<const Buffer*, u64> TileManager::DetileImage(const VideoCore::Buffer* 
 
     const auto staging = runtime.GetStagingPool().Request(info.guest_size, MemoryType::DeviceLocal);
 
-    scheduler.EndRendering();
-    runtime.FlushBarriers();
+    if (!early) {
+        scheduler.EndRendering();
+        runtime.FlushBarriers();
+    }
 
     const vk::DescriptorBufferInfo tiled_buffer_info{
         .buffer = in_buffer->Handle(),
@@ -265,6 +271,16 @@ std::pair<const Buffer*, u64> TileManager::DetileImage(const VideoCore::Buffer* 
         .range = info.guest_size,
     };
     const auto dim_x = static_cast<u32>((info.guest_size / (info.num_bits / 8)) / 64);
+    if (early) {
+        early->pipeline = GetTilingPipeline(info, false);
+        early->layout = *pl_layout;
+        early->tiled = tiled_buffer_info;
+        early->linear = linear_buffer_info;
+        early->params = params_buffer_info;
+        early->dim_x = dim_x;
+        early->source = staging.buffer->Handle();
+        return {staging.buffer, staging.offset};
+    }
     // bbport: recorded with copies of the descriptor infos (threaded recording).
     RecordTilingDispatch(GetTilingPipeline(info, false), tiled_buffer_info, linear_buffer_info,
                          params_buffer_info, dim_x);

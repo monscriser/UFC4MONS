@@ -148,8 +148,14 @@ struct Runtime::HoistBatch {
         std::vector<vk::BufferCopy> regions;
     };
     using Set = std::map<u64, u64>; ///< merged ranges, start -> end
+    struct Update {
+        vk::Buffer dst;
+        u64 offset;
+        std::vector<u8> bytes;
+    };
     std::vector<Copy> copies;
-    Set written, read;
+    std::vector<Update> updates;
+    Set written, read; ///< no copy or update touches another's writes: their order is free
 
     static bool Overlaps(const Set& set, u64 start, u64 end) {
         auto it = set.upper_bound(start);
@@ -215,14 +221,62 @@ bool Runtime::CopyBufferBeforePass(const VideoCore::Buffer* src, const VideoCore
                 !HoistBatch::Overlaps(hoist_batch->written, d, d + copy.size) &&
                 !HoistBatch::Overlaps(hoist_batch->read, d, d + copy.size);
     }
-    auto target = joins ? hoist_batch : std::make_shared<HoistBatch>();
-    if (!joins) {
+    if (!joins && !PlaceHoistBatch()) {
+        count(unplaced);
+        return false;
+    }
+    const auto& target = hoist_batch;
+    target->copies.push_back({src->Handle(), dst->Handle(), {copies.begin(), copies.end()}});
+    for (const auto& copy : copies) {
+        const u64 s = base_src + copy.srcOffset, d = base_dst + copy.dstOffset;
+        HoistBatch::Insert(target->read, s, s + copy.size);
+        HoistBatch::Insert(target->written, d, d + copy.size);
+    }
+    count(hoisted);
+    return true;
+}
+
+// ufc4mons (BB_HOIST_UPDATES=0: off): the game's small writes (BB_WRITE_STEP) as well. They opened
+// UFC 4's passes again ~6 times a frame in a fight.
+bool Runtime::UpdateBufferBeforePass(const VideoCore::Buffer* dst, u64 offset,
+                                     std::span<const u8> data) {
+    static const bool enabled = [] {
+        const char* env = std::getenv("BB_HOIST_UPDATES");
+        return !env || env[0] != '0';
+    }();
+    if (!enabled || data.size() > 4096 || !scheduler.CanRecordBeforePass() ||
+        IsBufferAccessed(dst, offset, data.size(), true)) {
+        return false;
+    }
+    const u64 start =
+        (reinterpret_cast<u64>(static_cast<VkBuffer>(dst->Handle())) << 40) + offset;
+    const u64 end = start + data.size();
+    const bool joins = hoist_batch && hoist_generation == scheduler.PassAnchorGeneration() &&
+                       !HoistBatch::Overlaps(hoist_batch->written, start, end) &&
+                       !HoistBatch::Overlaps(hoist_batch->read, start, end);
+    if (!joins && !PlaceHoistBatch()) {
+        return false;
+    }
+    hoist_batch->updates.push_back({dst->Handle(), offset, {data.begin(), data.end()}});
+    HoistBatch::Insert(hoist_batch->written, start, end);
+    return true;
+}
+
+/// A new batch right before the open pass, after the batches already there.
+bool Runtime::PlaceHoistBatch() {
+    auto target = std::make_shared<HoistBatch>();
+    {
         const bool placed = scheduler.RecordBeforePass([target](vk::CommandBuffer cmdbuf) {
             for (const auto& copy : target->copies) {
                 cmdbuf.copyBuffer(copy.src, copy.dst, copy.regions);
             }
+            for (const auto& update : target->updates) {
+                cmdbuf.updateBuffer(update.dst, update.offset, update.bytes.size(),
+                                    update.bytes.data());
+            }
             const vk::MemoryBarrier2 barrier = {
-                .srcStageMask = vk::PipelineStageFlagBits2::eCopy,
+                .srcStageMask = target->updates.empty() ? vk::PipelineStageFlagBits2::eCopy
+                                                        : vk::PipelineStageFlagBits2::eAllTransfer,
                 .srcAccessMask = vk::AccessFlagBits2::eTransferWrite,
                 .dstStageMask = vk::PipelineStageFlagBits2::eAllCommands,
                 .dstAccessMask =
@@ -232,19 +286,11 @@ bool Runtime::CopyBufferBeforePass(const VideoCore::Buffer* src, const VideoCore
                 .memoryBarrierCount = 1, .pMemoryBarriers = &barrier});
         });
         if (!placed) {
-            count(unplaced);
             return false;
         }
-        hoist_batch = target;
-        hoist_generation = scheduler.PassAnchorGeneration();
     }
-    target->copies.push_back({src->Handle(), dst->Handle(), {copies.begin(), copies.end()}});
-    for (const auto& copy : copies) {
-        const u64 s = base_src + copy.srcOffset, d = base_dst + copy.dstOffset;
-        HoistBatch::Insert(target->read, s, s + copy.size);
-        HoistBatch::Insert(target->written, d, d + copy.size);
-    }
-    count(hoisted);
+    hoist_batch = std::move(target);
+    hoist_generation = scheduler.PassAnchorGeneration();
     return true;
 }
 
@@ -341,7 +387,7 @@ void Runtime::CopyFromGuestChunk(vk::Buffer src, const VideoCore::Buffer* dst,
 }
 
 void Runtime::UpdateBuffer(const VideoCore::Buffer* dst, u64 offset, std::span<const u8> data) {
-    if (data.empty()) {
+    if (data.empty() || UpdateBufferBeforePass(dst, offset, data)) {
         return;
     }
     scheduler.EndRendering();
@@ -439,6 +485,36 @@ void Runtime::UploadImage(VideoCore::Image* dst, const VideoCore::Buffer* src,
                      vk::AccessFlagBits2::eTransferRead);
     }
 
+    dst->flags &= ~VideoCore::ImageFlagBits::Dirty;
+    ++dst->write_version;
+}
+
+bool Runtime::CanUploadEarly(const VideoCore::Image& image) {
+    static const bool enabled = [] {
+        const char* env = std::getenv("BB_EARLY_UPLOADS");
+        return !env || env[0] != '0';
+    }();
+    return enabled && image.backing && image.backing->state.layout == vk::ImageLayout::eUndefined &&
+           image.backing->subresource_states.empty() && !image.info.props.is_depth &&
+           image.backing_images.size() == 1 &&
+           image.backing->num_samples == image.info.num_samples &&
+           // GpuDirty is set on every new image; the caller asks whether its memory is the GPU's.
+           False(image.flags & VideoCore::ImageFlagBits::GpuModified);
+}
+
+void Runtime::UploadImageEarly(VideoCore::Image* dst, EarlyUpload&& upload,
+                               std::span<const vk::BufferImageCopy> upload_copies) {
+    BeforeImageAccess();
+    if (scene_targets) scene_targets->NativeAccess(*dst, vk::AccessFlagBits2::eTransferWrite);
+    upload.image = dst->GetImage();
+    upload.aspect = dst->aspect_mask;
+    upload.copies.assign(upload_copies.begin(), upload_copies.end());
+    scheduler.AddEarlyUpload(std::move(upload));
+    dst->backing->state = {
+        .pl_stage = vk::PipelineStageFlagBits2::eAllCommands,
+        .access_mask = vk::AccessFlagBits2::eShaderRead,
+        .layout = vk::ImageLayout::eShaderReadOnlyOptimal,
+    };
     dst->flags &= ~VideoCore::ImageFlagBits::Dirty;
     ++dst->write_version;
 }

@@ -196,5 +196,14 @@ class Metrics(unittest.TestCase):
             with self.assertRaises(ValueError):
                 validate_runtime(bad)
 
+class FighterTimes(unittest.TestCase):
+    def test_skipped_fighter(self):
+        from qa_ufc4_cutscene import fighter_times
+        line='[0:{:06.3f}] UFC4MONS menu: trace-{}-{}\n'
+        text=''.join(line.format(*x) for x in [(50,'queue',12),(50.5,'request',12),(51.25,'complete',12),
+            (52,'queue',7),(52.1,'queue',8),(52.6,'request',8),(53,'complete',8)])
+        self.assertEqual([(x['id'],round(x['wait']),round(x['load'])) for x in fighter_times(text)],[('12',1250,750),('8',900,400)])
+        self.assertEqual(fighter_times(line.format(51,'complete',12)),[])
+
 if __name__=='__main__':
     unittest.main()

@@ -92,6 +92,45 @@ void GpuProfiler::Collect(u32 which) {
         --stale;
         return;
     }
+    // ufc4mons: a frame the GPU took long over (a hitch) is lost in the 5 s average: its own lines.
+    if (count > 1 && double(stamps[count - 1] - stamps[0]) * period_ns / 1e6 > 40.0) {
+        std::vector<std::pair<double, u32>> longest;
+        for (u32 i = 0; i + 1 < count; ++i) {
+            longest.emplace_back(double(stamps[i + 1] - stamps[i]) * period_ns / 1e6, i);
+        }
+        std::ranges::sort(longest, std::greater{});
+        std::printf("GPU profile: long frame, %.1f ms over %u segments\n",
+                    double(stamps[count - 1] - stamps[0]) * period_ns / 1e6, count - 1);
+        std::unordered_map<u64, Total> labels;
+        std::unordered_map<std::string, Total> kinds; // by the label's first word
+        for (const auto& [ms, i] : longest) {
+            const auto& name = described[keys[which][i]];
+            for (Total* total : {&labels[keys[which][i]], &kinds[name.substr(0, name.find(' '))]}) {
+                total->ms += ms;
+                ++total->segments;
+            }
+        }
+        for (const auto& [kind, total] : kinds) {
+            std::printf("  long kind: %7.2f ms %5llu x %s\n", total.ms,
+                        static_cast<unsigned long long>(total.segments), kind.c_str());
+        }
+        std::vector<std::pair<double, u64>> by_label;
+        for (const auto& [key, total] : labels) {
+            by_label.emplace_back(total.ms, key);
+        }
+        std::ranges::sort(by_label, std::greater{});
+        for (u32 n = 0; n < std::min<u32>(by_label.size(), 14); ++n) {
+            std::printf("  long sum: %7.2f ms %5llu x %s\n", by_label[n].first,
+                        static_cast<unsigned long long>(labels[by_label[n].second].segments),
+                        described[by_label[n].second].c_str());
+        }
+        for (u32 n = 0; n < std::min<u32>(longest.size(), 12); ++n) {
+            const auto [ms, i] = longest[n];
+            std::printf("  long: %7.2f ms at %7.2f  %s\n", ms,
+                        double(stamps[i] - stamps[0]) * period_ns / 1e6,
+                        described[keys[which][i]].c_str());
+        }
+    }
     for (u32 i = 0; i + 1 < count; ++i) {
         const double ms = double(stamps[i + 1] - stamps[i]) * period_ns / 1e6;
         auto& total = totals[keys[which][i]];

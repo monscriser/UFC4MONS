@@ -1423,6 +1423,10 @@ std::optional<std::pair<const Buffer*, u64>> BufferCache::CommandWriteTarget(VAd
     return std::pair<const Buffer*, u64>{arena, arena->Offset(device_addr)};
 }
 
+bool BufferCache::ImageDataFromStaging(VAddr device_addr, u32 size) {
+    return !GuestInPlace() && !PreuploadEnabled() && !IsRegionGpuModified(device_addr, size);
+}
+
 std::pair<const Buffer*, u64> BufferCache::ObtainBufferForImage(VAddr device_addr, u32 size) {
     // bbport BB_GUEST_IN_PLACE: texture data is read by the GPU from the game's memory itself:
     // through the arena where it is bound in place, else (BB_CHUNK_TEXTURES) from its guest
@@ -1486,7 +1490,7 @@ std::pair<const Buffer*, u64> BufferCache::ObtainBufferForImage(VAddr device_add
                 .size = std::min(Chunk, staging.size - offset),
                 .extra = reinterpret_cast<u64>(staging.buffer),
             };
-            if (staging.size < Chunk) {
+            if (!ImageCopyOnThreads(size)) {
                 SmallGuestCopy(item);
             } else {
                 BbCopy::Async([item] { item.run(item); });
@@ -1498,6 +1502,17 @@ std::pair<const Buffer*, u64> BufferCache::ObtainBufferForImage(VAddr device_add
     memory->CopySparseMemory(device_addr, staging.mapped, staging.size);
     staging.Flush();
     return {staging.buffer, staging.offset};
+}
+
+// BB_TEXTURE_COPY_MIN (KiB). A fight begins with ~870 textures of some 370 KiB in one frame: below
+// 1 MiB each, they all queued on one recording thread (~100 ms, with the decoder, the draws and the
+// other recording threads waiting for it).
+bool BufferCache::ImageCopyOnThreads(u64 size) {
+    static const u64 pool_min = [] {
+        const char* env = std::getenv("BB_TEXTURE_COPY_MIN");
+        return (env ? std::strtoull(env, nullptr, 10) : 64) * 1024;
+    }();
+    return size >= pool_min;
 }
 
 bool BufferCache::IsRegionCpuModified(VAddr addr, size_t size) {
@@ -3460,7 +3475,10 @@ void BufferCache::SubmitPendingArenaBinds(Vulkan::SubmitInfo& info) {
         if (bind_idle) {
             (void)instance.GetGraphicsQueue().waitIdle();
         }
-        auto submit_result = instance.GetGraphicsQueue().bindSparse(sparse_info);
+        auto submit_result = [&] {
+            BbStats::WaitTimer timer{BbStats::queue_ns};
+            return instance.GetGraphicsQueue().bindSparse(sparse_info);
+        }();
         std::printf("Arena bind %llu: %zu arenas, %llu MiB, result %s\n", (unsigned long long)signal_tick,
                     binds->size(), (unsigned long long)(bound_bytes >> 20), vk::to_string(submit_result).c_str());
         std::fflush(stdout);

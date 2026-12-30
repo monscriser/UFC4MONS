@@ -9,13 +9,13 @@ runtime.log, frames.csv, captures and cutscene.json (averages by draws per frame
 screen keeps both pressing Cross every --every seconds (a fight instead of the cutscenes).
 Counts per frame (write faults, protect calls) carry over to the Ally; times do not.
 """
-import _winapi, argparse, csv, json, msvcrt, os, subprocess, sys, time
+import _winapi, argparse, csv, json, msvcrt, os, re, subprocess, sys, time
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import qa_ufc4_windows as q
 
 ALLY = dict(BB_WRITE_STEP='1', BB_WRITE_WINDOW='1', BB_WRITE_WINDOW_MAX_BYTES='256', BB_READBACK_LINEAR_ONLY='s',
-            BB_DEFERRED_READBACK='1', BB_PREUPLOAD='0', BB_PREP_WORKERS='2', BB_COPY_THREADS='1', BB_TIMER_SLEEP='1',
+            BB_DEFERRED_READBACK='1', BB_PREUPLOAD='0', BB_PREP_WORKERS='2', BB_COPY_THREADS='4', BB_TIMER_SLEEP='1',
             BB_TIMER_SPIN_US='0', BB_PIPE_SPIN_US='0', BB_GPU_SPIN_US='0', BB_RECORD_SPIN_US='0', BB_NEO='1',
             BB_FUSED_MAD='1', BB_BP5240='1', BB_GUEST_MXCSR='1', BB_GC_STALE_SECONDS='60', BB_AA='smaa')
 COLS = ['frame_ms', 'stage_a_cpu_ms', 'protect_ms', 'write_fault_ms', 'kernel_ms', 'tick_wait_ms', 'buffer_mb']
@@ -70,6 +70,50 @@ def picture(pid, path):
         path.write_bytes(b'\x89PNG\r\n\x1a\n'+part(b'IHDR', struct.pack('>IIBBBBB', W, H, 8, 2, 0, 0, 0))+
                          part(b'IDAT', zlib.compress(rows, 1))+part(b'IEND', b''))
 
+TRACE = re.compile(r'\[(\d+):([\d.]+)\] UFC4MONS menu: trace-(queue|request|complete)-(\S+)')
+
+def fighter_times(text):
+    """The selection's trace (UFC4_UI_TRACE=1): per fighter shown, from the choice and from the load to its end."""
+    chosen, asked, out = {}, {}, []
+    for m, s, what, who in TRACE.findall(text):
+        t = (int(m)*60+float(s))*1000
+        if what == 'queue': chosen[who] = t; asked.pop(who, None)
+        elif what == 'request': asked[who] = t
+        elif who in chosen:
+            out.append(dict(id=who, wait=t-chosen[who], load=t-asked.get(who, chosen[who])))
+            del chosen[who]
+    return out
+
+class Fighters:
+    """Moves on once the fighter chosen has appeared (or after 8 s)."""
+    ROUTE = ['down', 'down', 'right', 'up', 'up', 'right', 'down', 'down', 'down', 'left', 'down', 'left', 'up', 'right', 'right']
+    def __init__(self, count, log, fast=False):
+        self.count, self.log, self.fast = count, log, fast
+        self.started = self.finished = False
+        self.moves, self.done, self.at = 0, 0, 0.0
+    def step(self, t):
+        text = self.log.read_text(encoding='utf8', errors='replace') if self.log.exists() else ''
+        events = TRACE.findall(text)
+        if not self.started:
+            if any(e[2] == 'complete' for e in events):
+                self.started, self.at = True, t+2 # the first fighter and the screen's entrance
+                self.done = len(fighter_times(text))
+            return None
+        if self.fast:
+            if t < self.at: return None
+            self.moves += 1
+            self.finished = self.moves > self.count
+            self.at = t+(4 if self.moves == self.count else .25)
+            return None if self.finished else self.ROUTE[(self.moves-1) % len(self.ROUTE)]
+        shown = len(fighter_times(text))
+        if t < self.at or (shown <= self.done and self.moves and t < self.at+8): return None
+        if self.moves >= self.count:
+            self.finished = True
+            return None
+        self.done, self.at = shown, t+1
+        self.moves += 1
+        return self.ROUTE[(self.moves-1) % len(self.ROUTE)]
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument('game', type=Path); p.add_argument('runtime', type=Path); p.add_argument('tag')
@@ -86,6 +130,9 @@ def main():
                    '--seconds then count from there (--seconds keeps 60 s for the start)')
     p.add_argument('--visible', action='store_true', help='window behind the others, never focused, instead of '
                    'minimised: also saves what the runtime draws over the game (window-N.png)')
+    p.add_argument('--fighters', type=int, default=0, metavar='N', help='Cross until the fighter selection, go through N '
+                   'fighters there, each once the one before has appeared, print the times and end')
+    p.add_argument('--fast', action='store_true', help='with --fighters: one every 0.25 s without waiting; the last one must appear')
     p.add_argument('env', nargs='*')
     a = p.parse_args()
     if q.qa.name != 'qa' or q.root.parent.name != 'ref132' or not a.runtime.is_file():
@@ -98,6 +145,8 @@ def main():
     pad.write_bytes(b'')
     pad2 = run/'pad2.txt'
     env_over = dict(ALLY, **({'BB_PAD_FILE2': str(pad2)} if a.two is not None else {}), **dict(e.split('=', 1) for e in a.env))
+    if a.fighters: # the trace is in the menu's Lua files
+        env_over = {'UFC4_UI_DIR': str(Path(__file__).resolve().parents[1]/'scripts/ufc4_ui'), 'UFC4_UI_TRACE': '1', **env_over}
     launcher.ensure_videoheap_config = launcher.apply_button_icon_style = launcher.restore_clean_dodads_if_modified = lambda *x, **k: None
     launcher.load_tuning = lambda _: dict(frame_stats=True, runtime_env={
         'BB_PAD_FILE': str(pad), 'BB_FRAME_LOG': str(run/'frames.csv'), 'BB_DUMP_DIR': str(run),
@@ -124,6 +173,7 @@ def main():
             menu, log = None, run/'runtime.log'
             after = a.seconds
             if a.menu: a.stop, a.seconds = 1e9, a.seconds+80
+            walk = Fighters(a.fighters, log, a.fast) if a.fighters else None
             press, shot, seen = 28.0, a.stop+a.shots if a.first_shot is None else a.first_shot, False
             extra = sorted((float(t), n, b) for t, n, b in (x.split(':') for x in a.press))
             while proc.poll() is None:
@@ -152,6 +202,14 @@ def main():
                     _, n, button = extra.pop(0)
                     f = pad2 if n == '2' else pad
                     f.write_bytes(button.encode()); time.sleep(.19); f.write_bytes(b'')
+                if walk:
+                    button = walk.step(t)
+                    if walk.started: a.stop = 0
+                    if button:
+                        pad.write_bytes(button.encode()); time.sleep(.08); pad.write_bytes(b'')
+                    if walk.finished:
+                        proc.kill()
+                        return wait()
                 if a.quiet[0] <= press < a.quiet[1]: press = a.quiet[1]
                 if press <= t and press <= a.stop:
                     pads = [pad, pad2] if pad2.exists() else [pad]
@@ -175,6 +233,23 @@ def main():
                                    prepare_only=False, addons='', timeout=a.seconds+80 if a.menu else a.seconds, no_dialog=True))
         finally:
             sys.stdout, sys.stderr = saved
+    if a.fighters:
+        text = (run/'runtime.log').read_text(encoding='utf8', errors='replace')
+        times = fighter_times(text)
+        if a.fast:
+            events = TRACE.findall(text)
+            chosen, loaded = ([e[3] for e in events if e[2] == what] for what in ('queue', 'complete'))
+            good = bool(chosen) and loaded[-1:] == chosen[-1:]
+            print(f'fast: {len(chosen)} choices, {len(loaded)} loads, last chosen {chosen[-1:]}, last shown {loaded[-1:]}: {"OK" if good else "FAILED"}')
+            return 0 if good else 3
+        (run/'fighters.json').write_text(json.dumps(times, indent=1))
+        for x in times: print('fighter {id:>6}: {wait:6.0f} ms after the choice, {load:6.0f} ms of them loading'.format(**x))
+        ordered = sorted(x['wait'] for x in times)
+        if len(times) < a.fighters:
+            print(f'INCOMPLETE: {len(times)} of {a.fighters} fighters')
+            return 3
+        print(f'fighters: {len(times)}, median {ordered[len(ordered)//2]:.0f} ms, worst {ordered[-1]:.0f} ms')
+        return 0
     result = dict(tag=a.tag, code=code, runtime=q.digest(a.runtime), env=env_over, lost=lost, draws=summary(run))
     (run/'cutscene.json').write_text(json.dumps(result, indent=1))
     print(json.dumps(dict(code=code, lost=lost[:1]+lost[-1:]), indent=1))

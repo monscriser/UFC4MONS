@@ -96,6 +96,24 @@ public:
         }
     }
 
+    void WaitUntil(const std::atomic<bool>& done) {
+        while (!done.load(std::memory_order_acquire)) {
+            Task task;
+            {
+                std::scoped_lock lk{mutex};
+                if (!async_tasks.empty()) {
+                    task = std::move(async_tasks.front());
+                    async_tasks.pop_front();
+                }
+            }
+            if (task.run) {
+                RunAsync(task);
+            } else {
+                std::this_thread::yield();
+            }
+        }
+    }
+
     void Run(std::size_t count, const std::function<void(std::size_t)>& task) {
         auto job = std::make_shared<Job>();
         job->task = &task;
@@ -292,6 +310,10 @@ void WaitAsync() {
         batch.bytes = 0;
     }
     GetPool().WaitAll();
+}
+
+void WaitUntil(const std::atomic<bool>& done) {
+    GetPool().WaitUntil(done);
 }
 
 void ParallelFor(std::size_t count, const std::function<void(std::size_t)>& task) {

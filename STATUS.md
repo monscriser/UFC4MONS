@@ -1,6 +1,19 @@
 # STATUS — diário de execução
 
-**GPU do Ally no topo, launcher por controle, CUSA14204 — 29/12/2026, noite (LER PRIMEIRO)**
+**Menu UFC4MONS no jogo, launcher que se prepara sozinho e travadas — 30/12/2026 (LER PRIMEIRO)**
+- **Ordem atual, definida pelo usuário:** desempenho primeiro; partes visuais depois; launcher que fecha ao abrir o jogo só no fim. PKG e Frame Generation foram retirados do plano a pedido do usuário (`e30ce71`).
+- **Fila:** (3) gagueiras, em curso; (4) travada ao entrar na luta, em curso; (5) QA e velocidade da seleção de lutadores (~10 lutadores); (6) `BB_VMA_BLOCK_MB=16`; (7) shaders na primeira abertura; (8) AppImage para o Ally; (9) pacote Windows, licenças, atualizador; (10) visual da tela inicial (cartão "NENHUM DESAFIO DISPONÍVEL", etiqueta OFFLINE, lutador da carreira); (11) launcher fecha ao abrir o jogo e "Reiniciar agora" reabre; (12) testes finais.
+- **Menu UFC4MONS (`029678b`):** substitui Modo Online e Configurações no menu do jogo; abas, submenus, conquistas no estilo do PS4, pergunta de reinício, "SAIR DO JOGO" com "CERTEZA?". `tools/qa_ufc4_menu.py` usa o launcher real: 21 opções trocadas dentro do jogo e em efeito após reinício, 0 problemas; 6 ajustes nativos também persistem.
+- **"Scripts de preparação não encontrados":** faltava `aerolib.inl` ao lado do launcher da pasta de build. A build agora o copia, o launcher prepara o jogo ao escolher a pasta e refaz se os arquivos mudarem.
+- **Série formal das cópias exatas (3 pares, 120 s de luta, sem limite, FG desligado):** média 143,8 contra 113,7 FPS; 1% low 82,1 contra 62,6; GPU parada 2,25-2,65 contra 3,86-4,28 ms. Só PC.
+- **Gagueiras (1% low):**
+  - Um tranco a cada 5 s era **do QA**: os relatórios passavam por um pipe de 4 KB do Python. Com pipe de 1 MB o 1% low foi de 85,6 para 95,3 FPS com a mesma média (143,7). O launcher grava direto em arquivo e não tem esse problema. **1% low de séries anteriores a `ef4e923` está pessimista.**
+  - Resta um ritmo de 30 Hz do próprio jogo: quadros com ~950 desenhos (8,4 ms) alternam com ~560 (6,7 ms).
+  - Diagnóstico `[T7]` de cabelo/público montava textos em cada desenho desses, mesmo sem imprimir: agora só com `BB_T7_LOG=1`.
+- **Limitações de menu a informar:** comandos da luta, brilho, trilha sonora, mixagens, manual, créditos e contratos abrem as telas nativas; editor de save, Steam, limpar cache e pasta do jogo só no launcher.
+- **Avisos de organização:** save de teste antigo em `E:\UFC4MONS_WORK\qa\save-qa-antigo-CUSA14209`; a cópia usada no QA tem o marcador `COPIA_DO_ALLY`; manter `BB_WRITE_WINDOW_MAX_BYTES=256`.
+
+**GPU do Ally no topo, launcher por controle, CUSA14204 — 29/12/2026, noite**
 - **Prioridade definida pelo usuário:** otimização de GPU para o Ally em primeiro lugar. Medir FPS no PC voltou a ser permitido, e usar a tela em primeiro plano também.
 - **Cópias do próprio jogo sem esperar a GPU (`f82dce8`, `src/ufc4_buffer_copy.c`, ligado por padrão; `UFC4_EXACT_BUFFERS=0` desliga).** Quatro laços do jogo (`0x3c8a11`, `0x3f9dc9`, `0x463630`, `0x3e1726`: ossos, instâncias, constantes) escreviam em páginas que também têm dados da GPU. Cada um parava o quadro até a GPU terminar. São os mesmos pontos que aparecem no registro do Ally (`all_v12`), junto do `memcpy` já corrigido em `9004346`. Só entram se os bytes originais conferirem. `tests/test_ufc4_buffer_copy.c` executa o código gerado e passa.
   - *Exploração no PC, luta, 47 s por rodada:* 109,0 e 108,4 FPS antes; 137,0 e 143,4 depois. Leituras de volta de 175 para 1,6 por segundo. GPU parada entre envios de ~4,4 para ~2,1 ms. Imagem íntegra, sem falha.

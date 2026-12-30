@@ -582,6 +582,22 @@ struct DynamicState {
 
 using SubmitFunc = Common::UniqueFunction<void, SubmitInfo&>;
 
+/// ufc4mons (BB_EARLY_UPLOADS): the first contents of an image no command has used yet. They go in
+/// a command buffer of their own in front of the submission, all of them together, so that the
+/// render pass that met the image goes on. `pipeline` is null for a linear source.
+struct EarlyUpload {
+    vk::Pipeline pipeline{};
+    vk::PipelineLayout layout{};
+    vk::DescriptorBufferInfo tiled{}, linear{}, params{};
+    u32 dim_x = 0;
+    vk::Buffer source{};
+    vk::Image image{};
+    vk::ImageAspectFlags aspect{};
+    std::vector<vk::BufferImageCopy> copies;
+    u64 bytes = 0;
+    bool copied_by_threads = false; ///< its staging is written by the BbCopy tasks issued before it
+};
+
 /// bbport: the command buffer segments of one submission and their chunk counters (guarded by the
 /// scheduler's recorder_mutex). With BB_ASYNC_SUBMIT several are in flight: a submission goes
 /// out from a recording thread once its segments are recorded.
@@ -589,7 +605,9 @@ struct SubmissionBatch {
     static constexpr u32 MaxSegments = 64;
     std::array<vk::CommandBuffer, MaxSegments> segments{}; ///< null until begun
     std::array<u32, MaxSegments> handed{}, recorded{};
+    std::vector<EarlyUpload> early; ///< the producer's until the submission is handed over
     void Reset() {
+        early.clear();
         segments.fill({});
         handed.fill(0);
         recorded.fill(0);
@@ -985,6 +1003,15 @@ public:
         carried_scope = scope;
     }
 
+    /// Adds first contents to the front of the submission being recorded (see EarlyUpload).
+    void AddEarlyUpload(EarlyUpload&& upload) {
+        early_bytes += upload.copied_by_threads ? upload.bytes : 0;
+        batch->early.push_back(std::move(upload));
+        if (early_bytes >= early_flush_bytes) {
+            SubmitEarlyUploads();
+        }
+    }
+
     /// Waits until every recorded command is in the command buffer.
     void SyncRecording();
 
@@ -1106,6 +1133,12 @@ private:
     /// BB_ASYNC_SUBMIT: hands the submission to the recording threads (it goes out once its
     /// segments are recorded) instead of waiting for them here.
     void SubmitAsync(SubmitInfo& info);
+    /// The command buffer of the batch's early uploads, null without any. One caller at a time
+    /// (an ordered task or the submitting thread).
+    vk::CommandBuffer RecordEarlyUploads(std::vector<EarlyUpload>& uploads);
+    /// Sends the early uploads so far ahead of the submission being recorded: the GPU reads them
+    /// over the bus while the CPU goes on with the next ones.
+    void SubmitEarlyUploads();
 
     std::unique_ptr<RecordChunk> AcquireChunk();
 
@@ -1201,6 +1234,9 @@ private:
     u32 crumb_stream = 0; ///< bbport: GPU breadcrumbs (vk_breadcrumbs.h)
     Semaphore work_semaphore;
     CommandPool command_pool;
+    std::unique_ptr<CommandPool> early_pool; ///< RecordEarlyUploads
+    u64 early_bytes = 0; ///< in batch->early, copied by the copy threads
+    u64 early_flush_bytes = ~0ull;
     DynamicState dynamic_state;
     SubmitFunc on_submit{};
     vk::CommandBuffer current_cmdbuf;

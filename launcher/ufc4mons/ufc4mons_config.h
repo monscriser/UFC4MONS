@@ -504,7 +504,7 @@ inline std::map<std::string, std::string> BuildRuntimeEnv(const Config& cfg,
     env["BB_VBLANK_HZ"] = "480";
     env["BB_FLIP_RATE"] = "0";
     env["BB_PREUPLOAD"] = "0";
-    env["BB_COPY_THREADS"] = "1";
+    env["BB_COPY_THREADS"] = "4"; // asleep without copies; 1 made the loads long
     env["BB_PIPE_SPIN_US"] = "0";
     env["BB_GPU_SPIN_US"] = "0";
     env["BB_RECORD_SPIN_US"] = "0";

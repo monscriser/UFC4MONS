@@ -2,6 +2,7 @@
 // and buffers per frame; copied on one thread that is tens of milliseconds (stutter).
 #pragma once
 #include <cstddef>
+#include <atomic>
 #include <functional>
 
 namespace BbCopy {
@@ -36,6 +37,10 @@ void FlushBatch();
 /// Starts the calling thread's batch, then waits until every task passed to Async() so far
 /// has finished.
 void WaitAsync();
+
+/// Copies along until `done` is set (by a callback given to AfterCopies): waits for the copies
+/// before that callback and not, as WaitAsync, for those issued since.
+void WaitUntil(const std::atomic<bool>& done);
 
 /// Starts the calling thread's batch and runs `callback` once every task passed to Async() so
 /// far has finished (at once when none is pending), on whichever thread finishes last.

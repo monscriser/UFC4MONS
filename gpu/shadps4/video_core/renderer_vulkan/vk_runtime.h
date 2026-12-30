@@ -22,6 +22,7 @@ class SceneTargets;
 
 class Instance;
 class Scheduler;
+struct EarlyUpload;
 
 class Runtime {
 public:
@@ -48,6 +49,8 @@ public:
     /// Records the copies before the open render pass; false when they must split it.
     bool CopyBufferBeforePass(const VideoCore::Buffer* src, const VideoCore::Buffer* dst,
                               std::span<const vk::BufferCopy> copies);
+    bool UpdateBufferBeforePass(const VideoCore::Buffer* dst, u64 offset, std::span<const u8> data);
+    bool PlaceHoistBatch();
 
     void FillBuffer(const VideoCore::Buffer* dst, u64 offset, u64 size, u32 value);
 
@@ -79,6 +82,12 @@ public:
     };
     void UploadImage(VideoCore::Image* dst, const VideoCore::Buffer* src,
                      std::span<const vk::BufferImageCopy> upload_copies);
+    /// ufc4mons BB_EARLY_UPLOADS (default on): whether the first contents of `image` may go in
+    /// front of the submission: no command recorded so far uses it.
+    [[nodiscard]] static bool CanUploadEarly(const VideoCore::Image& image);
+    /// UploadImage for such an image; `upload` has the detile, if any. The pass stays open.
+    void UploadImageEarly(VideoCore::Image* dst, EarlyUpload&& upload,
+                          std::span<const vk::BufferImageCopy> upload_copies);
     void DownloadImage(VideoCore::Image* src, const VideoCore::Buffer* dst,
                        std::span<const vk::BufferImageCopy> download_copies);
 

@@ -156,6 +156,10 @@ Scheduler::Scheduler(const Instance& instance, bool threaded_recording)
     if (!workers.empty()) {
         const char* async = std::getenv("BB_ASYNC_SUBMIT");
         async_submit = !async || async[0] != '0';
+        // ufc4mons (BB_EARLY_FLUSH_MB, 0: only with the submission).
+        const char* flush = std::getenv("BB_EARLY_FLUSH_MB");
+        const u64 flush_mb = flush ? std::strtoull(flush, nullptr, 10) : 32;
+        early_flush_bytes = flush_mb ? flush_mb << 20 : ~0ull;
         if (async_submit) {
             std::printf("GPU: submissions go out from the recording threads (BB_ASYNC_SUBMIT)\n");
         }
@@ -944,6 +948,171 @@ void Scheduler::AllocateWorkerCommandBuffers() {
 #endif
 }
 
+vk::CommandBuffer Scheduler::RecordEarlyUploads(std::vector<EarlyUpload>& uploads) {
+    if (uploads.empty()) {
+        return {};
+    }
+    if (!early_pool) {
+        early_pool = std::make_unique<CommandPool>(instance, &work_semaphore);
+    }
+    const vk::CommandBuffer cmdbuf = early_pool->Commit();
+    const vk::CommandBufferBeginInfo begin_info = {
+        .flags = vk::CommandBufferUsageFlagBits::eOneTimeSubmit,
+    };
+    Check(cmdbuf.begin(begin_info));
+
+    // BB_EARLY_LOG=1: GPU time of the detiling and of the copies, printed when a later one is
+    // recorded (one measurement at a time).
+    static const bool early_log = std::getenv("BB_EARLY_LOG") != nullptr;
+    static vk::QueryPool timing{};
+    static std::array<u64, 4> pending{}; ///< images, tiled KiB, detiles; [3]: waiting
+    if (early_log) {
+        const vk::Device device = instance.GetDevice();
+        if (!timing) {
+            timing = Check(device.createQueryPool({
+                .queryType = vk::QueryType::eTimestamp,
+                .queryCount = 3,
+            }));
+        } else if (pending[3]) {
+            std::array<u64, 3> at{};
+            if (device.getQueryPoolResults(timing, 0, 3, sizeof(at), at.data(), sizeof(u64),
+                                           vk::QueryResultFlagBits::e64) == vk::Result::eSuccess) {
+                const double ms =
+                    instance.GetPhysicalDevice().getProperties().limits.timestampPeriod / 1e6;
+                if ((at[2] - at[0]) * ms > 1.0) {
+                    std::printf("Early upload on the GPU: %llu images, %llu KiB, %llu detiled: "
+                                "detile %.2f ms, copy %.2f ms\n",
+                                (unsigned long long)pending[0], (unsigned long long)pending[1],
+                                (unsigned long long)pending[2], (at[1] - at[0]) * ms,
+                                (at[2] - at[1]) * ms);
+                }
+                pending[3] = 0;
+            }
+        }
+    }
+    const bool timed = early_log && !pending[3];
+    if (timed) {
+        pending = {uploads.size(), 0, 0, 1};
+        for (const auto& upload : uploads) {
+            pending[1] += upload.pipeline ? upload.tiled.range / 1024 : 0;
+            pending[2] += bool(upload.pipeline);
+        }
+        cmdbuf.resetQueryPool(timing, 0, 3);
+        cmdbuf.writeTimestamp2(vk::PipelineStageFlagBits2::eTopOfPipe, timing, 0);
+    }
+
+    std::vector<vk::ImageMemoryBarrier2> barriers;
+    barriers.reserve(uploads.size());
+    bool detiles = false;
+    for (const auto& upload : uploads) {
+        barriers.push_back({
+            .srcStageMask = vk::PipelineStageFlagBits2::eAllCommands,
+            .srcAccessMask = vk::AccessFlagBits2::eNone,
+            .dstStageMask = vk::PipelineStageFlagBits2::eCopy,
+            .dstAccessMask = vk::AccessFlagBits2::eTransferWrite,
+            .oldLayout = vk::ImageLayout::eUndefined,
+            .newLayout = vk::ImageLayout::eTransferDstOptimal,
+            .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+            .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+            .image = upload.image,
+            .subresourceRange{upload.aspect, 0, VK_REMAINING_MIP_LEVELS, 0,
+                              VK_REMAINING_ARRAY_LAYERS},
+        });
+        if (!upload.pipeline) {
+            continue;
+        }
+        detiles = true;
+        cmdbuf.bindPipeline(vk::PipelineBindPoint::eCompute, upload.pipeline);
+        const auto write = [](u32 binding, vk::DescriptorType type,
+                              const vk::DescriptorBufferInfo& info) {
+            return vk::WriteDescriptorSet{
+                .dstBinding = binding,
+                .descriptorCount = 1,
+                .descriptorType = type,
+                .pBufferInfo = &info,
+            };
+        };
+        const std::array<vk::WriteDescriptorSet, 3> writes = {
+            write(0, vk::DescriptorType::eStorageBuffer, upload.tiled),
+            write(1, vk::DescriptorType::eStorageBuffer, upload.linear),
+            write(2, vk::DescriptorType::eUniformBuffer, upload.params),
+        };
+        cmdbuf.pushDescriptorSetKHR(vk::PipelineBindPoint::eCompute, upload.layout, 0, writes);
+        cmdbuf.dispatch(upload.dim_x, 1, 1);
+    }
+    // Every detile wrote a range of its own: one barrier for all of them.
+    const vk::MemoryBarrier2 detiled = {
+        .srcStageMask = vk::PipelineStageFlagBits2::eComputeShader,
+        .srcAccessMask = vk::AccessFlagBits2::eShaderWrite,
+        .dstStageMask = vk::PipelineStageFlagBits2::eCopy,
+        .dstAccessMask = vk::AccessFlagBits2::eTransferRead,
+    };
+    cmdbuf.pipelineBarrier2({
+        .memoryBarrierCount = detiles ? 1u : 0u,
+        .pMemoryBarriers = &detiled,
+        .imageMemoryBarrierCount = static_cast<u32>(barriers.size()),
+        .pImageMemoryBarriers = barriers.data(),
+    });
+    if (timed) {
+        cmdbuf.writeTimestamp2(vk::PipelineStageFlagBits2::eAllCommands, timing, 1);
+    }
+    for (const auto& upload : uploads) {
+        cmdbuf.copyBufferToImage(upload.source, upload.image,
+                                 vk::ImageLayout::eTransferDstOptimal, upload.copies);
+    }
+    if (timed) {
+        cmdbuf.writeTimestamp2(vk::PipelineStageFlagBits2::eAllCommands, timing, 2);
+    }
+    // The state Runtime::UploadImageEarly noted, the one shaders read textures in.
+    for (auto& barrier : barriers) {
+        barrier.srcStageMask = vk::PipelineStageFlagBits2::eCopy;
+        barrier.srcAccessMask = vk::AccessFlagBits2::eTransferWrite;
+        barrier.dstStageMask = vk::PipelineStageFlagBits2::eAllCommands;
+        barrier.dstAccessMask = vk::AccessFlagBits2::eShaderRead;
+        barrier.oldLayout = vk::ImageLayout::eTransferDstOptimal;
+        barrier.newLayout = vk::ImageLayout::eShaderReadOnlyOptimal;
+    }
+    cmdbuf.pipelineBarrier2({
+        .imageMemoryBarrierCount = static_cast<u32>(barriers.size()),
+        .pImageMemoryBarriers = barriers.data(),
+    });
+    Check(cmdbuf.end());
+    uploads.clear();
+    return cmdbuf;
+}
+
+void Scheduler::SubmitEarlyUploads() {
+    early_bytes = 0;
+    if (!async_submit || !IsRecordingDeferred() || BbToggle::Disabled(BbToggle::ThreadedRecording)) {
+        return; // with the submission
+    }
+    // The small ones are copied on a recording thread, in no order with the copy threads.
+    auto uploads = std::make_shared<std::vector<EarlyUpload>>();
+    std::erase_if(batch->early, [&](EarlyUpload& upload) {
+        if (upload.copied_by_threads) {
+            uploads->push_back(std::move(upload));
+            return true;
+        }
+        return false;
+    });
+    auto copied = std::make_shared<std::atomic<bool>>(false);
+    BbCopy::AfterCopies([copied] { copied->store(true, std::memory_order_release); });
+    // In queue order before the submission being recorded, whose tick covers it as well.
+    RecordOrdered([this, uploads, copied] {
+        BbCopy::WaitUntil(*copied);
+        const vk::CommandBuffer cmdbuf = RecordEarlyUploads(*uploads);
+        std::scoped_lock lk{submit_mutex};
+        BbStats::WaitTimer timer{BbStats::queue_ns};
+        const auto result = instance.GetGraphicsQueue().submit(
+            vk::SubmitInfo{.commandBufferCount = 1, .pCommandBuffers = &cmdbuf});
+        if (result == vk::Result::eErrorDeviceLost) {
+            Breadcrumbs::ReportDeviceLost("submit early uploads");
+        }
+        ASSERT_MSG(result == vk::Result::eSuccess, "Early uploads: {}", vk::to_string(result));
+    });
+    KickRecording(true);
+}
+
 void Scheduler::SubmitExecution(SubmitInfo& info) {
     ProducerScope producer{*this, "SubmitExecution"};
     if (async_submit) {
@@ -976,8 +1145,9 @@ void Scheduler::SubmitExecution(SubmitInfo& info) {
     WaitHostCopies();
     resume_rendering = false;
     // bbport: the segments' command buffers in stream order (the recording threads are idle).
-    std::array<vk::CommandBuffer, MaxSegments> cmdbufs;
+    std::array<vk::CommandBuffer, MaxSegments + 1> cmdbufs;
     u32 num_cmdbufs = 0;
+    const vk::CommandBuffer early = RecordEarlyUploads(batch->early);
     if (workers.empty()) {
         cmdbufs[num_cmdbufs++] = current_cmdbuf;
     } else {
@@ -991,6 +1161,12 @@ void Scheduler::SubmitExecution(SubmitInfo& info) {
     }
     for (u32 i = 0; i < num_cmdbufs; ++i) {
         Check(cmdbufs[i].end());
+    }
+    if (early) { // ended already
+        std::copy_backward(cmdbufs.begin(), cmdbufs.begin() + num_cmdbufs,
+                           cmdbufs.begin() + num_cmdbufs + 1);
+        cmdbufs[0] = early;
+        ++num_cmdbufs;
     }
 
     const vk::Semaphore timeline = work_semaphore.Handle();
@@ -1031,7 +1207,10 @@ void Scheduler::SubmitExecution(SubmitInfo& info) {
         operation();
     }
     ImGui::Core::TextureManager::Submit();
-    auto submit_result = instance.GetGraphicsQueue().submit(submit_info, info.fence);
+    auto submit_result = [&] {
+        BbStats::WaitTimer timer{BbStats::queue_ns};
+        return instance.GetGraphicsQueue().submit(submit_info, info.fence);
+    }();
     if (submit_result == vk::Result::eErrorDeviceLost) {
         Breadcrumbs::ReportDeviceLost("submit");
     }
@@ -1049,6 +1228,7 @@ void Scheduler::SubmitExecution(SubmitInfo& info) {
 }
 
 void Scheduler::SubmitAsync(SubmitInfo& info) {
+    early_bytes = 0;
     const u64 signal_value = work_semaphore.NextTick();
     if (on_submit) {
         on_submit(info);
@@ -1076,8 +1256,11 @@ void Scheduler::SubmitAsync(SubmitInfo& info) {
     // with the other submissions and after the copies and signals queued before it).
     RecordOrdered([this, submitted = batch, info = std::move(info), signal_value]() mutable {
         BbCopy::WaitAsync();
-        std::array<vk::CommandBuffer, MaxSegments> cmdbufs;
+        std::array<vk::CommandBuffer, MaxSegments + 1> cmdbufs;
         u32 num_cmdbufs = 0;
+        if (const auto early = RecordEarlyUploads(submitted->early)) {
+            cmdbufs[num_cmdbufs++] = early;
+        }
         for (u32 i = 0; i < MaxSegments; ++i) {
             if (submitted->segments[i]) {
                 cmdbufs[num_cmdbufs++] = submitted->segments[i];
@@ -1124,7 +1307,10 @@ void Scheduler::SubmitAsync(SubmitInfo& info) {
             for (auto& operation : info.before_submit) {
                 operation();
             }
-            const auto result = instance.GetGraphicsQueue().submit(submit_info, info.fence);
+            const auto result = [&] {
+                BbStats::WaitTimer timer{BbStats::queue_ns};
+                return instance.GetGraphicsQueue().submit(submit_info, info.fence);
+            }();
             if (result == vk::Result::eErrorDeviceLost) {
                 Breadcrumbs::ReportDeviceLost("submit");
             }

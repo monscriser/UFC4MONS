@@ -13,6 +13,7 @@
 
 namespace Vulkan {
 struct Runtime;
+struct EarlyUpload;
 }
 
 namespace VideoCore {
@@ -50,7 +51,8 @@ public:
                    const VideoCore::Buffer* out_buffer, u64 out_offset);
 
     std::pair<const Buffer*, u64> DetileImage(const VideoCore::Buffer* in_buffer, u64 in_offset,
-                                              const ImageInfo& info);
+                                              const ImageInfo& info,
+                                              Vulkan::EarlyUpload* early = nullptr);
 
 private:
     void RecordTilingDispatch(vk::Pipeline pipeline, const vk::DescriptorBufferInfo& tiled,

@@ -1535,8 +1535,13 @@ bool PipelineCache::RefreshGraphicsKey(PipelineSelection& sel) {
                                  : sel.alpha_to_mask   ? "shader dither"
                                                        : "none (samples)";
         }
-        LogAlphaToMaskDraw(sel, alpha_to_mask_mode);
-        LogAlphaToMask(sel, alpha_to_mask, bound_samples, alpha_to_mask_mode);
+        // ufc4mons: BB_T7_LOG=1. Their text was made for each of these draws (hair and crowd), printed or not,
+        // and it reads the constants back from the game's memory.
+        static const bool log = std::getenv("BB_T7_LOG") != nullptr;
+        if (log) {
+            LogAlphaToMaskDraw(sel, alpha_to_mask_mode);
+            LogAlphaToMask(sel, alpha_to_mask, bound_samples, alpha_to_mask_mode);
+        }
         NoteAlphaToMaskDraw(sel);
     }
     if (!sel.worker && TracingAlphaToMask()) {

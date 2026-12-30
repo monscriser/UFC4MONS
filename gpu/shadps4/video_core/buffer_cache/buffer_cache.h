@@ -138,6 +138,12 @@ public:
     /// Attempts to obtain a buffer without modifying the cache contents.
     [[nodiscard]] std::pair<const Buffer*, u64> ObtainBufferForImage(VAddr device_addr, u32 size);
 
+    /// ufc4mons: ObtainBufferForImage will give a staging copy of the guest memory: no command
+    /// recorded, nothing the GPU writes.
+    [[nodiscard]] bool ImageDataFromStaging(VAddr device_addr, u32 size);
+    /// Whether texture data of this size goes to staging on the copy threads (BbCopy::Async).
+    [[nodiscard]] static bool ImageCopyOnThreads(u64 size);
+
     /// bbport BB_GUEST_IN_PLACE: where a command processor write (WRITE_DATA) the GPU performs in
     /// stream order lands: the arena over the game's memory, if the range is bound there in place.
     /// Not counted as a GPU write of the block (those move blocks to VRAM): it is CPU data, as a PC
