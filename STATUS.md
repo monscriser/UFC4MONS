@@ -1,5 +1,17 @@
 # STATUS — diário de execução
 
+## Pele errada na escolha de lutador corrigida (30/12/2026, 20h35)
+
+- **Defeito (relato e fotos do Ally, build 129):** pele verde, roxa ou listrada na escolha de lutador; vai e volta conforme a troca; não ocorre na luta.
+- **Causa:** `FindImage` (regra de volta à memória, `SHADPS4_BC_MODE` bit 1) gravava na memória da textura BC nova **toda** imagem de armazenamento sobreposta. A área de texturas do jogo reaproveita memória a cada 256 bytes: imagens do lutador anterior, começando no meio da textura nova, eram gravadas por cima dela.
+- **Correção (`751e2f0`):** só volta à memória a imagem que começa onde começa uma fatia de um nível da textura, com blocos do mesmo tamanho (`HoldsLevelOf`). `SHADPS4_BC_MODE=7` traz a regra antiga, só para comparação.
+- **Prova (PC, opções do Ally, validação ligada para reproduzir o atraso; foto 3 s depois de cada lutador aparecer; mesmo executável):** corrigido 0 erradas em 42 (`i-new1`, `j-new2`, `j-new3`), com 1, 1 e 2 gravações barradas; regra antiga 2 em 14 e 1 em 14 (`j-old1`, `j-old2`), com 2 gravações cada. Nas rodadas anteriores: as 3 limpas tinham 0 gravações dessas, as com defeito tinham de 1 a 6.
+- **Hipóteses descartadas:** pulo de desenhos com shader em montagem (`BB_ASYNC_PIPELINES=0` também falha; mudança desfeita), envio antecipado de texturas (`BB_EARLY_UPLOADS=0` também falha numa rodada mais longa), escritas antes do passe, threads de cópia. Entre a 123 e a 129 não houve mudança gráfica: o defeito é anterior.
+- **Não verificado:** luta com esta build (o usuário testa no Ally) e o próprio Ally. As gravações legítimas vistas em luta (4x4 antes de BC1 512x512) ficam nos deslocamentos 0x158000 e 0x159000, que pela conta são o início exato dos níveis 8 e 9: a regra nova as mantém; no jogo isso não foi visto.
+- **Ideia do usuário, próxima da lista:** guardar as peles prontas dos lutadores para abrirem mais rápido; medir primeiro quanto se ganha.
+- **Próxima ação única:** o usuário testa a build nova no Ally (escolha de lutador e uma luta; 1080p e 720p, mesma potência). Depois, números do site.
+- Reversão: `git revert 751e2f0`.
+
 ## Build 129 entregue; opções das referências fechadas (30/12/2026, noite)
 
 - **Pacotes do build 129 (`53f9cb9`):** `out/linux/UFC4MONS.AppImage` (PGO, medição marcada, enviado) `b1ac7c7b2b82df1bb46a14877a904c022d54f32fbbf7cde38c0a11694713c83b`; `dist/UFC4MONS-Windows-x64.zip` `f6a0024758a3533d8fa7aa34cf5da2bcaf65ef2307764cc14287f512958d121a`.
