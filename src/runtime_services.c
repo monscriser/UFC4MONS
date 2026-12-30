@@ -330,7 +330,7 @@ static ABI int32_t trophy_context(int32_t *ctx,int32_t user,uint32_t label,uint6
     (void)label; (void)options;
     if (!ctx) return TROPHY_INVALID;
     g_trophy_active_user = user;
-    ufc4_trophies_init(runtime_file_user_dir(), "CUSA14209");
+    ufc4_trophies_init(runtime_file_user_dir(), runtime_savedata_title());
     /* Development: shows a notification without unlocking anything. */
     const char *preview=getenv("BB_TROPHY_PREVIEW");
     if (preview) show_trophy(atoi(preview));
@@ -340,7 +340,7 @@ static ABI int32_t trophy_handle(int32_t *handle) { if (!handle) return TROPHY_I
 static ABI int32_t trophy_register(int32_t ctx,int32_t handle,uint64_t options) { (void)ctx; (void)handle; (void)options; return 0; }
 static ABI int32_t trophy_unlock(int32_t ctx,int32_t handle,int32_t id,int32_t *platinum) {
     (void)ctx; (void)handle;
-    ufc4_trophies_init(runtime_file_user_dir(), "CUSA14209");
+    ufc4_trophies_init(runtime_file_user_dir(), runtime_savedata_title());
     int newly = 0;
     int32_t before[UFC4_TROPHY_MAX_ID], after[UFC4_TROPHY_MAX_ID];
     const int had = ufc4_trophies_list_unlocked(before, UFC4_TROPHY_MAX_ID);

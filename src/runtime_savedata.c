@@ -69,6 +69,9 @@ void runtime_savedata_configure(const char *title) {
     if (title && *title) snprintf(title_id,sizeof(title_id),"%s",title);
 }
 
+/* The save folder of the game being run: CUSA14209 (EU) or CUSA14204 (US). */
+const char *runtime_savedata_title(void) { return title_id; }
+
 static int make_dirs(const char *path) {
     char buffer[700];
     snprintf(buffer,sizeof(buffer),"%s",path);

@@ -10,8 +10,11 @@ from pathlib import Path
 import sys
 
 SUPPORTED = json.loads((Path(__file__).with_name('ufc4_profiles.json')).read_text(encoding='utf-8'))
-BY_TITLE = {p['title']: p for p in SUPPORTED.values()}
+# Both regions ship the same executable; only libc.prx differs (measured by UFC4 Native Plus,
+# GPL-2.0-or-later, scripts/game_check.py).
+SUPPORTED_TITLES = {'CUSA14204': 'US', 'CUSA14209': 'EU'}
 SUPPORTED_TITLE = 'CUSA14209'
+KNOWN_MODULES = {'libc.prx': {'CUSA14204': 'b7d39465abeee2334ef205b95fcb6685f25a9e3f76227f06e2055bddaac57f18'}}
 SUPPORTED_VERSION = '28.00'
 SUPPORTED_IMAGE = next(k for k, p in SUPPORTED.items() if p['version'] == SUPPORTED_VERSION)
 OLD_IMAGES = {}
@@ -47,12 +50,15 @@ def problem(game, image_hash=None):
     title, version = info.get('TITLE_ID', '?'), info.get('APP_VER', '?')
     p = SUPPORTED.get(image_hash)
     if not p:
-        return ('other_title' if title not in BY_TITLE else 'wrong_eboot'), title, version
-    if title != p['title'] or version != p['version']:
+        return ('other_title' if title not in SUPPORTED_TITLES else 'wrong_eboot'), title, version
+    if title not in SUPPORTED_TITLES:
+        return 'other_title', title, version
+    if version != p['version']:
         return 'wrong_eboot', title, version
     for filename, expected in p['module_sha256'].items():
         path = Path(game) / 'sce_module' / filename
-        if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != expected:
+        if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() not in {
+                expected, KNOWN_MODULES.get(filename, {}).get(title)}:
             return 'wrong_modules', title, version
     return None
 
@@ -61,13 +67,14 @@ def profile(game, image_hash=None):
     image_hash = image_hash or image_sha256(game)
     if problem(game, image_hash):
         return None
-    return dict(SUPPORTED[image_hash], variant='ufc4-known')
+    title = sfo_info(game)['TITLE_ID']
+    return dict(SUPPORTED[image_hash], variant='ufc4-known', title=title, region=SUPPORTED_TITLES[title])
 
 
 def explain(kind, title, version):
     return f'Found {title} {version}. ' + {
         'unreadable': 'Expected an extracted plaintext PS4 executable and param.sfo.',
-        'other_title': 'This development profile is for UFC 4 CUSA14209 only.',
+        'other_title': 'Only UFC 4 CUSA14209 (EU) and CUSA14204 (US) are supported.',
         'wrong_eboot': 'Executable or metadata differs from the measured 01.00/28.00 profiles.',
         'wrong_modules': 'The game libraries differ from the measured UFC 4 libraries.',
     }[kind]

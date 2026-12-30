@@ -53,8 +53,9 @@ static int u4_save_capacity(const void *point,void *info) {
     return 0;
 }
 extern const char *runtime_file_user_dir(void);
+extern const char *runtime_savedata_title(void);
 static int u4_save_search_space(const void *condition,void *output) {
-    const char *title="CUSA14209";const void *title_pointer=NULL;int32_t user;
+    const char *title=runtime_savedata_title();const void *title_pointer=NULL;int32_t user;
     memcpy(&user,condition,4);memcpy(&title_pointer,(const char *)condition+8,8);
     if(title_pointer)title=title_pointer;
     if(strnlen(title,16)>=16 || strchr(title,'/') || strchr(title,'\\'))return -1;

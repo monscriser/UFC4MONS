@@ -42,6 +42,7 @@ int runtime_file_translate(const char *guest,char *out,size_t size) {
     (void)guest;snprintf(out,size,"%s",test_save_host);return 0;
 }
 const char *runtime_file_user_dir(void) { return "work/mock-profile"; }
+const char *runtime_savedata_title(void) { return "CUSA14209"; }
 uintptr_t runtime_file_resolve(const char *name) { (void)name;return 654; }
 int32_t *runtime_errno(void) { return &test_errno; }
 uintptr_t runtime_services_resolve(const char *name) { (void)name; return 123; }

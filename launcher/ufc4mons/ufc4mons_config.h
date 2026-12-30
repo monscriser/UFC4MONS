@@ -93,7 +93,6 @@ struct Config {
     bool dlc_unlock = false;          // UFC4_ROSTER_UNLOCK + UFC4_VANITY_UNLOCK: skips the ownership checks
 
     // Audio & Controller
-    int volume = 100;
     bool vibration = true;
     bool xbox_buttons = true;         // UFC4_BUTTONS: Xbox button pictures in the game
     bool mouse_sticks = true;         // UFC4_MOUSE_STICKS: left/right button held: the mouse is that stick
@@ -235,6 +234,22 @@ inline fs::path MeasurementsDir() {
     return WritableBaseDir() / "measurements";
 }
 
+/// Title of the selected game folder: the saves, the trophies and the prepared files go by it.
+inline std::string& ActiveTitle() {
+    static std::string title = "CUSA14209";
+    return title;
+}
+
+/// CUSA14209 (EU) or CUSA14204 (US) from the folder's param.sfo, else its name; empty: neither.
+inline std::string ReadGameTitle(const fs::path& dir) {
+    std::ifstream f(dir / "sce_sys" / "param.sfo", std::ios::binary);
+    const std::string sfo((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    for (const std::string& text : {sfo, dir.string()})
+        for (const char* title : {"CUSA14209", "CUSA14204"})
+            if (text.find(title) != std::string::npos) return title;
+    return "";
+}
+
 inline std::string DetectGameStatus(const std::string& dir, std::string& title_id_out) {
     title_id_out.clear();
     if (dir.empty()) {
@@ -248,14 +263,13 @@ inline std::string DetectGameStatus(const std::string& dir, std::string& title_i
     if (!fs::exists(p / "eboot.bin", ec)) {
         return "no_eboot";
     }
-    const std::string s = p.string();
-    if (s.find("CUSA14209") != std::string::npos) {
-        title_id_out = "CUSA14209 (EU)";
-    } else if (s.find("CUSA14204") != std::string::npos) {
-        title_id_out = "CUSA14204 (US)";
-    } else {
-        title_id_out = "PS4 (eboot.bin)";
+    static std::string known_dir, known_title; // asked every frame
+    if (dir != known_dir) {
+        known_dir = dir;
+        known_title = ReadGameTitle(p);
+        ActiveTitle() = known_title.empty() ? "CUSA14209" : known_title;
     }
+    title_id_out = known_title == "CUSA14209" ? "CUSA14209 (EU)" : known_title == "CUSA14204" ? "CUSA14204 (US)" : "PS4 (eboot.bin)";
     return "ready";
 }
 
@@ -324,7 +338,6 @@ inline bool SaveConfigAtomic(const Config& cfg) {
       << "early_z_5264=" << (cfg.early_z_5264 ? 1 : 0) << "\n"
       << "dlc_unlock=" << (cfg.dlc_unlock ? 1 : 0) << "\n"
       << "prep_workers=" << cfg.prep_workers << "\n"
-      << "volume=" << cfg.volume << "\n"
       << "vibration=" << (cfg.vibration ? 1 : 0) << "\n"
       << "xbox_buttons=" << (cfg.xbox_buttons ? 1 : 0) << "\n"
       << "mouse_sticks=" << (cfg.mouse_sticks ? 1 : 0) << "\n"
@@ -404,7 +417,6 @@ inline Config LoadConfig() {
         else if (k == "early_z_5264") cfg.early_z_5264 = as_int(0) != 0;
         else if (k == "dlc_unlock") cfg.dlc_unlock = as_int(0) != 0;
         else if (k == "prep_workers") cfg.prep_workers = as_int(2);
-        else if (k == "volume") cfg.volume = std::clamp(as_int(100), 0, 100);
         else if (k == "vibration") cfg.vibration = as_int(1) != 0;
         else if (k == "xbox_buttons") cfg.xbox_buttons = as_int(1) != 0;
         else if (k == "mouse_sticks") cfg.mouse_sticks = as_int(1) != 0;
@@ -520,7 +532,6 @@ inline std::map<std::string, std::string> BuildRuntimeEnv(const Config& cfg,
     env["UFC4_BUTTONS"] = cfg.xbox_buttons ? "xbox" : "ps";
     env["UFC4_MOUSE_STICKS"] = cfg.mouse_sticks ? "1" : "0";
     env["UFC4_TROPHY_SOUND"] = cfg.trophy_sound ? "1" : "0";
-    env["BB_VOLUME"] = std::to_string(cfg.volume);
     env["BB_VIBRATION"] = cfg.vibration ? "1" : "0";
     env["UFC4_ROSTER_UNLOCK"] = cfg.dlc_unlock ? "1" : "0";
     env["UFC4_VANITY_UNLOCK"] = cfg.dlc_unlock ? "1" : "0";
@@ -905,6 +916,8 @@ inline bool EnsureGamePrepared(const std::string& game_dir, const fs::path& exe_
     fs::path g(game_dir);
     std::string cache_name = g.filename().string();
     if (cache_name.empty()) cache_name = "CUSA14209";
+    // The regions' libraries differ: never the files prepared from the other one.
+    if (ReadGameTitle(g) == "CUSA14204" && cache_name.find("CUSA14204") == std::string::npos) cache_name += "-CUSA14204";
     cache_dir_out = WritableBaseDir() / "cache" / cache_name;
     fs::create_directories(cache_dir_out, ec);
 
@@ -1134,12 +1147,12 @@ struct UnlockedTrophy {
 inline fs::path ResolveTrophyFile() {
     std::error_code ec;
     const fs::path base = WritableBaseDir() / "user" / "trophies";
-    const char* names[] = {"CUSA14209.json", "CUSA14204.json", "CUSA14209_trophies.json"};
-    for (const char* n : names) {
+    const std::string names[] = {ActiveTitle() + ".json", ActiveTitle() + "_trophies.json"};
+    for (const std::string& n : names) {
         fs::path cand = base / n;
         if (fs::is_regular_file(cand, ec)) return cand;
     }
-    return base / "CUSA14209.json";
+    return base / (ActiveTitle() + ".json");
 }
 
 inline std::vector<UnlockedTrophy> LoadUnlockedTrophies(fs::path& file_out) {
@@ -1215,7 +1228,7 @@ inline std::string ClearShaderCacheSafe() {
 }
 
 inline fs::path CareerSaveSlotPath() {
-    return WritableBaseDir() / "user" / "savedata" / "1" / "CUSA14209" / "CAREERSAVE0";
+    return WritableBaseDir() / "user" / "savedata" / "1" / ActiveTitle() / "CAREERSAVE0";
 }
 
 inline std::string RunCareerCheatToolSync(const fs::path& exe_dir, const std::vector<std::string>& args) {

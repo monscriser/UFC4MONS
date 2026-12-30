@@ -21,6 +21,8 @@
 #include <functional>
 #include <memory>
 #include <utility>
+#include <map>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -189,7 +191,7 @@ struct IconPen {
     }
 };
 
-enum class Icon { Cage, Screen, Bolt, Cup, Belt, Pad, Gear, Folder, Minimize, Close, Up, Down, Left, Right, Keyboard };
+enum class Icon { Cage, Screen, Bolt, Cup, Belt, Pad, Gear, Folder, Minimize, Close, Up, Down, Left, Right };
 
 void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 pos, float size, ImU32 col, ImU32 accent) {
     const IconPen p{dl, pos, size / 24.0f, col, accent, std::max(1.2f, size * 0.078f)};
@@ -251,11 +253,6 @@ void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 pos, float size, ImU32 col, ImU3
     case Icon::Down: p.Line({{5, 8.5f}, {12, 15.5f}, {19, 8.5f}}, col); break;
     case Icon::Left: p.Line({{15, 5}, {8, 12}, {15, 19}}, col); break;
     case Icon::Right: p.Line({{9, 5}, {16, 12}, {9, 19}}, col); break;
-    case Icon::Keyboard:
-        p.Line({{1.5f, 6}, {22.5f, 6}, {22.5f, 18}, {1.5f, 18}}, col, true);
-        for (int i = 0; i < 4; ++i) p.Dot(5.5f + i * 4.35f, 10, 1.0f, accent);
-        p.Line({{7, 14.3f}, {17, 14.3f}}, col);
-        break;
     }
 }
 
@@ -303,10 +300,13 @@ void DrawBackgroundCover(ImDrawList* dl, SDL_Texture* bg_tex, float bg_w, float 
                          float vp_w, float vp_h, float top_h, bool is_home) {
     dl->AddRectFilled(ImVec2(0, 0), ImVec2(vp_w, vp_h), kColBlack);
     if (bg_tex && bg_w > 0 && bg_h > 0) {
-        // Under the top bar, anchored to the top right as in Inicio.png: the faces are never cut.
-        const float k = std::max(vp_w / bg_w, (vp_h - top_h) / bg_h);
-        dl->AddImage((ImTextureID)(intptr_t)bg_tex, ImVec2(vp_w - bg_w * k, top_h),
-                     ImVec2(vp_w, top_h + bg_h * k));
+        // Under the top bar. Home: enlarged from the left, so that the logo painted on the mat is clear of
+        // the folder box and the play button, which cover the left 38% of the window.
+        const float k = std::max(vp_w / bg_w, (vp_h - top_h) / bg_h) * (is_home ? 1.22f : 1.0f);
+        const float y = top_h - std::max(0.0f, bg_h * k - (vp_h - top_h)) * (is_home ? 0.35f : 0.0f);
+        dl->PushClipRect(ImVec2(0, top_h), ImVec2(vp_w, vp_h), true);
+        dl->AddImage((ImTextureID)(intptr_t)bg_tex, ImVec2(0, y), ImVec2(bg_w * k, y + bg_h * k));
+        dl->PopClipRect();
     }
     if (is_home) {
         // Only the left third is darkened, fading out completely: no seam across the picture.
@@ -319,8 +319,31 @@ void DrawBackgroundCover(ImDrawList* dl, SDL_Texture* bg_tex, float bg_w, float 
     }
 }
 
+float LayoutScale(float w, float h) {
+    return std::clamp(std::min(w / 1280.0f, h / 720.0f), 0.72f, 2.0f);
+}
+
+/// The window has no system frame (its buttons doubled the launcher's own): the top bar moves it
+/// and the edges resize it.
+SDL_HitTestResult SDLCALL WindowHitTest(SDL_Window* window, const SDL_Point* at, void*) {
+    int w = 0, h = 0;
+    SDL_GetWindowSize(window, &w, &h);
+    const float sc = LayoutScale(static_cast<float>(w), static_cast<float>(h));
+    if (!(SDL_GetWindowFlags(window) & (SDL_WINDOW_MAXIMIZED | SDL_WINDOW_FULLSCREEN))) {
+        const int edge = static_cast<int>(7.0f * sc);
+        const bool left = at->x < edge, right = at->x >= w - edge, top = at->y < edge, bottom = at->y >= h - edge;
+        if (top) return left ? SDL_HITTEST_RESIZE_TOPLEFT : right ? SDL_HITTEST_RESIZE_TOPRIGHT : SDL_HITTEST_RESIZE_TOP;
+        if (bottom)
+            return left ? SDL_HITTEST_RESIZE_BOTTOMLEFT : right ? SDL_HITTEST_RESIZE_BOTTOMRIGHT : SDL_HITTEST_RESIZE_BOTTOM;
+        if (left) return SDL_HITTEST_RESIZE_LEFT;
+        if (right) return SDL_HITTEST_RESIZE_RIGHT;
+    }
+    // the last 150 units of the bar are the minimize and close buttons (DrawTopBar)
+    return at->y < 68.0f * sc && at->x < w - 150.0f * sc ? SDL_HITTEST_DRAGGABLE : SDL_HITTEST_NORMAL;
+}
+
 void DrawTopBar(ImDrawList* dl, float vp_w, float top_h, float sc, ImFont* font_brand,
-                ImFont* font_ui, bool has_gamepad, SDL_Window* window, bool& quit_req) {
+                int focus, bool press, SDL_Window* window, bool own_frame, bool& quit_req) {
     dl->AddRectFilled(ImVec2(0, 0), ImVec2(vp_w, top_h), kColTopBar);
     // 3 slanted lime bars (/// MONSCRISER)
     const float bx = 57.0f * sc, bh = 24.0f * sc, by = (top_h - bh) * 0.5f;
@@ -331,31 +354,26 @@ void DrawTopBar(ImDrawList* dl, float vp_w, float top_h, float sc, ImFont* font_
     dl->AddText(font_brand, 24.0f * sc, ImVec2(bx + 55.0f * sc, (top_h - 24.0f * sc) * 0.5f - 1.0f * sc),
                 kColWhite, "MONSCRISER");
 
-    // Right side: input mode badge + minimize + close
-    const char* inp = has_gamepad ? T(Text::InputPad)
-                                  : T(Text::InputKeyboard);
-    const float ui_sz = 18.0f * sc;
-    ImVec2 isz = font_ui->CalcTextSizeA(ui_sz, FLT_MAX, 0.0f, inp);
+    if (!own_frame) return;
+    // Right side: minimize (focus 1) + close (focus 2)
     float btn_w = 48.0f * sc;
     float close_x = vp_w - btn_w - 16.0f * sc;
     float min_x = close_x - btn_w - 22.0f * sc;
-    float badge_x = min_x - isz.x - 110.0f * sc;
-    dl->AddText(font_ui, ui_sz, ImVec2(badge_x, (top_h - isz.y) * 0.5f), kColMuted, inp);
-    DrawIcon(dl, has_gamepad ? Icon::Pad : Icon::Keyboard,
-             ImVec2(badge_x - 36.0f * sc, (top_h - 26.0f * sc) * 0.5f), 26.0f * sc, kColMuted, kColLime);
 
     ImVec2 mp = ImGui::GetMousePos();
     bool clicked = ImGui::IsMouseClicked(ImGuiMouseButton_Left);
 
     auto draw_win_btn = [&](float x, Icon icon, bool is_close) {
+        const bool focused = focus == (is_close ? 2 : 1);
         ImVec2 a(x, 10.0f * sc), b(x + btn_w, top_h - 10.0f * sc);
         bool hov = mp.x >= a.x && mp.x <= b.x && mp.y >= a.y && mp.y <= b.y;
-        if (hov) {
+        if (hov || focused) {
             dl->AddRectFilled(a, b, is_close ? IM_COL32(220, 38, 38, 220) : IM_COL32(45, 52, 68, 220), 4.0f * sc);
         }
         const float isize = 22.0f * sc;
         DrawIcon(dl, icon, ImVec2((a.x + b.x - isize) * 0.5f, (a.y + b.y - isize) * 0.5f), isize, kColWhite, kColWhite);
-        return hov && clicked;
+        if (focused) dl->AddRect(a, b, kColLime, 4.0f * sc, 0, 2.0f * sc);
+        return (hov && clicked) || (focused && press);
     };
     if (draw_win_btn(min_x, Icon::Minimize, false)) {
         SDL_MinimizeWindow(window);
@@ -628,7 +646,7 @@ struct TrophyView {
         }
     }
     void Draw(ImDrawList* dl, SDL_Renderer* renderer, const std::string& game_dir, const TrophyFonts& font, float sc,
-              float vp_w, float top, float bottom, int nav_v, ImVec2 mp, bool click, int& selected) {
+              float vp_w, float top, float bottom, int nav_v, ImVec2 mp, bool click, int& selected, bool sound, bool& toggle_sound) {
         Load(renderer, game_dir);
         const int lang = ActiveTextColumn();
         const float x0 = 61.0f * sc, x1 = vp_w - 69.0f * sc;
@@ -641,6 +659,17 @@ struct TrophyView {
             ++by_grade[slot(ufc4::kTrophies[i].grade)];
         }
         dl->AddText(font.title, 58.0f * sc, ImVec2(x0 + 3.0f * sc, top + 8.0f * sc), kColWhite, T(Text::TrophiesTitle));
+        {
+            const float tx = x0 + 28.0f * sc + font.title->CalcTextSizeA(58.0f * sc, FLT_MAX, 0.0f, T(Text::TrophiesTitle)).x;
+            const std::string label = std::string(T(Text::TrophySound)) + ":  " + T(sound ? Text::Enabled : Text::Disabled);
+            const ImVec2 size = font.semi->CalcTextSizeA(18.0f * sc, FLT_MAX, 0.0f, label.c_str());
+            const ImVec2 a(tx, top + 20.0f * sc), b(tx + size.x + 32.0f * sc, top + 60.0f * sc);
+            const bool hov = mp.x >= a.x && mp.x <= b.x && mp.y >= a.y && mp.y <= b.y;
+            dl->AddRectFilled(a, b, hov ? IM_COL32(48, 50, 74, 235) : IM_COL32(26, 27, 42, 220));
+            dl->AddLine(ImVec2(a.x, b.y), b, sound ? kColLime : kColMuted, 2.0f * sc);
+            dl->AddText(font.semi, 18.0f * sc, ImVec2(a.x + 16.0f * sc, a.y + 9.0f * sc), sound ? kColWhite : kColMuted, label.c_str());
+            if (hov && click) toggle_sound = true;
+        }
         const char grades[] = "PGSB";
         float cx = x1;
         for (int g = 3; g >= 0; --g) {
@@ -743,6 +772,71 @@ bool TouchSelfTest() {
     return ok && presses == 2 && releases == 2 && !t.down;
 }
 
+/// --pad "down,a,hold:down:900,shot:name,...": with --shots, a virtual controller plays the list and
+/// the launcher prints where each step left it (QA of the navigation; point LOCALAPPDATA or
+/// XDG_DATA_HOME at an empty folder, the options it changes are saved).
+struct PadScript {
+    std::vector<std::string> steps;
+    size_t at = 0;
+    SDL_Joystick* pad = nullptr;
+    int phase = 0;
+    uint64_t until = 0;
+    std::string shot; // picture to save after this frame
+
+    explicit PadScript(const std::string& list) {
+        std::stringstream in(list);
+        for (std::string s; std::getline(in, s, ',');) steps.push_back(s);
+        SDL_VirtualJoystickDesc desc;
+        SDL_INIT_INTERFACE(&desc);
+        desc.type = SDL_JOYSTICK_TYPE_GAMEPAD;
+        desc.naxes = SDL_GAMEPAD_AXIS_COUNT;
+        desc.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
+        desc.button_mask = (1u << SDL_GAMEPAD_BUTTON_COUNT) - 1;
+        desc.axis_mask = (1u << SDL_GAMEPAD_AXIS_COUNT) - 1;
+        desc.name = "UFC4MONS QA";
+        pad = SDL_OpenJoystick(SDL_AttachVirtualJoystick(&desc));
+    }
+    void Set(const std::string& name, bool down) {
+        static const std::map<std::string, SDL_GamepadButton> buttons = {
+            {"up", SDL_GAMEPAD_BUTTON_DPAD_UP}, {"down", SDL_GAMEPAD_BUTTON_DPAD_DOWN},
+            {"left", SDL_GAMEPAD_BUTTON_DPAD_LEFT}, {"right", SDL_GAMEPAD_BUTTON_DPAD_RIGHT},
+            {"a", SDL_GAMEPAD_BUTTON_SOUTH}, {"b", SDL_GAMEPAD_BUTTON_EAST}, {"x", SDL_GAMEPAD_BUTTON_WEST},
+            {"y", SDL_GAMEPAD_BUTTON_NORTH}, {"start", SDL_GAMEPAD_BUTTON_START},
+            {"lb", SDL_GAMEPAD_BUTTON_LEFT_SHOULDER}, {"rb", SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER}};
+        if (const auto b = buttons.find(name); b != buttons.end()) SDL_SetJoystickVirtualButton(pad, b->second, down);
+        const Sint16 push = down ? 32767 : 0;
+        if (name == "stick_down") SDL_SetJoystickVirtualAxis(pad, SDL_GAMEPAD_AXIS_LEFTY, push);
+        if (name == "stick_up") SDL_SetJoystickVirtualAxis(pad, SDL_GAMEPAD_AXIS_LEFTY, static_cast<Sint16>(-push));
+        if (name == "stick_right") SDL_SetJoystickVirtualAxis(pad, SDL_GAMEPAD_AXIS_LEFTX, push);
+        if (name == "stick_left") SDL_SetJoystickVirtualAxis(pad, SDL_GAMEPAD_AXIS_LEFTX, static_cast<Sint16>(-push));
+    }
+    /// Once a frame; false when the list is over. `state` describes the launcher.
+    bool Frame(const std::string& state) {
+        if (SDL_GetTicks() < until) return true;
+        if (at >= steps.size()) return false;
+        std::string name = steps[at];
+        int hold = 60;
+        if (name.rfind("hold:", 0) == 0) {
+            const size_t colon = name.rfind(':');
+            hold = std::atoi(name.c_str() + colon + 1);
+            name = name.substr(5, colon - 5);
+        }
+        if (name.rfind("shot:", 0) == 0) {
+            shot = name.substr(5);
+            ++at;
+            return true;
+        }
+        if (phase == 0 || phase == 1) Set(name, phase == 0);
+        until = SDL_GetTicks() + (phase == 0 ? hold : 60);
+        if (++phase == 3) {
+            std::printf("UFC4MONS pad: %-14s %s\n", steps[at].c_str(), state.c_str());
+            phase = 0;
+            ++at;
+        }
+        return true;
+    }
+};
+
 int RunSelfTest(const Config& cfg, const fs::path& exe_dir) {
     for (int level = kLevelLow; level <= kLevelHigh; ++level) {
         Config c;
@@ -829,10 +923,12 @@ int main(int argc, char** argv) {
     // Texts that do not fit are named in the output. --lang (pt_BR, en, es_419, es_ES or auto) is
     // not saved.
     fs::path shots_dir;
+    std::string pad_script_list;
     int shot_w = 1280, shot_h = 720;
     std::string shot_lang;
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--shots") == 0 && i + 1 < argc) shots_dir = argv[i + 1];
+        if (std::strcmp(argv[i], "--pad") == 0 && i + 1 < argc) pad_script_list = argv[i + 1];
         if (std::strcmp(argv[i], "--size") == 0 && i + 1 < argc)
             std::sscanf(argv[i + 1], "%dx%d", &shot_w, &shot_h);
         if (std::strcmp(argv[i], "--lang") == 0 && i + 1 < argc) {
@@ -866,6 +962,8 @@ int main(int argc, char** argv) {
         }
     }
 
+    if (!pad_script_list.empty())
+        SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1"); // no window has the focus
 #ifndef _WIN32 // Windows has no EGL for the offscreen driver: a hidden window is used instead
     if (!shots_dir.empty()) {
         SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "offscreen");
@@ -883,7 +981,7 @@ int main(int argc, char** argv) {
     const SDL_DisplayMode* dm = disp ? SDL_GetCurrentDisplayMode(disp) : nullptr;
     int init_w = dm ? std::min(1280, static_cast<int>(dm->w * 0.90f)) : 1280;
     int init_h = dm ? std::min(720, static_cast<int>(dm->h * 0.88f)) : 720;
-    SDL_WindowFlags wflags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
+    SDL_WindowFlags wflags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_BORDERLESS;
     if (gamescope) {
         wflags |= SDL_WINDOW_FULLSCREEN;
         if (dm) { init_w = dm->w; init_h = dm->h; }
@@ -902,6 +1000,15 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "UFC4MONS: SDL_CreateWindow failed: %s\n", SDL_GetError());
         SDL_Quit();
         return 1;
+    }
+    bool own_frame = true;
+    if (shots_dir.empty() && !gamescope) {
+        SDL_SetWindowMinimumSize(window, 800, 450);
+        if (!SDL_SetWindowHitTest(window, WindowHitTest, nullptr)) {
+            // cannot be moved without the system's frame: that one stays, with its buttons
+            SDL_SetWindowBordered(window, true);
+            own_frame = false;
+        }
     }
     SDL_Renderer* renderer = SDL_CreateRenderer(window, nullptr);
     if (!renderer) {
@@ -936,7 +1043,6 @@ int main(int argc, char** argv) {
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
-    io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad;
     io.IniFilename = nullptr;
 
     // Load Barlow fonts (fall back to DejaVuSans or ImGui default)
@@ -992,9 +1098,17 @@ int main(int argc, char** argv) {
         active_tab = static_cast<Tab>(next);
     };
 
+    // Everything is reachable from a controller: the D-pad or the left stick moves (held: repeats),
+    // Up from the first item reaches the window's buttons, LB/RB change tab, A selects, B goes back.
+    int top_focus = 0;       // 1 minimize, 2 close
+    bool nav_shown = false;  // the last input was not the mouse: the focused item is outlined
+    int held_dir = 0;        // -1 up, 1 down, -2 left, 2 right
+    uint64_t held_next = 0;
+    if (!ReadGameText("port.2").empty()) WriteGameText("port.2", ""); // player 2 joins by pressing a button
+
     while (running) {
         int nav_v = 0, nav_h = 0;
-        bool nav_ok = false, nav_back = false;
+        bool nav_ok = false, nav_back = false, nav_x = false, nav_repeat = false;
 
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) {
@@ -1017,6 +1131,7 @@ int main(int argc, char** argv) {
                 case SDLK_RIGHT: nav_h = 1; break;
                 case SDLK_RETURN: case SDLK_KP_ENTER: nav_ok = true; break;
                 case SDLK_ESCAPE: nav_back = true; break;
+                case SDLK_SPACE: nav_x = true; break;
                 case SDLK_F5: if (!browser.open) trigger_launch = true; break;
                 default: break;
                 }
@@ -1030,13 +1145,72 @@ int main(int argc, char** argv) {
                 case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: nav_h = 1; break;
                 case SDL_GAMEPAD_BUTTON_SOUTH: nav_ok = true; break;
                 case SDL_GAMEPAD_BUTTON_EAST: nav_back = true; break;
-                case SDL_GAMEPAD_BUTTON_NORTH: if (!browser.open) trigger_launch = true; break;
+                case SDL_GAMEPAD_BUTTON_WEST: nav_x = true; break;
+                case SDL_GAMEPAD_BUTTON_NORTH: case SDL_GAMEPAD_BUTTON_START: if (!browser.open) trigger_launch = true; break;
                 default: break;
                 }
             }
         }
 
         touch.Frame();
+
+        int stick_h = 0;
+        {
+            int pad_dir = 0, stick_dir = 0;
+            for (SDL_Gamepad* g : pads) {
+                const auto on = [g](SDL_GamepadButton b) { return SDL_GetGamepadButton(g, b); };
+                if (on(SDL_GAMEPAD_BUTTON_DPAD_UP)) pad_dir = -1;
+                if (on(SDL_GAMEPAD_BUTTON_DPAD_DOWN)) pad_dir = 1;
+                if (on(SDL_GAMEPAD_BUTTON_DPAD_LEFT)) pad_dir = -2;
+                if (on(SDL_GAMEPAD_BUTTON_DPAD_RIGHT)) pad_dir = 2;
+                const int x = SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_LEFTX), y = SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_LEFTY);
+                // easier to keep a direction than to start it: the stick does not flicker at the edge
+                const int need = held_dir ? 12000 : 18000;
+                if (std::max(std::abs(x), std::abs(y)) > need)
+                    stick_dir = std::abs(y) >= std::abs(x) ? (y < 0 ? -1 : 1) : (x < 0 ? -2 : 2);
+            }
+            const int dir = pad_dir ? pad_dir : stick_dir;
+            if (stick_dir == 2 || stick_dir == -2) stick_h = stick_dir / 2;
+            const uint64_t now = SDL_GetTicks();
+            bool act = false;
+            if (dir != held_dir) {
+                held_dir = dir;
+                held_next = now + 400;
+                act = dir && !pad_dir; // the D-pad's first step came as an event
+            } else if (dir && now >= held_next) {
+                held_next = now + 90;
+                act = nav_repeat = true;
+            }
+            if (act && std::abs(dir) == 1) nav_v = dir;
+            // in the save editor a held left or right has its own, faster pace
+            if (act && std::abs(dir) == 2 && !(nav_repeat && active_tab == Tab::SaveEditor)) nav_h = dir / 2;
+        }
+        if (nav_v || nav_h || nav_ok || nav_x) nav_shown = true;
+        if (io.MouseDelta.x != 0.0f || io.MouseDelta.y != 0.0f) nav_shown = false;
+        if (static Tab last_tab = active_tab; last_tab != active_tab) {
+            last_tab = active_tab;
+            top_focus = 0; // A on the new tab must not close the launcher
+        }
+        if (!browser.open) {
+            const bool list_top = active_tab == Tab::Home ? selected_row[0] == 1 : selected_row[static_cast<int>(active_tab)] == 0;
+            if (top_focus) {
+                if (nav_h) top_focus = nav_h < 0 ? 1 : 2;
+                if (nav_v > 0 || nav_back) top_focus = 0;
+                nav_v = nav_h = 0;
+                nav_back = false;
+            } else if (nav_v < 0 && list_top) {
+                if (!nav_repeat && own_frame) top_focus = 2;
+                nav_v = 0;
+            }
+        } else {
+            top_focus = 0;
+        }
+        const bool top_press = top_focus && nav_ok;
+        if (top_focus) nav_ok = false;
+        if (nav_back && !browser.open) {
+            if (editor.typing >= 0) editor.StopTyping(window);
+            else if (active_tab != Tab::Home) active_tab = Tab::Home;
+        }
 
         if (active_tab == Tab::SaveEditor && !browser.open) {
             // Holding left or right keeps changing the number, faster and faster.
@@ -1045,7 +1219,7 @@ int main(int argc, char** argv) {
             for (SDL_Gamepad* g : pads) {
                 dir += SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_DPAD_RIGHT) - SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_DPAD_LEFT);
             }
-            dir += editor.mouse_dir;
+            dir += editor.mouse_dir + stick_h;
             editor.mouse_dir = 0;
             if (editor.Held(std::clamp(dir, -1, 1)) && nav_h == 0) nav_h = std::clamp(dir, -1, 1);
             if (nav_v != 0) editor.StopTyping(window);
@@ -1060,7 +1234,7 @@ int main(int argc, char** argv) {
         SDL_GetWindowSize(window, &win_w, &win_h);
         const float vp_w = static_cast<float>(win_w);
         const float vp_h = static_cast<float>(win_h);
-        const float sc = std::clamp(std::min(vp_w / 1280.0f, vp_h / 720.0f), 0.72f, 2.0f);
+        const float sc = LayoutScale(vp_w, vp_h);
         const float top_h = 68.0f * sc;
         const float bot_h = 82.0f * sc;
 
@@ -1075,7 +1249,8 @@ int main(int argc, char** argv) {
 
         ImDrawList* fg_dl = ImGui::GetForegroundDrawList();
         bool quit_req = false;
-        DrawTopBar(fg_dl, vp_w, top_h, sc, font_bold_it, font_reg, !pads.empty(), window, quit_req);
+        DrawTopBar(fg_dl, vp_w, top_h, sc, font_bold_it, top_focus, top_press, window, own_frame, quit_req);
+        if (top_press) top_focus = 0;
         if (quit_req) running = false;
         DrawBottomTabBar(fg_dl, vp_w, vp_h, bot_h, sc, font_semi, active_tab);
 
@@ -1100,7 +1275,8 @@ int main(int argc, char** argv) {
             if (ImGui::Begin((std::string(T(Text::BrowserTitle)) + "###browser").c_str(),
                              &browser.open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize)) {
                 ImGui::TextWrapped("%s", browser.current.string().c_str());
-                if (ImGui::Button(T(Text::BrowserUp))) {
+                if (!pads.empty()) ImGui::TextDisabled("%s", T(Text::BrowserPadHelp));
+                if (ImGui::Button(T(Text::BrowserUp)) || nav_h < 0) {
                     if (browser.current.has_parent_path()) {
                         browser.current = browser.current.parent_path();
                         browser.Refresh();
@@ -1137,7 +1313,9 @@ int main(int argc, char** argv) {
                     const bool is_game = fs::is_regular_file(d / "eboot.bin", ec);
                     std::string lbl = (d.has_filename() ? d.filename().string() : d.string()) + (is_game ? std::string("  ") + T(Text::BrowserReadyTag) : "/");
                     bool sel = (i == browser.selected);
-                    if (ImGui::Selectable(lbl.c_str(), sel) || (sel && nav_ok)) {
+                    const bool open_it = ImGui::Selectable(lbl.c_str(), sel) || (sel && (nav_ok || nav_h > 0));
+                    if (sel && nav_v != 0) ImGui::SetScrollHereY();
+                    if (open_it) {
                         browser.current = d;
                         browser.Refresh();
                         nav_ok = false;
@@ -1148,7 +1326,7 @@ int main(int argc, char** argv) {
                 const bool here_ready = fs::is_regular_file(browser.current / "eboot.bin", ec);
                 if (here_ready) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.45f, 0.62f, 0.05f, 1.0f));
                 if (ImGui::Button(here_ready ? T(Text::BrowserUseReady)
-                                             : T(Text::BrowserUse))) {
+                                             : T(Text::BrowserUse)) || nav_x) {
                     cfg.game_dir = browser.current.string();
                     SaveConfigAtomic(cfg);
                     browser.open = false;
@@ -1191,6 +1369,7 @@ int main(int argc, char** argv) {
             bg_dl->AddText(font_semi, 23.0f * sc, ImVec2(ba.x + 19.0f * sc, ba.y + 30.0f * sc),
                            game_ok ? kColWhite : kColLime, gline.c_str());
             DrawIcon(bg_dl, Icon::Folder, ImVec2(bb.x - 54.0f * sc, ba.y + 18.0f * sc), 34.0f * sc, kColWhite, kColLime);
+            if (nav_shown && !top_focus && selected_row[0] == 1) bg_dl->AddRect(ba, bb, kColWhite, 0.0f, 0, 2.5f * sc);
             if ((box_hov && mouse_click) || (nav_ok && selected_row[0] == 1)) {
                 browser.Open(cfg.game_dir);
                 nav_ok = false;
@@ -1209,6 +1388,11 @@ int main(int argc, char** argv) {
             DrawSlantedQuad(bg_dl, pa, pb, skew,
                             game_ok ? (btn_hov ? kColLimeHover : kColLime) : IM_COL32(95, 105, 85, 220));
 
+            if (nav_shown && !top_focus && selected_row[0] == 0) {
+                const ImVec2 edge[] = {{pa.x + skew, pa.y}, {pb.x + skew, pa.y}, {pb.x, pb.y}, {pa.x, pb.y}};
+                bg_dl->AddPolyline(edge, 4, kColWhite, ImDrawFlags_Closed, 3.0f * sc);
+            }
+
             // Play triangle + JOGAR label
             const char* play_txt = T(Text::Play);
             const float play_fsz = 54.0f * sc;
@@ -1226,7 +1410,7 @@ int main(int argc, char** argv) {
                 trigger_launch = true;
                 nav_ok = false;
             }
-            if (nav_v != 0) selected_row[0] = (selected_row[0] + 1) % 2;
+            if (nav_v != 0) selected_row[0] = nav_v < 0 ? 1 : 0; // the folder is above the button
 
             // Hint bar under JOGAR (ZERO F1 / START+SELECT!)
             const char* hints = !pads.empty()
@@ -1241,8 +1425,13 @@ int main(int argc, char** argv) {
             }
         } else if (active_tab == Tab::Trophies) {
             static TrophyView trophies;
+            bool toggle_sound = nav_ok;
             trophies.Draw(bg_dl, renderer, cfg.game_dir, {font_bold_it, font_semi, font_reg}, sc, vp_w, top_h,
-                          vp_h - bot_h, nav_v, mp, mouse_click, selected_row[static_cast<int>(Tab::Trophies)]);
+                          vp_h - bot_h, nav_v, mp, mouse_click, selected_row[static_cast<int>(Tab::Trophies)], cfg.trophy_sound, toggle_sound);
+            if (toggle_sound) {
+                cfg.trophy_sound = !cfg.trophy_sound;
+                SaveConfigAtomic(cfg);
+            }
         } else {
             // Secondary tabs: Abas.jpg faithful full-width crisp list with #CEFA0A selected row
             std::vector<RowItem> rows;
@@ -1410,26 +1599,6 @@ int main(int argc, char** argv) {
                     T(Text::GamepadsDesc),
                     false, [&](int) { scan_pads(); }
                 });
-                static std::string player2 = ReadGameText("port.2");
-                std::vector<std::pair<std::string, std::string>> choices{{"", T(Text::Player2PadNone)}};
-                for (SDL_Gamepad* g : pads) {
-                    char guid[33];
-                    SDL_GUIDToString(SDL_GetGamepadGUIDForID(SDL_GetGamepadID(g)), guid, sizeof guid);
-                    const char* name = SDL_GetGamepadName(g);
-                    choices.emplace_back(guid, name ? name : "Gamepad");
-                }
-                size_t chosen = 0;
-                while (chosen < choices.size() && choices[chosen].first != player2) ++chosen;
-                rows.push_back({
-                    T(Text::Player2Pad),
-                    chosen < choices.size() ? choices[chosen].second : player2.substr(0, 8), // not connected now
-                    T(Text::Player2PadDesc),
-                    true, [&, choices, chosen](int d) {
-                        const size_t n = choices.size();
-                        const size_t next = chosen >= n ? 0 : (chosen + (d < 0 ? n - 1 : 1)) % n;
-                        if (WriteGameText("port.2", choices[next].first)) player2 = choices[next].first;
-                    }
-                });
                 rows.push_back({
                     T(Text::Rumble),
                     cfg.vibration ? T(Text::RumbleOn)
@@ -1444,19 +1613,6 @@ int main(int argc, char** argv) {
                 rows.push_back({
                     T(Text::MouseSticks), cfg.mouse_sticks ? T(Text::Enabled) : T(Text::Disabled), T(Text::MouseSticksDesc),
                     true, [&](int) { cfg.mouse_sticks = !cfg.mouse_sticks; SaveConfigAtomic(cfg); }
-                });
-                rows.push_back({
-                    T(Text::TrophySound), cfg.trophy_sound ? T(Text::Enabled) : T(Text::Disabled), T(Text::TrophySoundDesc),
-                    true, [&](int) { cfg.trophy_sound = !cfg.trophy_sound; SaveConfigAtomic(cfg); }
-                });
-                rows.push_back({
-                    T(Text::Volume),
-                    std::to_string(cfg.volume) + "%",
-                    T(Text::VolumeDesc),
-                    true, [&](int d) {
-                        cfg.volume = std::clamp(cfg.volume + (d < 0 ? -10 : 10), 0, 100);
-                        SaveConfigAtomic(cfg);
-                    }
                 });
             } else if (active_tab == Tab::System) {
                 tab_title = T(Text::SystemTitle);
@@ -1649,7 +1805,7 @@ int main(int argc, char** argv) {
                 bg_dl->AddText(font_semi, 18.0f * sc, ImVec2(pad_x + 2.0f * sc, desc_y), kColWhite,
                                rows[selected_row[ti]].desc.c_str(), nullptr, right - pad_x);
             }
-            const char* nav = T(Text::NavHelp);
+            const char* nav = T(pads.empty() ? Text::NavHelp : Text::NavHelpPad);
             bg_dl->AddText(font_reg, 16.0f * sc, ImVec2(pad_x + 2.0f * sc, vp_h - bot_h - 34.0f * sc),
                            status_msg.empty() ? kColMuted : kColLime, status_msg.empty() ? nav
                                               : FitTextEnd(font_reg, 16.0f * sc, status_msg, right - pad_x).c_str());
@@ -1667,6 +1823,11 @@ int main(int argc, char** argv) {
                 SDL_HideWindow(window);
                 LaunchResult lr = LaunchRuntimeSync(cfg, rt_bin);
                 nav_reload = true; // the game may have saved
+                // what was pressed in the game is not for the launcher
+                SDL_PumpEvents();
+                SDL_FlushEvents(SDL_EVENT_KEY_DOWN, SDL_EVENT_FINGER_CANCELED);
+                scan_pads();
+                held_dir = 0;
                 SDL_ShowWindow(window);
                 SDL_RaiseWindow(window);
                 if (!lr.error.empty()) {
@@ -1687,7 +1848,22 @@ int main(int argc, char** argv) {
         // The layout is in window points; a scaled desktop has more pixels than that (1.5 on the Ally).
         SDL_SetRenderScale(renderer, io.DisplayFramebufferScale.x, io.DisplayFramebufferScale.y);
         ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer);
-        if (!shots_dir.empty()) {
+        if (!pad_script_list.empty() && !shots_dir.empty()) {
+            static PadScript script(pad_script_list);
+            const std::string state = "tab=" + std::to_string(static_cast<int>(active_tab)) + " row=" +
+                                      std::to_string(selected_row[static_cast<int>(active_tab)]) + " top=" +
+                                      std::to_string(top_focus) + (browser.open ? " browser=" + browser.current.string() + " item=" +
+                                      std::to_string(browser.selected) : std::string());
+            if (!running) std::printf("UFC4MONS pad: closed with the controller\n");
+            if (!script.shot.empty()) {
+                if (SDL_Surface* shot = SDL_RenderReadPixels(renderer, nullptr)) {
+                    SDL_SavePNG(shot, (shots_dir / (script.shot + ".png")).string().c_str());
+                    SDL_DestroySurface(shot);
+                }
+                script.shot.clear();
+            }
+            if (!script.Frame(state)) running = false;
+        } else if (!shots_dir.empty()) {
             // Two frames per picture: the first one may still upload font glyphs.
             static int shot_frame = 0;
             static bool at_end = false; // the last row of the list is selected

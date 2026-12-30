@@ -105,8 +105,6 @@ inline const LanguageInfo& ResolveLanguage(int language) {
 // clang-format off
 #define UFC4MONS_TEXTS(X) \
     /* top and bottom bars */ \
-    X(InputPad, "Controle conectado", "Controller active", "Mando conectado") \
-    X(InputKeyboard, "Teclado e mouse", "Keyboard & mouse", "Teclado y ratón") \
     X(TabHome, "Início", "Home", "Inicio") \
     X(TabGraphics, "Gráficos", "Graphics", "Gráficos") \
     X(TabPerformance, "Desempenho", "Performance", "Rendimiento") \
@@ -126,7 +124,7 @@ inline const LanguageInfo& ResolveLanguage(int language) {
     X(TabControls, "Controles", "Controls", "Controles") \
     X(TabSystem, "Sistema", "System", "Sistema") \
     /* folder browser */ \
-    X(BrowserTitle, "Selecionar pasta do UFC 4 (CUSA14209)", "Select the UFC 4 folder (CUSA14209)", "Seleccionar carpeta de UFC 4 (CUSA14209)") \
+    X(BrowserTitle, "Selecionar pasta do UFC 4 (CUSA14209/14204)", "Select the UFC 4 folder (CUSA14209/14204)", "Seleccionar carpeta de UFC 4 (CUSA14209/14204)") \
     X(BrowserUp, ".. (Subir)", ".. (Up)", ".. (Subir)") \
     X(BrowserHome, "Pasta pessoal", "Home", "Carpeta personal") \
     X(BrowserUseReady, "USAR ESTA PASTA [UFC 4 PRONTO]", "USE THIS FOLDER [UFC 4 READY]", "USAR ESTA CARPETA [UFC 4 LISTO]") \
@@ -136,9 +134,11 @@ inline const LanguageInfo& ResolveLanguage(int language) {
     X(BrowserError, "Não foi possível abrir esta pasta: ", "Could not open this folder: ", "No se pudo abrir esta carpeta: ") \
     /* home */ \
     X(GameFolderCaption, "PASTA DO JOGO (PS4)", "GAME FOLDER (PS4)", "CARPETA DEL JUEGO (PS4)") \
-    X(SelectGameFolder, "Selecionar pasta CUSA14209...", "Select CUSA14209 folder...", "Seleccionar carpeta CUSA14209...") \
+    X(SelectGameFolder, "Selecionar pasta do jogo...", "Select the game folder...", "Seleccionar carpeta del juego...") \
     X(Play, "JOGAR", "PLAY", "JUGAR") \
-    X(HintsPad, "LB/RB  Trocar aba      A  Jogar / Selecionar      Y  Jogar", "LB/RB  Switch tab      A  Play / Select      Y  Play", "LB/RB  Cambiar pestaña      A  Jugar / Seleccionar      Y  Jugar") \
+    X(HintsPad, "LB/RB  Trocar aba      A  Selecionar      Y  Jogar", "LB/RB  Switch tab      A  Select      Y  Play", "LB/RB  Cambiar pestaña      A  Seleccionar      Y  Jugar") \
+    X(NavHelpPad, "Direcional  Navegar      A  Mudar      B  Início      LB/RB  Trocar aba      Y  Jogar", "D-pad  Navigate      A  Change      B  Home      LB/RB  Switch tab      Y  Play", "Cruceta  Navegar      A  Cambiar      B  Inicio      LB/RB  Cambiar pestaña      Y  Jugar") \
+    X(BrowserPadHelp, "A  Abrir      Esquerda  Voltar pasta      X  Usar esta pasta      B  Fechar", "A  Open      Left  Parent folder      X  Use this folder      B  Close", "A  Abrir      Izquierda  Carpeta superior      X  Usar esta carpeta      B  Cerrar") \
     X(HintsKeyboard, "Tab  Trocar aba      Enter  Jogar      F5  Iniciar", "Tab  Switch tab      Enter  Play      F5  Launch", "Tab  Cambiar pestaña      Enter  Jugar      F5  Iniciar") \
     X(NavHelp, "Use as setas, o direcional ou a roda do mouse para navegar.", "Use the arrows, the D-pad or the mouse wheel to navigate.", "Usa las flechas, la cruceta o la rueda del ratón para navegar.") \
     /* shared values */ \
@@ -211,9 +211,6 @@ inline const LanguageInfo& ResolveLanguage(int language) {
     /* controls */ \
     X(ControlsTitle, "CONTROLES", "CONTROLS", "CONTROLES") \
     X(Gamepads, "Controles detectados (SDL3)", "Detected gamepads (SDL3)", "Mandos detectados (SDL3)") \
-    X(Player2Pad, "Controle do jogador 2", "Player 2's controller", "Mando del jugador 2") \
-    X(Player2PadNone, "Nenhum", "None", "Ninguno") \
-    X(Player2PadDesc, "Escolha o controle de quem vai jogar com você na mesma tela.", "Choose the controller of whoever plays with you on the same screen.", "Elige el mando de quien juega contigo en la misma pantalla.") \
     X(NoGamepads, "Nenhum (Teclado/Mouse)", "None (Keyboard/Mouse)", "Ninguno (Teclado/Ratón)") \
     X(GamepadsDesc, "Suporte nativo a ROG Ally, Xbox, DualSense e DualShock 4 via SDL3.", "Native support for ROG Ally, Xbox, DualSense and DualShock 4 through SDL3.", "Soporte nativo para ROG Ally, Xbox, DualSense y DualShock 4 mediante SDL3.") \
     X(Rumble, "Vibração do controle", "Controller rumble", "Vibración del mando") \
@@ -225,12 +222,9 @@ inline const LanguageInfo& ResolveLanguage(int language) {
     X(MouseSticks, "Mouse como analógicos", "Mouse as the sticks", "Ratón como palancas") \
     X(MouseSticksDesc, "Segure o clique esquerdo e mova o mouse: analógico esquerdo. Segure o clique direito: analógico direito. Soltar volta ao centro.", "Hold the left button and move the mouse: left stick. Hold the right button: right stick. Releasing returns it to the centre.", "Mantén el clic izquierdo y mueve el ratón: palanca izquierda. Con el clic derecho: palanca derecha. Al soltar vuelve al centro.") \
     X(TrophySound, "Som ao desbloquear conquista", "Trophy unlock sound", "Sonido al desbloquear un trofeo") \
-    X(TrophySoundDesc, "Toca um aviso quando uma conquista é desbloqueada dentro do jogo.", "Plays a chime when a trophy is unlocked in the game.", "Reproduce un aviso cuando se desbloquea un trofeo en el juego.") \
-    X(Volume, "Volume geral", "Master volume", "Volumen general") \
-    X(VolumeDesc, "Ajusta o volume padrão de saída.", "Adjusts the default output volume.", "Ajusta el volumen de salida predeterminado.") \
     /* system */ \
     X(SystemTitle, "SISTEMA", "SYSTEM", "SISTEMA") \
-    X(GameFolder, "Pasta do jogo de PS4 (CUSA14209)", "PS4 game folder (CUSA14209)", "Carpeta del juego de PS4 (CUSA14209)") \
+    X(GameFolder, "Pasta do jogo de PS4 (CUSA14209/14204)", "PS4 game folder (CUSA14209/14204)", "Carpeta del juego de PS4 (CUSA14209/14204)") \
     X(SelectEllipsis, "Selecionar...", "Select...", "Seleccionar...") \
     X(GameFolderDesc, "Abre o seletor interno de pastas operável por controle, touch ou mouse.", "Opens the built-in folder browser, for controller, touch or mouse.", "Abre el selector interno de carpetas, para mando, pantalla táctil o ratón.") \
     X(AddToSteam, "Adicionar à Steam (com capas UFC 4)", "Add to Steam (with UFC 4 cover art)", "Añadir a Steam (con portadas de UFC 4)") \
@@ -248,7 +242,7 @@ inline const LanguageInfo& ResolveLanguage(int language) {
     X(DataFolder, "Pasta de saves e cache", "Saves and cache folder", "Carpeta de partidas y caché") \
     X(DataFolderDesc, "Seus saves ficam isolados em ~/.local/share/UFC4MONS/user/savedata.", "Your saves are kept apart in ~/.local/share/UFC4MONS/user/savedata.", "Tus partidas se guardan aparte en ~/.local/share/UFC4MONS/user/savedata.") \
     /* status of a session */ \
-    X(SelectBeforePlay, "Selecione a pasta CUSA14209 (eboot.bin) antes de jogar.", "Select the CUSA14209 folder (eboot.bin) before playing.", "Selecciona la carpeta CUSA14209 (eboot.bin) antes de jugar.") \
+    X(SelectBeforePlay, "Selecione a pasta CUSA14209/14204 (eboot.bin) antes de jogar.", "Select the CUSA14209/14204 folder (eboot.bin) before playing.", "Selecciona la carpeta CUSA14209/14204 (eboot.bin) antes de jugar.") \
     X(RuntimeNotFound, "Runtime sacredfire-game não encontrado.", "Runtime sacredfire-game not found.", "No se encontró el runtime sacredfire-game.") \
     X(SessionEnded, "Sessão encerrada (código ", "Session ended (code ", "Sesión finalizada (código ") \
     X(GameExited, "Jogo encerrado (código ", "Game exited (code ", "Juego cerrado (código ") \
