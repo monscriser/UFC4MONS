@@ -1,6 +1,16 @@
 # STATUS — diário de execução
 
-## Opções dos projetos de inspiração em teste, 30/12/2026, noite (LER PRIMEIRO)
+## Build 129 entregue; opções das referências fechadas (30/12/2026, noite)
+
+- **Pacotes do build 129 (`53f9cb9`):** `out/linux/UFC4MONS.AppImage` (PGO, medição marcada, enviado) `b1ac7c7b2b82df1bb46a14877a904c022d54f32fbbf7cde38c0a11694713c83b`; `dist/UFC4MONS-Windows-x64.zip` `f6a0024758a3533d8fa7aa34cf5da2bcaf65ef2307764cc14287f512958d121a`.
+- **AppImage conferido:** soma, autoteste, biblioteca C++ própria, 681 receitas, caixinha nos 5 casos, resolução da cena trocada por controle virtual (540p, 720p, 900p, 1080p, 4K vistas) e salva. O jogo não foi executado nele (regra do WSL).
+- **ZIP conferido:** íntegro, sem arquivo do jogo; jogo aberto pelo `launcher.exe --play` do pacote. **Caixinha desmarcada:** nenhuma pasta de medição, só `runtime.log` (substituído a cada abertura). **Marcada:** pasta com `frames.csv`, `recipes.bin`, `runtime.log`, `summary.json`, `effective_env.txt`. O replay em `user/temp0` é do próprio jogo.
+- **Controle no launcher:** sem defeito. No `--pad` o primeiro botão se perde quando o controle virtual acaba de ser ligado; começar a lista com um botão neutro (`x`).
+- **Site e READMEs (locais, não publicados):** saída 720p/1080p, cena 540p a 4K e "Testado no ROG Ally em 1080p, gráficos no alto" em 3 línguas.
+- **Não medido:** ganho no Ally da retirada do contador, das receitas novas e de 540p/720p.
+- **Próxima ação única:** receber a medição do Ally do build 129 (1080p e 720p, tudo no alto, mesma potência), comparar com a build 123 e atualizar os números do site e dos READMEs. Publicar só com o sim do usuário.
+
+## Opções dos projetos de inspiração em teste, 30/12/2026, noite
 
 - **Ordem do usuário:** nenhum AppImage nem ZIP do Windows novo antes de testar todas as opções vindas dos projetos de referência e dizer o resultado de cada uma.
 - **Achado nos registros do Ally (build 123, 20 W):** `lock add` do contador `memory_calls` em `guest_memcpy` = 1,9% das amostras (todas as threads disputando a mesma linha); laço do relógio das threads de tarefas (`process_time_counter`, já com espera de 10 us) = 4,9%. O contador só alimentava uma linha do relatório final: removido de `src/runtime.c` (**ganho isolado não medido**; compilado, ainda sem commit).
@@ -18,7 +28,6 @@
 - **Cena em 540p e 720p (`UFC4_SCENE_HEIGHT` 540/720; `scene_1080p` 5/4, os números salvos antigos não mudam):** no launcher, no menu do jogo e no RecompLauncher. Na luta os passes saem em 960x540 e 1280x720, imagem correta (`c-540`, `c-720`); 540p com serrilhado. GPU do PC a 60 FPS: 3,93 -> 3,14 (720p) e 2,90 ms (540p). FPS do PC sem limite não sobe (limite é o processador). **Ally não medido.** Padrão 1080p.
 - **QA `menu-27`:** 30 opções, 0 problemas, 540p escolhido no menu e mantido depois do reinício; save 8000/400000 restaurado para 7374/223700. `test_recomplauncher` 7/7 com o launcher, `test_qa_ufc4` 18/18.
 - `--pad` com `--shots` no Windows não move o launcher (controle virtual do teste; código de navegação sem mudança): conferir no Linux.
-- **Próxima ação única:** gerar AppImage (medição) e ZIP do Windows, conferir e entregar; depois o site.
 - Reversão: `git revert` do commit "Scene at 540p and 720p".
 
 ## Build 126 e página do GitHub, 30/12/2026, 17h30 
