@@ -1,9 +1,19 @@
 #!/usr/bin/env bash
 # Compila o UFC4MONS neste aparelho com o perfil (PGO) das lutas medidas no Ally.
 # Uso: bash COMPILAR.sh       O resultado fica ao lado deste arquivo: UFC4MONS.AppImage
-# Não baixa nada, não pede senha e não mexe no jogo nem nos saves.
+# Não baixa nada, não pede senha e não mexe no jogo, nos saves nem em outra cópia do código.
 set -euo pipefail
-here=$(cd -- "$(dirname -- "$0")" && pwd); cd "$here/source"
+here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+# GCC finds a profile by the folder of the code it was measured with. This copy is shown at that path to this
+# script alone (a private mount, gone when it ends): what is really there is neither seen nor changed.
+home=/home/monscriser/UFC4MONS_WORK/source
+if [[ ${1:-} == --at-home ]]; then
+    here=$2; mount --bind "$here/source" "$home"; cd "$home"
+elif [[ -z ${1:-} ]] && mkdir -p "$home" 2>/dev/null && unshare -Urm true 2>/dev/null; then
+    exec unshare -Urm bash "$here/${BASH_SOURCE[0]##*/}" --at-home "$here"
+else
+    echo 'Aviso: sem a pasta original do perfil; ele será usado só em parte.'; cd "$here/source"
+fi
 missing=()
 for tool in gcc g++ cmake ninja pkg-config python3 mksquashfs git ar strip; do command -v "$tool" >/dev/null || missing+=("$tool"); done
 if ((${#missing[@]})); then
@@ -12,11 +22,11 @@ if ((${#missing[@]})); then
     exit 1
 fi
 export CC=${CC:-gcc} CXX=${CXX:-g++} BB_LINUX_BUILD=$PWD/out/linux
+export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0='*'
 major=$("$CXX" -dumpversion | cut -d. -f1)
 if [[ $major == 16 && ${BB_PGO:-use} == use ]]; then
-    # The profile's files are named after the folder it was made in: here, after this one.
-    rm -rf pgo; mkdir pgo
-    old='#home#monscriser#UFC4MONS_WORK#source#out#gpu#' new="${BB_LINUX_BUILD//\//#}#gpu#"
+    rm -rf pgo; mkdir pgo # the build folder's name changed since: out/gpu, now out/linux/gpu
+    old="${home//\//#}#out#gpu#" new="${BB_LINUX_BUILD//\//#}#gpu#"
     for f in "$here"/pgo/*.gcda; do n=${f##*/}; cp "$f" "pgo/${n/"$old"/"$new"}"; done
     export BB_PGO=use
     echo "GCC $major: compilando com o perfil do Ally ($(ls pgo | wc -l) arquivos)."
@@ -27,5 +37,5 @@ fi
 echo 'Leva alguns minutos. Deixe o aparelho na tomada.'
 bash scripts/build-appimage-ufc4mons.sh
 cp out/linux/UFC4MONS.AppImage "$here/UFC4MONS.AppImage"
-"$here/UFC4MONS.AppImage" --self-test | tail -1
+APPIMAGE_EXTRACT_AND_RUN=1 "$here/UFC4MONS.AppImage" --self-test | tail -1
 echo "Pronto: $here/UFC4MONS.AppImage (perfil: $BB_PGO)"
