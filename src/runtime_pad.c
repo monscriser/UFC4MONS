@@ -72,7 +72,7 @@ static SDL_Gamepad *gamepad;
 /* SacredFire: ports 2..4 for split screen: the gamepad named in bbport.ini (port.N=), opened while
  * connected; the game sees user N logged in while the port has its gamepad. Port 1 is `gamepad`. */
 #define PORTS 4
-typedef struct { char want[64]; SDL_Gamepad *pad; int opened, present; } Port;
+typedef struct { char want[64]; SDL_Gamepad *pad; int opened, present, automatic; } Port; /* automatic: joined by pressing a button */
 static Port ports[PORTS]; /* ports[0].want overrides BB_GAMEPAD for port 1 */
 static unsigned pad_rescan_attempts; /* misses in a row looking for a bound controller (current_gamepad) */
 static struct timespec config_mtime; static uint64_t config_checked;
@@ -94,7 +94,7 @@ static void load_ports(void) {
         if (strcmp(fresh[p],ports[p].want)) {
             pad_rescan_attempts=0; /* a new binding is looked for afresh */
             snprintf(ports[p].want,sizeof ports[p].want,"%.63s",fresh[p]);
-            if (p && ports[p].pad) { SDL_CloseGamepad(ports[p].pad); ports[p].pad=NULL; }
+            if (p && ports[p].pad) { SDL_CloseGamepad(ports[p].pad); ports[p].pad=NULL; ports[p].automatic=0; }
             if (p) printf("Runtime: controller port %d -> %s\n",p+1,fresh[p][0] ? fresh[p] : "(none)");
         }
     }
@@ -113,7 +113,11 @@ static void refresh_ports(uint64_t now) {
 /* 1 when the gamepad id is claimed by a port other than `except` (ports 2..4 with a name). */
 static int is_preferred(SDL_JoystickID id, const char *want);
 static int claimed_by_other_port(SDL_JoystickID id, int except) {
-    for (int p=1;p<PORTS;++p) if (p!=except && ports[p].want[0] && is_preferred(id,ports[p].want)) return 1;
+    for (int p=1;p<PORTS;++p) {
+        if (p==except) continue;
+        if (ports[p].automatic ? ports[p].pad && SDL_GetGamepadID(ports[p].pad)==id
+                               : ports[p].want[0] && is_preferred(id,ports[p].want)) return 1;
+    }
     return 0;
 }
 /* Per-port stick calibration (the functions follow the axis helpers below). */
@@ -129,6 +133,11 @@ static void cal_reset(PadCal *c);
 /* The gamepad of port p (1..3), opened when its named controller is connected; NULL otherwise. */
 static SDL_Gamepad *port_gamepad(int p) {
     Port *port=&ports[p];
+    if (port->automatic) {
+        if (port->pad && SDL_GamepadConnected(port->pad)) return port->pad;
+        printf("Runtime: player %d's controller disconnected\n",p+1);
+        port->automatic=0;
+    }
     if (!port->want[0]) { if (port->pad) { SDL_CloseGamepad(port->pad); port->pad=NULL; } return NULL; }
     if (port->pad && !SDL_GamepadConnected(port->pad)) { SDL_CloseGamepad(port->pad); port->pad=NULL; }
     if (port->pad) return port->pad;
@@ -307,6 +316,13 @@ static int gamepad_active(SDL_Gamepad *g) {
     for (size_t a=0;a<sizeof(axes)/sizeof(*axes);++a) { int v=SDL_GetGamepadAxis(g,axes[a]); if (v>12000 || v<-12000) return 1; }
     return SDL_GetGamepadAxis(g,SDL_GAMEPAD_AXIS_LEFT_TRIGGER)>8000 || SDL_GetGamepadAxis(g,SDL_GAMEPAD_AXIS_RIGHT_TRIGGER)>8000;
 }
+static uint32_t gamepad_buttons(SDL_Gamepad *g) {
+    uint32_t mask=0;
+    for (int b=0;b<SDL_GAMEPAD_BUTTON_COUNT;++b) if (SDL_GetGamepadButton(g,(SDL_GamepadButton)b)) mask|=1u<<b;
+    return mask;
+}
+#define PAD_IDLE_US 20000000u
+static uint64_t pad_used_at; /* player 1's controller last used; 0: not yet */
 /* The chosen gamepad, else the first while it is not connected (checked again every second, it
  * is taken as soon as it connects); the controller used last takes over (below); called under lock. */
 static SDL_Gamepad *current_gamepad(void) {
@@ -377,37 +393,48 @@ static SDL_Gamepad *current_gamepad(void) {
         }
         SDL_free(ids);
     }
-    /* SacredFire: the controller touched last is the active one. Every other connected gamepad is
-     * kept open and polled ten times a second; one that produces input while the active one is idle
-     * takes over (and ends the search for the BB_GAMEPAD choice). Pick up any pad and press a button. */
+    /* Who plays: the first controller to be used is player 1's. Another one whose buttons are pressed
+     * while player 1's is in use (within PAD_IDLE_US) becomes player 2's, with nothing to configure;
+     * if player 1's has been idle for longer, it takes its place (one player who changed pads).
+     * A device that only repeats player 1's buttons (the same pad seen twice) never joins. */
     static uint64_t last_switch_scan;
-    if (now-last_switch_scan>100000) {
+    if (now-last_switch_scan>30000) {
         last_switch_scan=now;
-        static SDL_Gamepad *others[8]; static int other_count;
+        static struct { SDL_Gamepad *pad; int differs; } others[8];
         int count=0;
         SDL_JoystickID *ids=SDL_GetGamepads(&count);
-        for (int i=0;i<other_count;++i) if (others[i] && !SDL_GamepadConnected(others[i])) { others[i]=NULL; }
+        for (int j=0;j<8;++j) if (others[j].pad && !SDL_GamepadConnected(others[j].pad)) { SDL_CloseGamepad(others[j].pad); others[j].pad=NULL; }
         for (int i=0; ids && i<count; ++i) {
             if (gamepad && SDL_GetGamepadID(gamepad)==ids[i]) continue;
             if (claimed_by_other_port(ids[i],0)) continue;
-            int known=0;
-            for (int j=0;j<other_count;++j) if (others[j] && SDL_GetGamepadID(others[j])==ids[i]) known=1;
-            if (!known) {
-                int slot=-1;
-                for (int j=0;j<other_count;++j) if (!others[j]) { slot=j; break; }
-                if (slot<0 && other_count<8) slot=other_count++;
-                if (slot>=0) others[slot]=SDL_OpenGamepad(ids[i]);
+            int known=0, slot=-1;
+            for (int j=0;j<8;++j) {
+                if (others[j].pad && SDL_GetGamepadID(others[j].pad)==ids[i]) known=1;
+                if (!others[j].pad && slot<0) slot=j;
             }
+            if (!known && slot>=0) { others[slot].pad=SDL_OpenGamepad(ids[i]); others[slot].differs=0; }
         }
         SDL_free(ids);
-        if (gamepad && !gamepad_active(gamepad)) {
-            for (int j=0;j<other_count;++j) {
-                if (!others[j] || !gamepad_active(others[j])) continue;
-                SDL_Gamepad *previous=gamepad;
-                gamepad=others[j]; others[j]=previous; on_preferred=1;
+        if (gamepad && gamepad_active(gamepad)) pad_used_at=now;
+        const int in_use=pad_used_at && now-pad_used_at<PAD_IDLE_US;
+        const int port2_free=!ports[1].pad && !ports[1].want[0] && !scripted_port(1);
+        for (int j=0; gamepad && j<8; ++j) {
+            SDL_Gamepad *g=others[j].pad;
+            if (!g || SDL_GetGamepadID(g)==SDL_GetGamepadID(gamepad)) continue;
+            if (!in_use && !ports[1].pad && gamepad_active(g)) {
+                others[j].pad=gamepad; others[j].differs=0;
+                gamepad=g; on_preferred=1; pad_used_at=now;
+                cal_reset(&cals[0]);
                 printf("Runtime: gamepad switched to %s (it was used)\n",SDL_GetGamepadName(gamepad));
                 break;
             }
+            const uint32_t buttons=gamepad_buttons(g);
+            if (!buttons || buttons==gamepad_buttons(gamepad)) { others[j].differs=0; continue; }
+            if (!port2_free || ++others[j].differs<3) continue;
+            ports[1].pad=g; ports[1].automatic=1; others[j].pad=NULL;
+            cal_reset(&cals[1]);
+            printf("Runtime: player 2 joined with %s\n",SDL_GetGamepadName(g));
+            break;
         }
     }
     static uint64_t last_presence;
@@ -823,11 +850,11 @@ static ABI int32_t pad_open(int32_t user, int32_t type, int32_t index, const voi
     pthread_mutex_lock(&lock);
     int already, assigned=1;
     if (user==1) { already=opened; opened=1; }
-    else { assigned=ports[user-1].want[0]!=0 || scripted_port(user-1); already=ports[user-1].opened; if (assigned) ports[user-1].opened=1; }
+    else { assigned=ports[user-1].want[0] || ports[user-1].automatic || scripted_port(user-1); already=ports[user-1].opened; if (assigned) ports[user-1].opened=1; }
     pthread_mutex_unlock(&lock);
     if (!assigned) return ERR_INVALID_ARG;
     if (already) return ERR_ALREADY_OPENED;
-    printf("Runtime: pad opened for user %d (%s)\n",user,user==1 ? "SDL gamepad or keyboard" : ports[user-1].want[0] ? ports[user-1].want : "scripted");
+    printf("Runtime: pad opened for user %d (%s)\n",user,user==1 ? "SDL gamepad or keyboard" : ports[user-1].automatic ? "joined" : ports[user-1].want[0] ? ports[user-1].want : "scripted");
     return user;
 }
 static ABI int32_t pad_close(int32_t handle) {

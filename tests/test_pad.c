@@ -112,6 +112,48 @@ int main(void) {
     assert(data.buttons==(BTN_CROSS|BTN_R2|BTN_R1) && data.r2==255);
     assert(bindings[IN_CROSS].key_count==2 && bindings[IN_CROSS].keys[0]==SDL_SCANCODE_X &&
            bindings[IN_CROSS].keys[1]==SDL_SCANCODE_SPACE);
+    /* A second controller: one that repeats player 1's buttons stays out, one pressed on its own
+     * becomes player 2's, and unplugging it frees the place. */
+    {
+        SDL_JoystickID id2=SDL_AttachVirtualJoystick(&desc);
+        SDL_Joystick *second=SDL_OpenJoystick(id2);
+        assert(id2 && second);
+        setenv("BB_PAD_FILE2","",1); /* port 2 not scripted: scripted_port keeps its first answer */
+        unlink(path2);
+        #define SETTLE(n) for (int i=0;i<(n);++i) { SDL_UpdateJoysticks(); SDL_UpdateGamepads(); assert(pad_read_state(1,&data)==0); usleep(32000); }
+        SETTLE(3)
+        assert(SDL_SetJoystickVirtualButton(second,SDL_GAMEPAD_BUTTON_EAST,true));
+        assert(SDL_SetJoystickVirtualButton(second,SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER,true));
+        SETTLE(8)
+        assert(gamepad_buttons(gamepad) && !ports[1].automatic);
+        assert(SDL_SetJoystickVirtualButton(second,SDL_GAMEPAD_BUTTON_EAST,false));
+        SETTLE(8)
+        assert(ports[1].automatic && ports[1].pad && SDL_GetGamepadID(ports[1].pad)==id2);
+        assert(SDL_GetGamepadID(gamepad)==id);
+        pad_close(2); /* opened by the scripted part above */
+        assert(pad_open(2,0,0,NULL)==2 && pad_read_state(2,&data)==0);
+        assert(data.buttons && !(data.buttons & BTN_CROSS)); /* its own button (rebound above), not player 1's */
+        SDL_CloseJoystick(second);
+        assert(SDL_DetachVirtualJoystick(id2));
+        SETTLE(3)
+        assert(pad_read_state(2,&data)==0 && !ports[1].automatic && !ports[1].pad && !data.buttons);
+        assert(pad_close(2)==0);
+        /* player 1 idle for long: another controller takes its place instead */
+        assert(SDL_SetJoystickVirtualButton(joystick,SDL_GAMEPAD_BUTTON_EAST,false));
+        assert(SDL_SetJoystickVirtualButton(joystick,SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER,false));
+        assert(SDL_SetJoystickVirtualAxis(joystick,SDL_GAMEPAD_AXIS_RIGHT_TRIGGER,-32768));
+        id2=SDL_AttachVirtualJoystick(&desc);
+        second=SDL_OpenJoystick(id2);
+        assert(id2 && second);
+        SETTLE(3)
+        pad_used_at=0;
+        assert(SDL_SetJoystickVirtualButton(second,SDL_GAMEPAD_BUTTON_SOUTH,true));
+        SETTLE(5)
+        assert(gamepad && SDL_GetGamepadID(gamepad)==id2 && !ports[1].automatic);
+        SDL_CloseJoystick(second);
+        assert(SDL_DetachVirtualJoystick(id2));
+        SDL_UpdateJoysticks();
+    }
     SDL_CloseJoystick(joystick);
     if (gamepad) SDL_CloseGamepad(gamepad);
     gamepad=NULL;
@@ -167,5 +209,5 @@ int main(void) {
         assert(clone.have_center && clone.center[0]==16380 && clone.base[0]==16380);
         assert(stick_axis(&clone,0,16380)==128 && stick_axis(&clone,0,32760)==255 && stick_axis(&clone,0,0)==0);
     }
-    puts("PASS: pad ABI, debug camera chord, left/right clicks, SDL touch coordinates, overlay capture, controls, mouse sticks, stick calibration");
+    puts("PASS: pad ABI, debug camera chord, left/right clicks, SDL touch coordinates, overlay capture, controls, mouse sticks, player 2 joining, stick calibration");
 }
