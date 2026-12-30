@@ -9,7 +9,7 @@ runtime.log, frames.csv, captures and cutscene.json (averages by draws per frame
 screen keeps both pressing Cross every --every seconds (a fight instead of the cutscenes).
 Counts per frame (write faults, protect calls) carry over to the Ally; times do not.
 """
-import argparse, csv, json, subprocess, sys, time
+import _winapi, argparse, csv, json, msvcrt, os, subprocess, sys, time
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import qa_ufc4_windows as q
@@ -32,6 +32,44 @@ def summary(folder, skip=0.0):
                 **{c: round(sum(float(r[c]) for r in s)/len(s), 3) for c in COLS})
     return out
 
+def windows(pid):
+    import ctypes as c, ctypes.wintypes as w
+    user, found = c.windll.user32, []
+    @c.WINFUNCTYPE(c.c_bool, w.HWND, w.LPARAM)
+    def each(h, _):
+        owner = w.DWORD(); user.GetWindowThreadProcessId(h, c.byref(owner))
+        if owner.value == pid and user.IsWindowVisible(h): found.append(h)
+        return True
+    user.EnumWindows(each, 0)
+    return found
+
+def behind(pid):
+    """Keeps the window under every other one, without the focus."""
+    import ctypes as c, ctypes.wintypes as w
+    found = windows(pid)
+    for h in found: c.windll.user32.SetWindowPos(w.HWND(h), w.HWND(1), 0, 0, 0, 0, 0x13)
+    return bool(found)
+
+def picture(pid, path):
+    """The window's own content (PrintWindow), whatever covers it."""
+    import ctypes as c, ctypes.wintypes as w, struct, zlib
+    user, gdi = c.windll.user32, c.windll.gdi32
+    for f in (user.GetDC, gdi.CreateCompatibleDC, gdi.CreateCompatibleBitmap, gdi.SelectObject): f.restype = c.c_void_p
+    for h in windows(pid)[:1]:
+        r = w.RECT(); user.GetClientRect(w.HWND(h), c.byref(r)); W, H = r.right, r.bottom
+        dc = c.c_void_p(user.GetDC(None)); mem = c.c_void_p(gdi.CreateCompatibleDC(dc))
+        bmp = c.c_void_p(gdi.CreateCompatibleBitmap(dc, W, H)); old = c.c_void_p(gdi.SelectObject(mem, bmp))
+        user.PrintWindow(w.HWND(h), mem, 3)  # client area, composed content
+        head = c.create_string_buffer(struct.pack('<IiiHHIIiiII', 40, W, -H, 1, 32, 0, 0, 0, 0, 0, 0))
+        data = c.create_string_buffer(W*H*4); gdi.GetDIBits(mem, bmp, 0, H, data, head, 0)
+        gdi.SelectObject(mem, old); gdi.DeleteObject(bmp); gdi.DeleteDC(mem); user.ReleaseDC(None, dc)
+        rgb = bytearray(W*H*3); raw = data.raw
+        rgb[0::3], rgb[1::3], rgb[2::3] = raw[2::4], raw[1::4], raw[0::4]
+        rows = b''.join(b'\0'+bytes(rgb[y*W*3:(y+1)*W*3]) for y in range(H))
+        part = lambda t, d: struct.pack('>I', len(d))+t+d+struct.pack('>I', zlib.crc32(t+d))
+        path.write_bytes(b'\x89PNG\r\n\x1a\n'+part(b'IHDR', struct.pack('>IIBBBBB', W, H, 8, 2, 0, 0, 0))+
+                         part(b'IDAT', zlib.compress(rows, 1))+part(b'IEND', b''))
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument('game', type=Path); p.add_argument('runtime', type=Path); p.add_argument('tag')
@@ -44,6 +82,10 @@ def main():
     p.add_argument('--press', action='append', default=[], metavar='T:PAD:BUTTON',
                    help='extra press, e.g. 48:1:options (repeatable)')
     p.add_argument('--quiet', type=float, nargs=2, default=(0, 0), help='no Cross between these seconds')
+    p.add_argument('--menu', action='store_true', help='Cross until the main menu opens; --press, --first-shot and '
+                   '--seconds then count from there (--seconds keeps 60 s for the start)')
+    p.add_argument('--visible', action='store_true', help='window behind the others, never focused, instead of '
+                   'minimised: also saves what the runtime draws over the game (window-N.png)')
     p.add_argument('env', nargs='*')
     a = p.parse_args()
     if q.qa.name != 'qa' or q.root.parent.name != 'ref132' or not a.runtime.is_file():
@@ -68,22 +110,45 @@ def main():
         kw['env'].update(env_over)
         info = subprocess.STARTUPINFO()
         info.dwFlags |= subprocess.STARTF_USESHOWWINDOW
-        info.wShowWindow = 7  # SW_SHOWMINNOACTIVE
+        info.wShowWindow = 4 if a.visible else 7  # SW_SHOWNOACTIVATE, SW_SHOWMINNOACTIVE
+        # Python's pipe holds 4 KB: the runtime's reports would wait for the reader, inside a frame.
+        read, write = (msvcrt.open_osfhandle(h, 0) for h in _winapi.CreatePipe(None, 1 << 20))
+        os.set_inheritable(write, True)
+        kw['stdout'] = write
+        text = kw.get('text') or kw.get('universal_newlines') or kw.get('encoding')
         proc = real([str(a.runtime.resolve()), *args[1:]], startupinfo=info, **kw)
+        os.close(write)
+        proc.stdout = os.fdopen(read, 'r', encoding=kw.get('encoding') or 'utf8', errors='replace') if text else os.fdopen(read, 'rb')
         wait = proc.wait
         def supervise(timeout=None):
+            menu, log = None, run/'runtime.log'
+            after = a.seconds
+            if a.menu: a.stop, a.seconds = 1e9, a.seconds+80
             press, shot, seen = 28.0, a.stop+a.shots if a.first_shot is None else a.first_shot, False
             extra = sorted((float(t), n, b) for t, n, b in (x.split(':') for x in a.press))
             while proc.poll() is None:
                 t = time.monotonic()-start
-                ok = q.watch(proc.pid)
+                ok = behind(proc.pid) if a.visible else q.watch(proc.pid)
                 seen |= ok
+                if a.menu and menu is None:
+                    if b'main/vvms/mainmenu/mainmenuconsumer' in log.read_bytes():
+                        menu = t+3 # the menu's entrance
+                        a.stop, shot = 0, menu+(a.first_shot or 0)
+                        extra = [(x+menu, n, b) for x, n, b in extra]
+                        a.seconds = menu+after
+                        run.joinpath('menu.txt').write_text(str(menu))
+                    elif t > 75:
+                        proc.kill()
+                        return wait()
+                if menu and t > a.seconds:
+                    proc.kill()
+                    return wait()
                 if seen and not ok and t < a.seconds: lost.append(round(t, 2))
                 if t > a.seconds+20 or (t > 15 and not seen):
                     proc.kill()
                     return wait()
                 if a.two is not None and t >= a.two and not pad2.exists(): pad2.write_bytes(b'')
-                if extra and t >= extra[0][0]:
+                if extra and (menu or not a.menu) and t >= extra[0][0]:
                     _, n, button = extra.pop(0)
                     f = pad2 if n == '2' else pad
                     f.write_bytes(button.encode()); time.sleep(.19); f.write_bytes(b'')
@@ -94,8 +159,9 @@ def main():
                     time.sleep(.19)
                     for f in pads: f.write_bytes(b'')
                     press += a.every
-                if a.shots and t >= shot and t < a.seconds-5:
+                if a.shots and (menu or not a.menu) and t >= shot and t < a.seconds-(1 if menu else 5):
                     snap.touch(); shot += a.shots
+                    if a.visible: picture(proc.pid, run/f'window-{int(t*10):05d}.png')
                 time.sleep(.05)
             return wait()
         proc.wait = supervise
@@ -106,7 +172,7 @@ def main():
         sys.stdout = sys.stderr = f
         try:
             code = launcher.launch(argparse.Namespace(game=a.game.resolve(), settings=q.qa/'uncapped.json',
-                                   prepare_only=False, addons='', timeout=a.seconds, no_dialog=True))
+                                   prepare_only=False, addons='', timeout=a.seconds+80 if a.menu else a.seconds, no_dialog=True))
         finally:
             sys.stdout, sys.stderr = saved
     result = dict(tag=a.tag, code=code, runtime=q.digest(a.runtime), env=env_over, lost=lost, draws=summary(run))
