@@ -121,6 +121,7 @@ private:
     HostPasses::FsrPass fsr_pass;
     HostPasses::FsrPass::Settings fsr_settings{};
     HostPasses::PostProcessingPass::Settings pp_settings{};
+    bool direct_output = false; ///< ufc4mons: BB_DIRECT_OUTPUT
     HostPasses::PostProcessingPass pp_pass;
     std::mutex passes_mutex; ///< bbport: the passes are recorded on the recording threads
     AmdGpu::Liverpool* liverpool;

@@ -150,6 +150,7 @@ struct RowItem {
     std::string desc;
     bool has_arrows = false;
     std::function<void(int)> adjust; // -1 left, +1 right, 0 activate
+    int box = -1; // a check box in place of the value: 0 empty, 1 ticked
 };
 
 void DrawSlantedQuad(ImDrawList* dl, ImVec2 p0, ImVec2 p1, float skew, ImU32 col) {
@@ -1701,6 +1702,11 @@ int main(int argc, char** argv) {
                     true, [&](int) { cfg.dlc_unlock = !cfg.dlc_unlock; SaveConfigAtomic(cfg); }
                 });
                 rows.push_back({
+                    T(Text::Records), "", T(Text::RecordsDesc),
+                    false, [&](int) { cfg.measurement_mode = !cfg.measurement_mode; SaveConfigAtomic(cfg); },
+                    cfg.measurement_mode ? 1 : 0
+                });
+                rows.push_back({
                     T(Text::AddToSteam),
                     T(Text::Run),
                     T(Text::AddToSteamDesc),
@@ -1851,6 +1857,13 @@ int main(int argc, char** argv) {
                     const std::string value = FitText(font_semi, fsz, row.value, arrow_r - arrow_l - 48.0f * sc);
                     const ImVec2 vsz = font_semi->CalcTextSizeA(fsz, FLT_MAX, 0.0f, value.c_str());
                     bg_dl->AddText(font_semi, fsz, ImVec2((arrow_l + arrow_r - vsz.x) * 0.5f, ty), value_col, value.c_str());
+                } else if (row.box >= 0) {
+                    const float s = 26.0f * sc, x = rb.x - 28.0f * sc - s, y = ry + (row_h - s) * 0.5f;
+                    bg_dl->AddRect(ImVec2(x, y), ImVec2(x + s, y + s), label_col, 0.0f, 0, 2.5f * sc);
+                    if (row.box) {
+                        const ImVec2 tick[] = {{x + s * 0.22f, y + s * 0.52f}, {x + s * 0.43f, y + s * 0.73f}, {x + s * 0.79f, y + s * 0.28f}};
+                        bg_dl->AddPolyline(tick, 3, sel ? kColBlack : kColLime, 0, 4.0f * sc);
+                    }
                 } else {
                     const std::string value = FitText(font_semi, fsz, row.value, rb.x - 60.0f * sc - label_end);
                     const ImVec2 vsz = font_semi->CalcTextSizeA(fsz, FLT_MAX, 0.0f, value.c_str());

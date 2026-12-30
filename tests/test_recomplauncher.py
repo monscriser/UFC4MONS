@@ -36,7 +36,7 @@ class Manifest(unittest.TestCase):
     def test_defaults_are_the_programs(self):
         for s in self.m['settings']:
             for key, value in s['defaults'].items():
-                if s.get('in') == 'game' or key == 'measurement_mode':
+                if s.get('in') == 'game':
                     continue
                 found = re.search(rf'\b(?:bool|int) {key} = (\w+);', self.launcher).group(1)
                 self.assertEqual(value, {'true': '1', 'false': '0', 'kLangAuto': '-1'}.get(found, found), key)

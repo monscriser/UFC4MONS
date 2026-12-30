@@ -760,7 +760,7 @@
         }
       ],
       "defaults": {
-        "measurement_mode": "1"
+        "measurement_mode": "0"
       }
     }
   ]

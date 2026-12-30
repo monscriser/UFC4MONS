@@ -122,6 +122,8 @@ R
     printf '[Desktop Entry]\nType=Application\nName=UFC4MONS\nComment=EA SPORTS UFC 4 Native Linux Runtime & Launcher\nExec=ufc4mons-launcher\nIcon=ufc4mons\nCategories=Game;\nTerminal=false\n' > "$app/UFC4MONS.desktop"
     git rev-parse --short HEAD > "$data/VERSION"
     printf '{"name": "UFC4MONS", "platform": "linux", "build": %s, "files": {}}\n' "$(git rev-list --count HEAD)" > "$data/release.json"
+    # MEASURE=1: a package to measure with, which records the sessions unless the player turns it off.
+    rm -f "$data/measurement-build"; [[ ${MEASURE:-0} == 1 ]] && : > "$data/measurement-build"
     # Nothing of the game, of a save or of this computer goes in.
     if find "$app" -iname '*.pkg' -o -iname '*.fself' -o -iname 'eboot*' -o -iname '*.prx' -o -iname 'param.sfo' -o -iname '*.elf' | grep -q .; then echo 'package: game files in the package' >&2; exit 1; fi
     rm -f "$out/data.squashfs"

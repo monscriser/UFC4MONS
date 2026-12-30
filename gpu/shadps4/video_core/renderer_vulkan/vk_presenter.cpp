@@ -155,6 +155,13 @@ Presenter::Presenter(Frontend::WindowSDL& window_, AmdGpu::Liverpool* liverpool_
 
     aa_pass.Create(device, instance.GetAllocator(), num_images);
     fsr_pass.Create(device, instance.GetAllocator(), num_images);
+    // ufc4mons: the anti-aliasing writes the presented image itself when nothing else changes it
+    // (PrepareFrame); BB_DIRECT_OUTPUT=0 keeps the copy through the output pass.
+    const char* direct = std::getenv("BB_DIRECT_OUTPUT");
+    const auto features = instance.GetPhysicalDevice().getFormatProperties(swapchain.GetSurfaceFormat().format);
+    direct_output = !(direct && *direct == '0') &&
+                    bool(features.optimalTilingFeatures & vk::FormatFeatureFlagBits::eStorageImage);
+    std::printf("Presenter: anti-aliasing straight into the output image: %s\n", direct_output ? "on" : "off");
     pp_pass.Create(device, swapchain.GetSurfaceFormat().format);
     BbOverlay::Init(instance, swapchain.GetSurfaceFormat().format, num_images);
 
@@ -200,7 +207,9 @@ void Presenter::RecreateFrame(Frame* frame, u32 width, u32 height) {
         .arrayLayers = 1,
         .samples = vk::SampleCountFlagBits::e1,
         .usage = vk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eTransferDst |
-                 vk::ImageUsageFlagBits::eTransferSrc | vk::ImageUsageFlagBits::eSampled,
+                 vk::ImageUsageFlagBits::eTransferSrc | vk::ImageUsageFlagBits::eSampled |
+                 (direct_output && !swapchain.GetHDR() ? vk::ImageUsageFlagBits::eStorage
+                                                       : vk::ImageUsageFlagBits{}),
     };
 
     const VmaAllocationCreateInfo alloc_info = {
@@ -428,6 +437,20 @@ Frame* Presenter::PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& 
                            pp = pp_settings](vk::CommandBuffer cmdbuf) {
         // Frames of different submissions may be recorded on two threads at once.
         std::scoped_lock lock{passes_mutex};
+        // ufc4mons: at the same size, unit gamma and no HDR the output pass only decodes and encodes
+        // the same 8 bits again.
+        if (direct_output && aa_linear && !frame->is_hdr && !pp.hdr && !pp.srgb_input && pp.gamma == 1.0f &&
+            image_size.width == frame->width && image_size.height == frame->height &&
+            aa_pass.RenderTo(cmdbuf, image_view, image_size, aa_mode, aa_linear, frame->image,
+                             frame->image_view)) {
+            for (const u32 crumb : {fsr_crumb, pp_crumb}) {
+                if (crumb) {
+                    Breadcrumbs::Mark(cmdbuf, stream, crumb, false);
+                    Breadcrumbs::Mark(cmdbuf, stream, crumb, true);
+                }
+            }
+            return;
+        }
         const auto pre_barrier = vk::ImageMemoryBarrier2{
             .srcStageMask = vk::PipelineStageFlagBits2::eColorAttachmentOutput,
             .srcAccessMask = vk::AccessFlagBits2::eColorAttachmentRead,
@@ -657,14 +680,18 @@ void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame)
         cmdbuf.pipelineBarrier(vk::PipelineStageFlagBits::eAllCommands,
                                vk::PipelineStageFlagBits::eTransfer, vk::DependencyFlagBits::eByRegion,
                                {}, {}, pre_barriers);
-        const vk::ClearColorValue black{std::array<float, 4>{0.0f, 0.0f, 0.0f, 1.0f}};
-        cmdbuf.clearColorImage(swapchain_image, vk::ImageLayout::eTransferDstOptimal, black, color_range);
-        const vk::MemoryBarrier clear_done{
-            .srcAccessMask = vk::AccessFlagBits::eTransferWrite,
-            .dstAccessMask = vk::AccessFlagBits::eTransferWrite,
-        };
-        cmdbuf.pipelineBarrier(vk::PipelineStageFlagBits::eTransfer, vk::PipelineStageFlagBits::eTransfer,
-                               vk::DependencyFlagBits::eByRegion, clear_done, {}, {});
+        // ufc4mons: only black bars need the clear.
+        const auto covered = FitImage(frame->width, frame->height, extent.width, extent.height).extent;
+        if (covered != extent) {
+            const vk::ClearColorValue black{std::array<float, 4>{0.0f, 0.0f, 0.0f, 1.0f}};
+            cmdbuf.clearColorImage(swapchain_image, vk::ImageLayout::eTransferDstOptimal, black, color_range);
+            const vk::MemoryBarrier clear_done{
+                .srcAccessMask = vk::AccessFlagBits::eTransferWrite,
+                .dstAccessMask = vk::AccessFlagBits::eTransferWrite,
+            };
+            cmdbuf.pipelineBarrier(vk::PipelineStageFlagBits::eTransfer, vk::PipelineStageFlagBits::eTransfer,
+                                   vk::DependencyFlagBits::eByRegion, clear_done, {}, {});
+        }
         cmdbuf.blitImage(frame->image, vk::ImageLayout::eTransferSrcOptimal, swapchain_image,
                          vk::ImageLayout::eTransferDstOptimal,
                          MakeImageBlitFit(frame->width, frame->height, extent.width, extent.height),

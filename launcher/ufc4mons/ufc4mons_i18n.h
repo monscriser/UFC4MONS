@@ -198,6 +198,8 @@ inline const LanguageInfo& ResolveLanguage(int language) {
     X(DlcUnlock, "Desbloquear DLC e itens da loja", "Unlock DLC and store items", "Desbloquear DLC y objetos de la tienda") \
     X(DlcUnlockDesc, "Libera lutadores de DLC e roupas e acessórios da loja, ignorando a checagem de compra do jogo.", "Unlocks DLC fighters and store clothing and accessories by skipping the game's ownership check.", "Libera luchadores de DLC y ropa y accesorios de la tienda, omitiendo la comprobación de compra del juego.") \
     /* measurement */ \
+    X(Records, "Registros de desempenho", "Performance records", "Registros de rendimiento") \
+    X(RecordsDesc, "Grava FPS, processador e GPU de cada sessão e junta tudo em um .zip, para achar lentidões. Não grava vídeo nem envia nada.", "Records the FPS, processor and GPU of each session and packs it in a .zip, to find slowdowns. No video, and nothing is sent.", "Graba los FPS, el procesador y la GPU de cada sesión y lo guarda en un .zip, para encontrar ralentizaciones. No graba vídeo ni envía nada.") \
     /* trophies and cheats */ \
     X(NoCareerSave, "Nenhum CAREERSAVE0 encontrado", "No CAREERSAVE0 found", "No se encontró CAREERSAVE0") \
     X(CareerSave, "Save do modo Carreira", "Career mode save", "Partida del modo Carrera") \

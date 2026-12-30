@@ -350,22 +350,40 @@ void AaPass::Dispatch(vk::CommandBuffer cmdbuf, vk::Pipeline pipeline, vk::Exten
 
 vk::ImageView AaPass::Render(vk::CommandBuffer cmdbuf, vk::ImageView input, vk::Extent2D size, int mode,
                              bool linear_input) {
+    if (!Record(cmdbuf, input, size, mode, linear_input, {}, {})) {
+        return input;
+    }
+    const Target& output = outputs[(current_output + u32(outputs.size()) - 1) % u32(outputs.size())];
+    return output.srgb_view ? *output.srgb_view : *output.view;
+}
+
+bool AaPass::RenderTo(vk::CommandBuffer cmdbuf, vk::ImageView input, vk::Extent2D size, int mode,
+                      bool linear_input, vk::Image target, vk::ImageView target_view) {
+    return Record(cmdbuf, input, size, mode, linear_input, target, target_view);
+}
+
+bool AaPass::Record(vk::CommandBuffer cmdbuf, vk::ImageView input, vk::Extent2D size, int mode,
+                    bool linear_input, vk::Image target, vk::ImageView target_view) {
     if (!device || (mode != ModeFxaa && mode != ModeSmaa) || size.width < 16 ||
         size.height < 16 || Failed(mode)) {
-        return input;
+        return false;
     }
     const bool smaa = mode == ModeSmaa;
     if (!(smaa ? EnsureSmaa() : EnsureFxaa())) {
-        return input;
+        return false;
     }
     if (smaa && !UploadTables(cmdbuf)) {
-        return input;
+        return false;
     }
     if (size != target_size || (smaa && !targets_have_smaa) || linear_input != targets_linear || !bool(outputs.front().image)) {
         RecreateTargets(size, smaa, linear_input);
     }
-    Target& output = outputs[current_output];
-    current_output = (current_output + 1) % u32(outputs.size());
+    const bool direct = bool(target);
+    if (!direct) {
+        target = outputs[current_output].image;
+        target_view = *outputs[current_output].view;
+        current_output = (current_output + 1) % u32(outputs.size());
+    }
 
     // The game's image was just drawn, and the barrier that made it readable only names the fragment
     // stage; and the images used here may still be read by the previous frame.
@@ -387,7 +405,7 @@ vk::ImageView AaPass::Render(vk::CommandBuffer cmdbuf, vk::ImageView input, vk::
             .subresourceRange = ColorRange,
         };
     };
-    std::array<vk::ImageMemoryBarrier2, 3> entry{to_general(output.image)};
+    std::array<vk::ImageMemoryBarrier2, 3> entry{to_general(target)};
     u32 entry_count = 1;
     if (smaa) {
         entry[entry_count++] = to_general(edges.image);
@@ -425,7 +443,7 @@ vk::ImageView AaPass::Render(vk::CommandBuffer cmdbuf, vk::ImageView input, vk::
     const auto general = vk::ImageLayout::eGeneral;
 
     if (!smaa) {
-        const std::array images{sampled(input, read_only), sampled(*output.view, general)};
+        const std::array images{sampled(input, read_only), sampled(target_view, general)};
         const std::array bindings{BindColor, BindOutput};
         Dispatch(cmdbuf, *fxaa_pipeline, size, constants, images, bindings);
     } else {
@@ -445,7 +463,7 @@ vk::ImageView AaPass::Render(vk::CommandBuffer cmdbuf, vk::ImageView input, vk::
         pass_barrier();
         {
             const std::array images{sampled(input, read_only), sampled(*weights.view, general),
-                                    sampled(*output.view, general)};
+                                    sampled(target_view, general)};
             const std::array bindings{BindColor, BindAux, BindOutput};
             Dispatch(cmdbuf, *smaa_blend_pipeline, size, constants, images, bindings);
         }
@@ -456,14 +474,14 @@ vk::ImageView AaPass::Render(vk::CommandBuffer cmdbuf, vk::ImageView input, vk::
         .srcStageMask = vk::PipelineStageFlagBits2::eComputeShader,
         .srcAccessMask = vk::AccessFlagBits2::eShaderStorageWrite,
         .dstStageMask = vk::PipelineStageFlagBits2::eAllCommands,
-        .dstAccessMask = vk::AccessFlagBits2::eShaderRead,
+        .dstAccessMask = direct ? vk::AccessFlagBits2::eMemoryRead : vk::AccessFlagBits2::eShaderRead,
         .oldLayout = vk::ImageLayout::eGeneral,
-        .newLayout = vk::ImageLayout::eShaderReadOnlyOptimal,
-        .image = output.image,
+        .newLayout = direct ? general : read_only,
+        .image = target,
         .subresourceRange = ColorRange,
     };
     cmdbuf.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &to_read});
-    return output.srgb_view ? *output.srgb_view : *output.view;
+    return true;
 }
 
 } // namespace Vulkan::HostPasses

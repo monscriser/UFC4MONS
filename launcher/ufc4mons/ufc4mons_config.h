@@ -101,12 +101,9 @@ struct Config {
     bool mouse_sticks = true;         // UFC4_MOUSE_STICKS: left/right button held: the mouse is that stick
     bool trophy_sound = true;         // UFC4_TROPHY_SOUND
 
-    // Measurement Mode (ROG Ally / Steam Game Mode / QA)
-#ifdef _WIN32
+    // Records of each session (frame times, processor, GPU). Off, but on in a package made to measure
+    // (its data folder has a file measurement-build); each kind of package has its own choice.
     bool measurement_mode = false;
-#else
-    bool measurement_mode = true;
-#endif
     int measure_preset = static_cast<int>(MeasurePreset::Play);
     std::string tdp_label = "25W";
 };
@@ -247,6 +244,22 @@ inline std::string ReadGameText(const std::string& key) {
 inline constexpr int kAntiAliasingCount = 5;
 inline constexpr int kAntiAliasingDefault = 2; // SMAA, as in BbSettings
 
+inline fs::path ResolveSupportRoot(const fs::path& exe_dir);
+
+/// This package was made to measure with (MEASURE=1 in scripts/build-appimage-ufc4mons.sh).
+inline bool MeasurementBuild() {
+#ifdef _WIN32
+    return false;
+#else
+    static const bool made = [] {
+        std::error_code ec;
+        const fs::path support = ResolveSupportRoot(fs::read_symlink("/proc/self/exe", ec).parent_path());
+        return !support.empty() && fs::exists(support / "measurement-build", ec);
+    }();
+    return made;
+#endif
+}
+
 inline fs::path MeasurementsDir() {
     return WritableBaseDir() / "measurements";
 }
@@ -360,6 +373,7 @@ inline bool SaveConfigAtomic(const Config& cfg) {
       << "mouse_sticks=" << (cfg.mouse_sticks ? 1 : 0) << "\n"
       << "trophy_sound=" << (cfg.trophy_sound ? 1 : 0) << "\n"
       << "measurement_mode=" << (cfg.measurement_mode ? 1 : 0) << "\n"
+      << "measurement_build=" << (MeasurementBuild() ? 1 : 0) << "\n"
       << "measure_preset=" << cfg.measure_preset << "\n"
       << "tdp_label=" << cfg.tdp_label << "\n";
     f.flush();
@@ -377,6 +391,10 @@ inline bool SaveConfigAtomic(const Config& cfg) {
 
 inline Config LoadSavedConfig() {
     Config cfg;
+    cfg.measurement_mode = MeasurementBuild();
+    // Who chose: this kind of package, or RecompLauncher's own settings, which only write the value.
+    bool records_chosen = std::getenv("RECOMPLAUNCHER") != nullptr;
+    int records = -1;
     if (const char* pad = std::getenv("RECOMPLAUNCHER_PAD"); pad && *pad) // until the player chooses
         cfg.xbox_buttons = std::strcmp(pad, "playstation") != 0;
     std::ifstream f(ConfigFilePath());
@@ -440,17 +458,18 @@ inline Config LoadSavedConfig() {
         else if (k == "xbox_buttons") cfg.xbox_buttons = as_int(1) != 0;
         else if (k == "mouse_sticks") cfg.mouse_sticks = as_int(1) != 0;
         else if (k == "trophy_sound") cfg.trophy_sound = as_int(1) != 0;
-        else if (k == "measurement_mode") cfg.measurement_mode = as_int(0) != 0;
+        else if (k == "measurement_mode") records = as_int(0) != 0;
+        else if (k == "measurement_build") records_chosen = (as_int(0) != 0) == MeasurementBuild();
         else if (k == "measure_preset") cfg.measure_preset = as_int(1);
         else if (k == "tdp_label") cfg.tdp_label = v;
     }
+    if (records >= 0 && records_chosen) cfg.measurement_mode = records != 0;
     if (cfg.game_dir.empty()) {
         cfg.game_dir = AutoDetectGameDir();
     }
     if (schema < 2) {
         // Measuring replaced the player's settings by a preset's (no FPS limit, no timer spin): now
         // it only records them, and those two are the defaults.
-        cfg.measurement_mode = true;
         cfg.measure_preset = static_cast<int>(MeasurePreset::Play);
         if (cfg.fps_limit == 60) cfg.fps_limit = 0;
         if (cfg.timer_spin_us == 200) cfg.timer_spin_us = 0;

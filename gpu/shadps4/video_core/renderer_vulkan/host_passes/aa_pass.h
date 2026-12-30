@@ -38,6 +38,11 @@ public:
     vk::ImageView Render(vk::CommandBuffer cmdbuf, vk::ImageView input, vk::Extent2D size, int mode,
                          bool linear_input);
 
+    /// The same, written straight into `target` (a storage view of an 8-bit UNORM image of `size`), left in
+    /// the general layout: the output pass would only copy it there. False: nothing was recorded.
+    bool RenderTo(vk::CommandBuffer cmdbuf, vk::ImageView input, vk::Extent2D size, int mode,
+                  bool linear_input, vk::Image target, vk::ImageView target_view);
+
     /// The image behind a view this pass returned (tests read it back); null for any other view.
     [[nodiscard]] vk::Image ImageOf(vk::ImageView view) const {
         for (const auto& output : outputs) {
@@ -70,6 +75,9 @@ private:
         vk::UniqueImageView srgb_view; ///< how an 8-bit sRGB output is read
     };
 
+    /// The shared part: into `target`, or into the next output image when it is null. False: not done.
+    bool Record(vk::CommandBuffer cmdbuf, vk::ImageView input, vk::Extent2D size, int mode,
+                bool linear_input, vk::Image target, vk::ImageView target_view);
     bool EnsureFxaa();
     bool EnsureSmaa();
     vk::UniquePipeline MakePipeline(std::span<const u32> code, const char* name);
