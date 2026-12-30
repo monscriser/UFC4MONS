@@ -1,7 +1,16 @@
 # STATUS — diário de execução
 
 **Menu UFC4MONS no jogo, launcher que se prepara sozinho e travadas — 30/12/2026 (LER PRIMEIRO)**
-- **SITUAÇÃO (30/12, tarde): build de medição 121 para o Ally; falta medir lá.** Próxima ação única: jogar no Ally sem limpar o cache nem trocar a pasta de dados e trazer o `.zip`.
+- **Leituras de memória inteiras no driver do Ally (`BB_CHIP_BOUNDS`, build 123, ligado por padrão em placas AMD):**
+  - `robustBufferAccess2` fazia o RADV quebrar cada leitura de 4 valores em 4 leituras de 1. Agora cada pipeline pede a checagem de limites do próprio chip (`VK_EXT_pipeline_robustness`, `eRobustBufferAccess` só nos buffers), a mesma proteção do console: fora do buffer continua lendo zero. Imagens, `nullDescriptor` e o resto não mudam. Vale para todo o jogo.
+  - Medido no compilador do Ally sem o aparelho (RADV 25.2.8 do WSL, `RADV_FORCE_FAMILY=phoenix`, `tools/aco/aco_stats.c`; teste `tests/test_ufc4_aco_stats.py`), com os pesos por passe da sessão 20261230-114208: leituras **-55% nas cutscenes, -49% na luta**; tempo de cálculo **-0,75 ms de 14,3 (cutscene) e -0,59 de 12,1 (luta)**, sem contar o alívio da memória. Plateia (`3d3e8404`, o passe que só pesa nas cutscenes) -13%. **É estimativa do compilador: FPS no Ally não medido.**
+  - Cache do driver em arquivo próprio (`-cb.bin`): na primeira abertura os pipelines são refeitos uma vez.
+  - Imagem conferida na NVIDIA com a opção forçada (cutscene inteira). Na NVIDIA fica desligada. Reversão: `BB_CHIP_BOUNDS=0`.
+  - Descartados com a mesma ferramenta: máscara de cor fixa (0,2%), wave32 nos gráficos (+29% de custo no pixel, +16% no vértice), sem preservar zero/NaN (0). Fundir multiplicação+soma nos vértices: até 5% só dos vértices, com risco de posições diferentes entre passes; não aplicado.
+  - `BB_DUMP_SHADERS=1` com cache vazio pode parar em `io_file.h` (duas threads no mesmo arquivo); só diagnóstico.
+- **Receitas ao atualizar com cache antigo:** 63 de 204 falhavam ("not possible") porque programas vindos do cache só ganhavam `info_template` no primeiro uso. Agora são criados em `StartRecipes`: 0 falhas, 339 montadas.
+- **`ufc4.exe` direto (pedido do usuário):** sem argumentos chama `launcher.exe --play` ao lado (`platform_start_launcher`), que lê as opções salvas e abre o jogo; sem jogo escolhido, abre o launcher. Caminho único. Testado no pacote, de outra pasta e com configuração isolada: 80 opções, inclusive as alteradas.
+- **SITUAÇÃO (30/12, tarde): build de medição 123 para o Ally; falta medir lá.** Próxima ação única: jogar no Ally sem limpar o cache nem trocar a pasta de dados e trazer o `.zip`.
 - **Pré-compilação de shaders na primeira sessão (`vk_recipes.cpp`, ligada por padrão):**
   - `launcher/ufc4mons/recipes.bin`: 399 receitas, 365 shaders. Cada uma é o estado da placa para um desenho e o hash dos programas, **sem código do jogo** (teste recusa `OrbShdr`). O jogo carrega o código; uma thread de baixa prioridade acha, confere o hash e monta tudo antes do primeiro uso. Cada máquina gera os próprios shaders. `BB_RECIPES` vazio desliga.
   - PC, pasta vazia e executável nunca visto: pior quadro na entrada da luta **1.534 e 1.638 ms sem / 64 a 191 ms com** (oito rodadas com lista completa, cenários de um e dois controles); soma dos quadros acima de 33 ms 6,1-6,6 s -> 0,5-1,3 s. **Ally não medido.** Segunda abertura: 1 receita pendente, sem aviso.

@@ -211,4 +211,8 @@ int platform_last_errno(void);
 #ifdef __cplusplus
 }
 #endif
+#ifdef _WIN32
+/* ufc4mons: launcher.exe --play beside this program; 0: started. */
+int platform_start_launcher(void);
+#endif
 #endif

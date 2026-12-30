@@ -381,8 +381,9 @@ void PipelineCache::CreateDriverCache() {
                 uuid += fmt::format("{:02x}", b);
             }
             driver_cache_path = GetUserPath(PathType::CacheDir) / "driver_pipeline_cache" /
-                fmt::format("{:04x}-{:04x}-{:08x}-{}.bin", instance.GetVendorID(),
-                            instance.GetDeviceID(), instance.GetDriverVersion(), uuid);
+                fmt::format("{:04x}-{:04x}-{:08x}-{}{}.bin", instance.GetVendorID(),
+                            instance.GetDeviceID(), instance.GetDriverVersion(), uuid,
+                            instance.ChipBounds() ? "-cb" : ""); // other binaries: their own file
             std::filesystem::create_directories(driver_cache_path.parent_path());
             const IOFile file{driver_cache_path, FileAccessMode::Read};
             std::string reason;
@@ -629,8 +630,12 @@ void PipelineCache::StartRecipes() {
         return;
     }
     std::unordered_set<u64> known;
-    for (const auto& [hash, _] : program_cache) {
+    for (const auto& [hash, program] : program_cache) {
         known.insert(hash);
+        // Before any other thread runs: a recipe may need a cached program that no draw used yet.
+        if (program && !program->info_template) {
+            program->info_template = std::make_unique<Shader::Info>(program->info);
+        }
     }
     Recipes::RecordKnown(known);
     std::unordered_set<u64> built;

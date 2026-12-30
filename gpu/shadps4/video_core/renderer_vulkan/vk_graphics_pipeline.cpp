@@ -247,7 +247,12 @@ GraphicsPipeline::GraphicsPipeline(
         });
     }
 
+    const vk::PipelineRobustnessCreateInfoEXT chip_bounds = {
+        .storageBuffers = vk::PipelineRobustnessBufferBehaviorEXT::eRobustBufferAccess,
+    };
+    const void* const robustness = instance.ChipBounds() ? &chip_bounds : nullptr;
     const vk::PipelineShaderStageRequiredSubgroupSizeCreateInfo subgroup_size_ci = {
+        .pNext = const_cast<void*>(robustness),
         .requiredSubgroupSize = 64,
     };
     static const bool allow_wave32_gfx = [] {
@@ -274,7 +279,7 @@ GraphicsPipeline::GraphicsPipeline(
                 need_wave64 = false;
             }
         }
-        st.pNext = need_wave64 ? &subgroup_size_ci : nullptr;
+        st.pNext = need_wave64 ? &subgroup_size_ci : robustness;
     }
 
     const auto depth_format =

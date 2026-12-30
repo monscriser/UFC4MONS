@@ -820,3 +820,24 @@ void platform_process_init(void) {
     free(probe);
 }
 #endif
+
+/* ufc4mons: opened by itself (a double click, a shortcut) the game starts as the launcher's Play does:
+ * launcher.exe --play reads the saved options and starts this program with all of them, or shows its
+ * window when no game was chosen yet. One path, so that no option can be missing here. */
+int platform_start_launcher(void) {
+    wchar_t path[32768], command[32768 + 16];
+    DWORD n = GetModuleFileNameW(NULL, path, 32768);
+    wchar_t *name = n && n < 32768 ? wcsrchr(path, L'\\') : NULL;
+    if (!name || name + 14 > path + 32768) return 1;
+    wcscpy(name + 1, L"launcher.exe");
+    if (GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES) return 1; /* a development build */
+    swprintf(command, sizeof(command) / sizeof(*command), L"\"%ls\" --play", path);
+    name[0] = 0;
+    STARTUPINFOW si = {.cb = sizeof(si)};
+    PROCESS_INFORMATION pi = {0};
+    if (!CreateProcessW(NULL, command, NULL, NULL, FALSE, 0, NULL, path, &si, &pi)) return 1;
+    AllowSetForegroundWindow(pi.dwProcessId);
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    return 0; /* not kept open: an update replaces this file */
+}

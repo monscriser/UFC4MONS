@@ -200,6 +200,9 @@ void runtime_restart(void) {
 }
 
 int main(int argc, char **argv) {
+#ifdef _WIN32
+    if (argc == 1 && platform_start_launcher() == 0) return 0;
+#endif
 #ifdef __linux__
     /* ufc3: BB_ALLOW_PTRACE=1 lets a debugger attach later (Yama ptrace_scope 1 allows only
      * descendants otherwise): stacks of a hang that does not happen under gdb. */

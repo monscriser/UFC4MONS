@@ -23,7 +23,12 @@ ComputePipeline::ComputePipeline(const Instance& instance, Scheduler& scheduler,
     info = &info_;
     const auto debug_str = GetDebugString();
 
+    const vk::PipelineRobustnessCreateInfoEXT chip_bounds = {
+        .storageBuffers = vk::PipelineRobustnessBufferBehaviorEXT::eRobustBufferAccess,
+    };
+    const void* const robustness = instance.ChipBounds() ? &chip_bounds : nullptr;
     const vk::PipelineShaderStageRequiredSubgroupSizeCreateInfo subgroup_size_ci = {
+        .pNext = const_cast<void*>(robustness),
         .requiredSubgroupSize = 64,
     };
     static const bool allow_wave32_cs = [] {
@@ -39,7 +44,7 @@ ComputePipeline::ComputePipeline(const Instance& instance, Scheduler& scheduler,
         need_wave64 = false;
     }
     const vk::PipelineShaderStageCreateInfo shader_ci = {
-        .pNext = need_wave64 ? &subgroup_size_ci : nullptr,
+        .pNext = need_wave64 ? &subgroup_size_ci : robustness,
         .stage = vk::ShaderStageFlagBits::eCompute,
         .module = module,
         .pName = "main",

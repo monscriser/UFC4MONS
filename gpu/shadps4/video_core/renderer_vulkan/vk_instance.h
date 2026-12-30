@@ -271,6 +271,14 @@ public:
         return vk13_features.subgroupSizeControl && vk13_props.maxSubgroupSize >= 64;
     }
 
+    /// ufc4mons: pipelines ask for the chip's own bounds check of storage buffers instead of
+    /// robustBufferAccess2, which makes RADV split every vector load into single dwords (the
+    /// crowd's pixel shader: 69 loads instead of 19). A load outside the buffer still reads zero,
+    /// as on the console. BB_CHIP_BOUNDS=0/1 overrides the default (AMD chips only).
+    bool ChipBounds() const {
+        return chip_bounds;
+    }
+
     /// Returns true when VK_KHR_workgroup_memory_explicit_layout is supported.
     bool IsWorkgroupMemoryExplicitLayoutSupported() const {
         return workgroup_memory_explicit_layout &&
@@ -597,6 +605,7 @@ private:
     bool shader_atomic_float2{};
     bool workgroup_memory_explicit_layout{};
     bool maintenance_5{};
+    bool chip_bounds{};
     bool maintenance_8{};
     bool buffer_marker{};
     bool attachment_feedback_loop{};

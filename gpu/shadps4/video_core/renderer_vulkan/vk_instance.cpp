@@ -294,6 +294,12 @@ bool Instance::CreateDevice() {
                "Required Vulkan feature unavailable: nullDescriptor");
 
     // Optional
+    if (const char* env = std::getenv("BB_CHIP_BOUNDS");
+        env ? env[0] == '1' : properties.vendorID == 0x1002) {
+        chip_bounds = add_extension(VK_EXT_PIPELINE_ROBUSTNESS_EXTENSION_NAME);
+    }
+    std::printf("GPU: storage buffers: %s\n",
+                chip_bounds ? "the chip's bounds check (BB_CHIP_BOUNDS)" : "robustBufferAccess2");
     maintenance_5 = add_extension(VK_KHR_MAINTENANCE_5_EXTENSION_NAME);
     maintenance_8 = add_extension(VK_KHR_MAINTENANCE_8_EXTENSION_NAME);
     // bbport: GPU breadcrumbs (vk_breadcrumbs.h).
@@ -552,6 +558,9 @@ bool Instance::CreateDevice() {
             .robustImageAccess2 = true,
             .nullDescriptor = true,
         },
+        vk::PhysicalDevicePipelineRobustnessFeaturesEXT{
+            .pipelineRobustness = true,
+        },
         vk::PhysicalDeviceVertexInputDynamicStateFeaturesEXT{
             .vertexInputDynamicState = true,
         },
@@ -624,6 +633,9 @@ bool Instance::CreateDevice() {
         },
     };
 
+    if (!chip_bounds) {
+        device_chain.unlink<vk::PhysicalDevicePipelineRobustnessFeaturesEXT>();
+    }
     if (!custom_border_color) {
         device_chain.unlink<vk::PhysicalDeviceCustomBorderColorFeaturesEXT>();
     }
