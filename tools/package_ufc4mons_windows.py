@@ -50,12 +50,49 @@ def sha256(path):
         return hashlib.file_digest(f, 'sha256').hexdigest()
 
 
+def shared_data(data):
+    """What both packages carry: scripts, menus, art, licences and the revision."""
+    for folder, names in (('scripts', SCRIPTS), ('tools', TOOLS)):
+        (data / folder).mkdir(exist_ok=True)
+        for name in names:
+            shutil.copyfile(ROOT / folder / name, data / folder / name)
+    shutil.copytree(ROOT / 'scripts/ufc4_ui', data / 'scripts/ufc4_ui')
+    (data / 'share').mkdir(exist_ok=True)
+    aerolib = ROOT / 'share/aerolib.inl'
+    shutil.copyfile(aerolib if aerolib.is_file() else WIN / 'downloads/aerolib.inl', data / 'share/aerolib.inl')
+    shutil.copytree(ROOT / 'launcher/ufc4mons/assets', data / 'assets')
+
+    licences = data / 'licenses'
+    licences.mkdir()
+    deps = WIN / 'deps/src'
+    for source, name in ((ROOT / 'LICENSE', 'UFC4MONS-GPL-2.0.txt'), (ROOT / 'THIRD_PARTY_NOTICES.md', 'THIRD_PARTY_NOTICES.md'),
+                         (ROOT / 'packaging/windows/THIRD-PARTY.md', 'THIRD-PARTY.md'),
+                         (ROOT / 'gpu/third_party/imgui/LICENSE.txt', 'Dear-ImGui.txt'),
+                         (ROOT / 'gpu/third_party/sirit/LICENSE.txt', 'sirit.txt'),
+                         (ROOT / 'third_party/LibAtrac9/LICENSE', 'LibAtrac9.txt'),
+                         (deps / 'SDL/LICENSE.txt', 'SDL3.txt'), (deps / 'fmt/LICENSE', 'fmt.txt'),
+                         (deps / 'xxHash/LICENSE', 'xxHash.txt'), (deps / 'zydis/LICENSE', 'Zydis.txt'),
+                         (deps / 'miniz/LICENSE', 'miniz.txt'), (deps / 'magic_enum/LICENSE', 'magic_enum.txt'),
+                         (deps / 'VulkanMemoryAllocator/LICENSE.txt', 'VulkanMemoryAllocator.txt'),
+                         (deps / 'boost-1.92.0/LICENSE_1_0.txt', 'Boost.txt'),
+                         (data / 'python/LICENSE.txt', 'Python.txt')):
+        if source.is_file():
+            shutil.copyfile(source, licences / name)
+        else:
+            print('no licence file', source)
+    revision = subprocess.run(['git', 'describe', '--always', '--dirty'], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    (data / 'VERSION').write_text(revision + '\n')
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--out', type=Path, default=ROOT / 'dist/UFC4MONS')
     ap.add_argument('--strip', action='store_true', help='drop debug information (through WSL)')
     ap.add_argument('--zip', action='store_true')
+    ap.add_argument('--data', type=Path, help='only the shared files, into this folder (scripts/build-appimage-ufc4mons.sh)')
     a = ap.parse_args()
+    if a.data:
+        return shared_data(a.data.resolve())
     out, data = a.out.resolve(), a.out.resolve() / 'data'
     if out.exists():
         if not (out / 'launcher.exe').is_file() or not (data / 'data.manifest').is_file():
@@ -96,36 +133,7 @@ def main():
         z.extractall(data / 'python')
     pth = next((data / 'python').glob('python*._pth'))
     pth.write_text(f'{pth.stem}.zip\n.\n..\\scripts\n..\\tools\n')
-    for folder, names in (('scripts', SCRIPTS), ('tools', TOOLS)):
-        (data / folder).mkdir()
-        for name in names:
-            shutil.copyfile(ROOT / folder / name, data / folder / name)
-    shutil.copytree(ROOT / 'scripts/ufc4_ui', data / 'scripts/ufc4_ui')
-    (data / 'share').mkdir()
-    aerolib = ROOT / 'share/aerolib.inl'
-    shutil.copyfile(aerolib if aerolib.is_file() else WIN / 'downloads/aerolib.inl', data / 'share/aerolib.inl')
-    shutil.copytree(ROOT / 'launcher/ufc4mons/assets', data / 'assets')
-
-    licences = data / 'licenses'
-    licences.mkdir()
-    deps = WIN / 'deps/src'
-    for source, name in ((ROOT / 'LICENSE', 'UFC4MONS-GPL-2.0.txt'), (ROOT / 'THIRD_PARTY_NOTICES.md', 'THIRD_PARTY_NOTICES.md'),
-                         (ROOT / 'packaging/windows/THIRD-PARTY.md', 'THIRD-PARTY.md'),
-                         (ROOT / 'gpu/third_party/imgui/LICENSE.txt', 'Dear-ImGui.txt'),
-                         (ROOT / 'gpu/third_party/sirit/LICENSE.txt', 'sirit.txt'),
-                         (ROOT / 'third_party/LibAtrac9/LICENSE', 'LibAtrac9.txt'),
-                         (deps / 'SDL/LICENSE.txt', 'SDL3.txt'), (deps / 'fmt/LICENSE', 'fmt.txt'),
-                         (deps / 'xxHash/LICENSE', 'xxHash.txt'), (deps / 'zydis/LICENSE', 'Zydis.txt'),
-                         (deps / 'miniz/LICENSE', 'miniz.txt'), (deps / 'magic_enum/LICENSE', 'magic_enum.txt'),
-                         (deps / 'VulkanMemoryAllocator/LICENSE.txt', 'VulkanMemoryAllocator.txt'),
-                         (deps / 'boost-1.92.0/LICENSE_1_0.txt', 'Boost.txt'),
-                         (data / 'python/LICENSE.txt', 'Python.txt')):
-        if source.is_file():
-            shutil.copyfile(source, licences / name)
-        else:
-            print('no licence file', source)
-    revision = subprocess.run(['git', 'describe', '--always', '--dirty'], cwd=ROOT, capture_output=True, text=True).stdout.strip()
-    (data / 'VERSION').write_text(revision + '\n')
+    shared_data(data)
 
     for pattern in FORBIDDEN:
         if found := list(out.rglob(pattern)):
