@@ -85,10 +85,13 @@ def fighter_times(text):
     return out
 
 class Fighters:
-    """Moves on once the fighter chosen has appeared (or after 8 s)."""
+    """Moves on once the fighter chosen has appeared (or after 8 s; 20 s when each is photographed)."""
+    SETTLE = 3 # seconds between a fighter's appearance and its capture
     ROUTE = ['down', 'down', 'right', 'up', 'up', 'right', 'down', 'down', 'down', 'left', 'down', 'left', 'up', 'right', 'right']
-    def __init__(self, count, log, fast=False):
-        self.count, self.log, self.fast = count, log, fast
+    def __init__(self, count, log, fast=False, route='', snap=None):
+        self.count, self.log, self.fast, self.snap = count, log, fast, snap
+        if route: self.ROUTE = route.split(',')
+        self.shot = False
         self.started = self.finished = False
         self.moves, self.done, self.at = 0, 0, 0.0
     def step(self, t):
@@ -106,10 +109,18 @@ class Fighters:
             self.at = t+(4 if self.moves == self.count else .25)
             return None if self.finished else self.ROUTE[(self.moves-1) % len(self.ROUTE)]
         shown = len(fighter_times(text))
-        if t < self.at or (shown <= self.done and self.moves and t < self.at+8): return None
+        if t < self.at or (shown <= self.done and self.moves and t < self.at+(20 if self.snap else 8)): return None
         if self.moves >= self.count:
             self.finished = True
             return None
+        if self.snap: # the fighter as shown, well after it appeared and before leaving
+            if self.shot is False:
+                self.shot, self.at = None, t+self.SETTLE
+                return None
+            if self.shot is None:
+                self.snap.touch(); self.shot, self.at = True, t+.5
+                return None
+            self.shot = False
         self.done, self.at = shown, t+1
         self.moves += 1
         return self.ROUTE[(self.moves-1) % len(self.ROUTE)]
@@ -133,6 +144,8 @@ def main():
     p.add_argument('--fighters', type=int, default=0, metavar='N', help='Cross until the fighter selection, go through N '
                    'fighters there, each once the one before has appeared, print the times and end')
     p.add_argument('--fast', action='store_true', help='with --fighters: one every 0.25 s without waiting; the last one must appear')
+    p.add_argument('--route', default='', help='with --fighters: moves to repeat, e.g. right,left (default: a tour)')
+    p.add_argument('--snap-each', action='store_true', help='with --fighters: one capture of each fighter shown')
     p.add_argument('env', nargs='*')
     a = p.parse_args()
     if q.qa.name != 'qa' or q.root.parent.name != 'ref132' or not a.runtime.is_file():
@@ -173,7 +186,7 @@ def main():
             menu, log = None, run/'runtime.log'
             after = a.seconds
             if a.menu: a.stop, a.seconds = 1e9, a.seconds+210
-            walk = Fighters(a.fighters, log, a.fast) if a.fighters else None
+            walk = Fighters(a.fighters, log, a.fast, a.route, snap if a.snap_each else None) if a.fighters else None
             press, shot, seen = 28.0, a.stop+a.shots if a.first_shot is None else a.first_shot, False
             extra = sorted((float(t), n, b) for t, n, b in (x.split(':') for x in a.press))
             while proc.poll() is None:

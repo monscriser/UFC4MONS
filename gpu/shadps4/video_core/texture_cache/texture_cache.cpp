@@ -97,13 +97,33 @@ namespace {
 // blocks through an uncompressed storage view (e.g. R32G32B32A32_UINT) of the compressed
 // texture's memory. SHADPS4_BC_MODE (default 3): bit 0 = a compressed view of an uncompressed
 // image goes through memory (else the old host image copy), bit 1 = storage images over memory
-// a compressed image is created on are written back first.
+// a compressed image is created on are written back first. Bit 2 (ufc4mons, for comparison only):
+// also those that begin where no level of it does (HoldsLevelOf).
 u32 BcMode() {
     static const u32 mode = [] {
         const char* env = std::getenv("SHADPS4_BC_MODE");
         return env && *env ? static_cast<u32>(std::strtoul(env, nullptr, 0)) : 3u;
     }();
     return mode;
+}
+
+// ufc4mons: the game's texture heap hands the memory of freed textures out again at any 256 bytes.
+// A storage image left from an earlier texture, begun somewhere inside the new one, was written
+// back over it: green and striped skin in the fighter selection (the last fighter's blocks). One
+// that holds a level of the new texture begins where a slice of that level does, in its blocks.
+bool HoldsLevelOf(const ImageInfo& alias, const ImageInfo& texture) {
+    if (alias.guest_address < texture.guest_address || alias.num_bits != texture.num_bits) {
+        return false;
+    }
+    const u64 offset = alias.guest_address - texture.guest_address;
+    for (u32 mip = 0; mip < texture.resources.levels; ++mip) {
+        const auto& level = texture.mips_layout[mip];
+        const u32 slice = level.size / std::max<u32>(texture.resources.layers, 1);
+        if (offset >= level.offset && offset < u64(level.offset) + level.size) {
+            return slice != 0 && (offset - level.offset) % slice == 0;
+        }
+    }
+    return false;
 }
 
 // ufc3 T6a: "[T6a]" lines, once per address and kind (at most 200), called with the cache mutex
@@ -1497,6 +1517,18 @@ ImageId TextureCache::FindImage(ImageDesc& desc, bool exact_fmt) {
                 info.guest_address, info.guest_size, [&](ImageId other_id, Image& other) {
                     if (!other.info.props.is_block && other.usage.storage &&
                         other.SafeToDownload() && False(other.flags & ImageFlagBits::WrittenBack)) {
+                        if ((BcMode() & 4) == 0 && !HoldsLevelOf(other.info, info)) {
+                            LogT6a('X', other.info.guest_address,
+                                   "[T6a] old storage %s %#llx %ux%u not written over BC %s %#llx "
+                                   "%ux%u\n",
+                                   vk::to_string(other.info.pixel_format).c_str(),
+                                   (unsigned long long)other.info.guest_address,
+                                   other.info.size.width, other.info.size.height,
+                                   vk::to_string(info.pixel_format).c_str(),
+                                   (unsigned long long)info.guest_address, info.size.width,
+                                   info.size.height);
+                            return;
+                        }
                         storage_aliases.push_back(other_id);
                     }
                 });
