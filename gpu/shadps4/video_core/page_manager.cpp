@@ -1472,17 +1472,46 @@ struct PageManager::Impl {
 // per-frame buffers and the GPU thread re-protects uploaded pages, every page fault in the
 // process (copy threads included) waits for it. UFFDIO_WRITEPROTECT changes page table bits
 // under the lock for reading. Read protection (readbacks) still uses mprotect: userfaultfd
-// write-protection cannot deny reads. BB_UFFD=1.
+// write-protection cannot deny reads.
+// ufc4mons: the faulting thread gets a SIGBUS and handles the write itself, exactly as with
+// mprotect (steps and windows included), instead of waking a handler thread. With 6 writers and
+// 48 faults a frame a fault costs 6.8 us instead of 129, and the kernel time per frame falls from
+// 9.3 to 2.6 ms (Linux 6.18, 16 threads; the Ally showed ~100 us per fault with mprotect).
+// BB_UFFD=0: mprotect; BB_UFFD=2: the handler thread.
 struct UffdImpl : public PageManager::Impl {
 private:
     std::jthread ufd_thread;
     int uffd;
-    std::mutex read_revoked_mutex;
-    std::unordered_set<u64> read_revoked_pages; ///< 4 KiB pages denied reads with mprotect
-    std::atomic<size_t> num_read_revoked{0};
+    std::mutex mprotected_mutex;
+    /// 4 KiB pages restricted with mprotect: denied reads, or not registered with userfaultfd
+    std::unordered_set<u64> mprotected_pages;
+    std::atomic<size_t> num_mprotected{0};
+
+    /// Changes write-protection of the pages; false where userfaultfd does not cover them.
+    bool WriteProtect(VAddr address, size_t size, bool protect, bool wake) {
+        uffdio_writeprotect wp{};
+        wp.range.start = address;
+        wp.range.len = size;
+        wp.mode = protect ? UFFDIO_WRITEPROTECT_MODE_WP : wake ? 0 : UFFDIO_WRITEPROTECT_MODE_DONTWAKE;
+        int result;
+        do {
+            result = ioctl(uffd, UFFDIO_WRITEPROTECT, &wp);
+        } while (result == -1 && errno == EAGAIN);
+        return result == 0;
+    }
+
+    void Mprotect(VAddr address, size_t size, Core::MemoryPermission perms) {
+        // Never under the mutex: it takes the runtime's memory map lock.
+        Core::Memory::Instance()->GetAddressSpace().Protect(address, size, perms);
+        std::scoped_lock lk{mprotected_mutex};
+        for (u64 page = address >> 12; page < (address + size + 4095) >> 12; ++page) {
+            mprotected_pages.insert(page);
+        }
+        num_mprotected.store(mprotected_pages.size(), std::memory_order_release);
+    }
 
 public:
-    UffdImpl(Vulkan::Rasterizer* rasterizer_) : Impl() {
+    UffdImpl(Vulkan::Rasterizer* rasterizer_, bool handler_thread) : Impl() {
         rasterizer = rasterizer_;
         uffd = syscall(SYS_userfaultfd, O_CLOEXEC | O_NONBLOCK | UFFD_USER_MODE_ONLY);
         if (uffd == -1) {
@@ -1497,7 +1526,8 @@ public:
         uffdio_api api{};
         api.api = UFFD_API;
         api.features =
-            UFFD_FEATURE_THREAD_ID | UFFD_FEATURE_WP_HUGETLBFS_SHMEM | UFFD_FEATURE_WP_UNPOPULATED;
+            UFFD_FEATURE_WP_HUGETLBFS_SHMEM | UFFD_FEATURE_WP_UNPOPULATED |
+            (handler_thread ? UFFD_FEATURE_THREAD_ID : UFFD_FEATURE_SIGBUS);
         if (ioctl(uffd, UFFDIO_API, &api) != 0) {
             LOG_ERROR(Common_Memory,
                       "uffdio_api call failed: {}, falling back to signal implementation",
@@ -1510,8 +1540,13 @@ public:
         Core::Signals::Instance()->RegisterAccessViolationHandler(
             GuestFaultSignalHandler, std::numeric_limits<u32>::min());
 
-        ufd_thread = std::jthread([this](std::stop_token token) { UffdHandler(token); });
-        std::printf("GPU: memory tracking with userfaultfd write-protection\n");
+        if (handler_thread) {
+            ufd_thread = std::jthread([this](std::stop_token token) { UffdHandler(token); });
+        } else {
+            self = this; // write steps and windows, as with signals
+        }
+        std::printf("GPU: memory tracking with userfaultfd write-protection (%s)\n",
+                    handler_thread ? "handler thread" : "faulting thread");
     }
 
     ~UffdImpl() = default;
@@ -1535,30 +1570,13 @@ public:
     }
 
     void Protect(VAddr address, size_t size, Core::MemoryPermission perms) override {
-        auto& address_space = Core::Memory::Instance()->GetAddressSpace();
         const bool allow_read = True(perms & Core::MemoryPermission::Read);
         const bool allow_write = True(perms & Core::MemoryPermission::Write);
         const u64 first = address >> 12, last = (address + size + 4095) >> 12;
         if (!allow_read) {
             // Readbacks: deny all access with mprotect.
-            address_space.Protect(address, size, Core::MemoryPermission::None);
-            std::scoped_lock lk{read_revoked_mutex};
-            for (u64 page = first; page < last; ++page) {
-                read_revoked_pages.insert(page);
-            }
-            num_read_revoked.store(read_revoked_pages.size(), std::memory_order_release);
+            Mprotect(address, size, Core::MemoryPermission::None);
             return;
-        }
-        if (num_read_revoked.load(std::memory_order_acquire) != 0) {
-            std::scoped_lock lk{read_revoked_mutex};
-            bool restore = false;
-            for (u64 page = first; page < last; ++page) {
-                restore |= read_revoked_pages.erase(page) != 0;
-            }
-            num_read_revoked.store(read_revoked_pages.size(), std::memory_order_release);
-            if (restore) {
-                address_space.Protect(address, size, Core::MemoryPermission::ReadWrite);
-            }
         }
         // Counted like AddressSpace::Protect (BB_FRAME_LOG protect_ms).
         BbStats::Timer timer{BbStats::t_protect};
@@ -1568,13 +1586,30 @@ public:
             BbStats::protect_revoke_calls.fetch_add(1, std::memory_order_relaxed);
             BbStats::protect_revoke_pages.fetch_add(last - first, std::memory_order_relaxed);
         }
-        uffdio_writeprotect wp{};
-        wp.range.start = address;
-        wp.range.len = size;
-        wp.mode = allow_write ? UFFDIO_WRITEPROTECT_MODE_DONTWAKE : UFFDIO_WRITEPROTECT_MODE_WP;
-        if (ioctl(uffd, UFFDIO_WRITEPROTECT, &wp) == -1) {
-            LOG_ERROR(Common_Memory, "Uffdio writeprotect {:#x}+{:#x} failed: {}", address, size,
-                      Common::GetLastErrorMsg());
+        if (!WriteProtect(address, size, !allow_write, false) && !allow_write) {
+            static std::atomic_flag reported = ATOMIC_FLAG_INIT;
+            if (!reported.test_and_set()) {
+                std::printf("GPU: userfaultfd does not cover %#llx+%#llx (%s): mprotect there\n",
+                            static_cast<unsigned long long>(address),
+                            static_cast<unsigned long long>(size), std::strerror(errno));
+            }
+            Mprotect(address, size, Core::MemoryPermission::Read);
+            return;
+        }
+        // After the write-protection: a page denied reads never opens to an unseen write between.
+        if (num_mprotected.load(std::memory_order_acquire) != 0) {
+            bool restore = false;
+            {
+                std::scoped_lock lk{mprotected_mutex};
+                for (u64 page = first; page < last; ++page) {
+                    restore |= mprotected_pages.erase(page) != 0;
+                }
+                num_mprotected.store(mprotected_pages.size(), std::memory_order_release);
+            }
+            if (restore) {
+                Core::Memory::Instance()->GetAddressSpace().Protect(
+                    address, size, Core::MemoryPermission::ReadWrite);
+            }
         }
     }
 
@@ -1718,11 +1753,13 @@ PageManager::PageManager(Vulkan::Rasterizer* rasterizer_) {
     // (anonymous and shmem only): its registration would fail and writes go unseen.
     const char* guest_gpu_memory = std::getenv("BB_GUEST_GPU_MEMORY");
     const bool dma_buf_guest = guest_gpu_memory && guest_gpu_memory[0] == '1';
-    if (std::getenv("BB_UFFD") && std::getenv("BB_UFFD")[0] == '1' && dma_buf_guest) {
+    const char* uffd_mode = std::getenv("BB_UFFD");
+    const bool uffd_on = uffd_mode && uffd_mode[0] != '0';
+    if (uffd_on && dma_buf_guest) {
         std::printf("GPU: userfaultfd off with BB_GUEST_GPU_MEMORY=1 (dma-buf memory)\n");
-    } else if (std::getenv("BB_UFFD") && std::getenv("BB_UFFD")[0] == '1') {
+    } else if (uffd_on && VideoCore::WriteTracking()) {
         try {
-            impl = std::make_unique<UffdImpl>(rasterizer_);
+            impl = std::make_unique<UffdImpl>(rasterizer_, uffd_mode[0] == '2');
             LOG_INFO(Config, "Memory tracking method: userfaultfd");
             return;
         } catch (const std::runtime_error& e) {

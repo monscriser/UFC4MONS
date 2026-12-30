@@ -210,7 +210,8 @@ static uintptr_t exe_base;
 static void write_all(const char *text) { ssize_t written = write(2, text, strlen(text)); (void)written; }
 static void fault(int sig, siginfo_t *info, void *context) {
     /* GPU page tracking (write-protected guest pages) is resolved first. */
-    if (sig == SIGSEGV && gpu_fault && gpu_fault(context, info->si_addr)) return;
+    /* SIGBUS: the same with userfaultfd write-protection (page_manager.cpp, BB_UFFD). */
+    if ((sig == SIGSEGV || sig == SIGBUS) && gpu_fault && gpu_fault(context, info->si_addr)) return;
     /* A speculative guest memory read failed: resume its recovery point. */
     bb_fault_jmp_buf *recover = recover_point ? recover_point() : NULL;
     if ((sig == SIGSEGV || sig == SIGBUS) && recover) {
