@@ -1,5 +1,12 @@
 # STATUS — diário de execução
 
+## Guardar a pele pronta dos lutadores: medido, não compensa (30/12/2026, 21h)
+
+- **Pergunta do usuário:** guardar a textura pronta faria o lutador abrir mais rápido? **No PC, não.** Pulando de propósito a compressão da pele (`BB_SKIP_SHADERS=7a7c2c4c,7099a899,a13f99b3,12b42e89`, imagem errada, só para medir), o tempo ficou igual: 498 ms da escolha até aparecer, carga de 335 ms, troca por troca (`pacote133` e `sempele`).
+- **De onde vêm os 498 ms (mediana, disco aquecido):** ~160 ms de espera do menu; ~150 ms até os dados chegarem; ~40 ms até a pele; ~90 ms de pele, dividida pelo próprio jogo em passos de 33 ms (30 Hz); ~70 ms até aparecer. A pele custa poucos ms de GPU no RTX 5060. O programa não pode pular os passos do jogo.
+- **Feito no lugar:** espera do menu de 4 para 1 atualização (`UFC4_SELECT_DELAY`, padrão em `src/ufc4_menu.c`): 498 -> 398 ms, 0 peles erradas em 8 (`espera1`). Troca rápida (16 em 4 s): última escolha em 398 contra 498 ms, 15 cargas contra 13 (`rapido1`, `rapido4`, 1 rodada cada).
+- **Limites:** não medido no Ally, onde a pele pesa mais na GPU e o disco é outro. **Não está na build 133**; entra na próxima. Reversão: `UFC4_SELECT_DELAY=4`.
+
 ## Pele errada na escolha de lutador corrigida (30/12/2026, 20h35)
 
 - **Defeito (relato e fotos do Ally, build 129):** pele verde, roxa ou listrada na escolha de lutador; vai e volta conforme a troca; não ocorre na luta.
@@ -9,7 +16,7 @@
 - **Build 133 (`1613cab`) entregue:** `out/linux/UFC4MONS.AppImage` (medição) `ebcf9beae229aef32afd7b07427b7f2a4d7cd941a2ebdac79006608e39d474d7`; `out/linux/normal/UFC4MONS-normal.AppImage` `2b9390c7a194fc0438ea33fc11aa8102f607b30e490abac75fb73aa7578cc5d0`; `dist/UFC4MONS-Windows-x64.zip` `1ad6a6b26810e9f777e6110f4e20719faae0d568c4fdb20caa4c51cabf9609d9`. Conferidos: soma, autoteste, biblioteca C++, receitas, caixinha nos 5 casos, 15 telas, correção presente nos dois, nenhum arquivo do jogo. O jogo não foi executado no AppImage (regra do WSL).
 - **Hipóteses descartadas:** pulo de desenhos com shader em montagem (`BB_ASYNC_PIPELINES=0` também falha; mudança desfeita), envio antecipado de texturas (`BB_EARLY_UPLOADS=0` também falha numa rodada mais longa), escritas antes do passe, threads de cópia. Entre a 123 e a 129 não houve mudança gráfica: o defeito é anterior.
 - **Não verificado:** luta com esta build (o usuário testa no Ally) e o próprio Ally. As gravações legítimas vistas em luta (4x4 antes de BC1 512x512) ficam nos deslocamentos 0x158000 e 0x159000, que pela conta são o início exato dos níveis 8 e 9: a regra nova as mantém; no jogo isso não foi visto.
-- **Ideia do usuário, próxima da lista:** guardar as peles prontas dos lutadores para abrirem mais rápido; medir primeiro quanto se ganha.
+- **Ideia do usuário (guardar as peles prontas):** medida, ver acima.
 - **Próxima ação única:** o usuário testa a build nova no Ally (escolha de lutador e uma luta; 1080p e 720p, mesma potência). Depois, números do site.
 - Reversão: `git revert 751e2f0`.
 

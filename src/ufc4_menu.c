@@ -7,7 +7,7 @@
  * line counts) and applies at the next start, or at once when the runtime reads it at each use.
  * UFC4_UI_DIR: the folder of the Lua files; without it the menus are the game's.
  * UFC4_UI_TRACE=1: the times of the fighter selection go to the log. UFC4_SELECT_DELAY: frames the
- * selection waits before it asks for a fighter (default 4; the game: 15, half a second). */
+ * selection waits before it asks for a fighter (default 1; the game: 15, half a second). */
 #include "ufc4_trophies.h"
 static struct Ufc4MenuOption { const char *name,*key,*env; int missing,value,started; } ufc4_menu_options[]={
     {"shadows","shadows","UFC4_SHADOWS",1,-1,-1}, {"crowd","crowd","UFC4_CROWD",1,-1,-1},
@@ -186,7 +186,7 @@ static int ufc4_menu_open(const char *guest,char *path,size_t size) {
         const char *trace=getenv("UFC4_UI_TRACE"),*delay=getenv("UFC4_SELECT_DELAY");
         fprintf(f,"{\"text\":\"%s\",\"fps\":\"%d\",\"limit\":\"%d\",\"aniso\":\"%d\",\"trace\":\"%d\",\"selectdelay\":\"%d\"",
                 language,bbgpu_menu_option("fps",0),bbgpu_menu_option("limit",0),bbgpu_menu_option("aniso",0),
-                trace ? atoi(trace) : 0,delay ? atoi(delay) : 4);
+                trace ? atoi(trace) : 0,delay ? atoi(delay) : 1);
         if (mode>=0 && mode<5) fprintf(f,",\"aa\":\"%s\"",aa[mode]); /* -1: started with MSAA, needs a restart */
         for (int i=0;i<UFC4_MENU_OPTIONS;++i)
             fprintf(f,",\"%s\":\"%d\"",ufc4_menu_options[i].name,ufc4_menu_options[i].value);
