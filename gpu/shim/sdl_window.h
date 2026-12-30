@@ -8,6 +8,8 @@
 
 struct SDL_Window;
 
+union SDL_Event;
+
 namespace Frontend {
 
 enum class WindowSystemType : u8 { Headless, Windows, X11, Wayland, Metal };
@@ -47,7 +49,8 @@ private:
     void UpdateTextTitle();
     void UpdateCursor();
     u64 last_mouse_motion_ms{}; ///< SDL_GetTicks of the last mouse motion (UpdateCursor)
-    bool cursor_hidden{};
+    void MouseStickEvent(const union SDL_Event& event);
+    bool cursor_hidden{}, mouse_captured{};
     SDL_Window* window{};
     WindowSystemInfo window_info{};
 };

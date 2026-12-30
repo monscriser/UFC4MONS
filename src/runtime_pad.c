@@ -533,6 +533,52 @@ static int pad_value(SDL_Gamepad *g, int input) {
     return value;
 }
 
+/* The mouse as the sticks (UFC4_MOUSE_STICKS=1): while the left button is held the mouse moves the
+ * left stick, while the right one is held the right stick. The stick goes where the mouse went from
+ * the point of the click and stays there until the button is released, as a thumb would hold it.
+ * UFC4_MOUSE_RANGE: mouse distance for the stick all the way (120). Fed by the window thread. */
+static struct { int held; float x,y; } mouse_sticks[2];
+static pthread_mutex_t mouse_lock=PTHREAD_MUTEX_INITIALIZER;
+static float mouse_range(void) {
+    static float range;
+    if (range<=0) {
+        const char *v=getenv("UFC4_MOUSE_RANGE");
+        range=v ? (float)atof(v) : 120.0f;
+        if (!(range>=20.0f && range<=1000.0f)) range=120.0f;
+    }
+    return range;
+}
+int runtime_pad_mouse_enabled(void) {
+    const char *v=getenv("UFC4_MOUSE_STICKS");
+    return v && !strcmp(v,"1");
+}
+/* stick 0 left, 1 right; the number of sticks held now. */
+int runtime_pad_mouse_button(int stick,int down) {
+    pthread_mutex_lock(&mouse_lock);
+    if (stick==0 || stick==1) { mouse_sticks[stick].held=down!=0; mouse_sticks[stick].x=mouse_sticks[stick].y=0; }
+    const int held=mouse_sticks[0].held+mouse_sticks[1].held;
+    pthread_mutex_unlock(&mouse_lock);
+    return held;
+}
+void runtime_pad_mouse_motion(float dx,float dy) {
+    const float range=mouse_range();
+    pthread_mutex_lock(&mouse_lock);
+    for (int i=0;i<2;++i) {
+        if (!mouse_sticks[i].held) continue;
+        float x=mouse_sticks[i].x+dx/range, y=mouse_sticks[i].y+dy/range;
+        const float length=SDL_sqrtf(x*x+y*y);
+        if (length>1.0f) { x/=length; y/=length; }
+        mouse_sticks[i].x=x; mouse_sticks[i].y=y;
+    }
+    pthread_mutex_unlock(&mouse_lock);
+}
+static uint8_t mouse_axis(float v) { return (uint8_t)(128+(int)SDL_lroundf(v*(v<0 ? 128.0f : 127.0f))); }
+static void apply_mouse(PadData *d) {
+    pthread_mutex_lock(&mouse_lock);
+    if (mouse_sticks[0].held) { d->left_x=mouse_axis(mouse_sticks[0].x); d->left_y=mouse_axis(mouse_sticks[0].y); }
+    if (mouse_sticks[1].held) { d->right_x=mouse_axis(mouse_sticks[1].x); d->right_y=mouse_axis(mouse_sticks[1].y); }
+    pthread_mutex_unlock(&mouse_lock);
+}
 /* key held for the negative / positive direction: the stick all the way, else the gamepad's. */
 static uint8_t key_axis(uint8_t value, int negative, int positive) {
     return negative || positive ? (uint8_t)(128-(negative ? 128 : 0)+(positive ? 127 : 0)) : value;
@@ -591,6 +637,7 @@ static void sample_host_from(PadData *d, SDL_Gamepad *g, int keyboard, PadCal *c
         if ((d->buttons & BTN_TOUCHPAD) && !d->touch_count) touch_click(d,0);
         if (touch_right) touch_click(d,1);
     }
+    if (keyboard) apply_mouse(d);
     if (k) apply_keyboard(d,k);
 }
 static void sample_host(PadData *d) {
@@ -822,7 +869,8 @@ static ABI int32_t pad_vibration(int32_t handle, const uint8_t *param) {
     if (!param) return ERR_INVALID_ARG;
     pthread_mutex_lock(&lock);
     SDL_Gamepad *g=handle==PAD_HANDLE ? current_gamepad() : port_gamepad(handle-1);
-    if (g) SDL_RumbleGamepad(g,(uint16_t)(param[0]*257),(uint16_t)(param[1]*257),1000);
+    const char *rumble=getenv("BB_VIBRATION"); /* the launcher's switch */
+    if (g && !(rumble && !strcmp(rumble,"0"))) SDL_RumbleGamepad(g,(uint16_t)(param[0]*257),(uint16_t)(param[1]*257),1000);
     pthread_mutex_unlock(&lock);
     return 0;
 }

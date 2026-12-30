@@ -119,6 +119,33 @@ int main(void) {
     SDL_Quit();
     unlink(path);
     unlink(config);
+    /* The mouse as the sticks: held button, direction kept, clamped to a circle, centred on release. */
+    {
+        PadData d={.left_x=128,.left_y=128,.right_x=128,.right_y=128};
+        runtime_pad_mouse_motion(500,0);
+        apply_mouse(&d);
+        assert(d.left_x==128 && d.right_x==128); /* no button held: nothing moves */
+        assert(runtime_pad_mouse_button(0,1)==1);
+        runtime_pad_mouse_motion(60,0);
+        apply_mouse(&d);
+        assert(d.left_x>185 && d.left_x<198 && d.left_y==128 && d.right_x==128);
+        runtime_pad_mouse_motion(900,0);
+        apply_mouse(&d);
+        assert(d.left_x==255 && d.left_y==128);
+        runtime_pad_mouse_motion(-240,0); /* back past the centre at once, not after 900 */
+        apply_mouse(&d);
+        assert(d.left_x==0);
+        assert(runtime_pad_mouse_button(1,1)==2 && runtime_pad_mouse_button(0,0)==1);
+        d=(PadData){.left_x=128,.left_y=128,.right_x=128,.right_y=128};
+        runtime_pad_mouse_motion(120,-120);
+        apply_mouse(&d);
+        assert(d.left_x==128 && d.left_y==128 && d.right_x>210 && d.right_x<225 && d.right_y<45 && d.right_y>30);
+        assert(runtime_pad_mouse_button(1,0)==0);
+        d.right_x=d.right_y=128;
+        apply_mouse(&d);
+        assert(d.right_x==128 && d.right_y==128);
+        assert(!runtime_pad_mouse_enabled());
+    }
     /* Stick calibration (bbport 0.5, PR 71; per port here): a genuine pad reads straight through
      * the 5/127 dead zone; a clone biased to +16380 on all four axes gets that as its neutral and
      * its half-span as the travel, so a full push still reaches full deflection. */
@@ -140,5 +167,5 @@ int main(void) {
         assert(clone.have_center && clone.center[0]==16380 && clone.base[0]==16380);
         assert(stick_axis(&clone,0,16380)==128 && stick_axis(&clone,0,32760)==255 && stick_axis(&clone,0,0)==0);
     }
-    puts("PASS: pad ABI, debug camera chord, left/right clicks, SDL touch coordinates, overlay capture, controls, stick calibration");
+    puts("PASS: pad ABI, debug camera chord, left/right clicks, SDL touch coordinates, overlay capture, controls, mouse sticks, stick calibration");
 }

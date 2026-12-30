@@ -179,6 +179,12 @@ inline const LanguageInfo& ResolveLanguage(int language) {
     X(GraphicsPresetDesc, "Preserva a integridade visual completa (pele, sangue, suor, sombras).", "Preserves the full visual fidelity (skin, blood, sweat, shadows).", "Conserva toda la calidad visual (piel, sangre, sudor, sombras).") \
     /* performance */ \
     X(PerformanceTitle, "DESEMPENHO", "PERFORMANCE", "RENDIMIENTO") \
+    X(GraphicsLevelRow, "Nível gráfico", "Graphics level", "Nivel gráfico") \
+    X(LevelLow, "Baixo", "Low", "Bajo") \
+    X(LevelMedium, "Médio", "Medium", "Medio") \
+    X(LevelHigh, "Alto (padrão)", "High (default)", "Alto (predeterminado)") \
+    X(LevelCustom, "Personalizado", "Custom", "Personalizado") \
+    X(GraphicsLevelDesc, "Alto: tudo ligado. Médio: sem desfoque, granulado e vinheta. Baixo: também sem sombras, público e bloom. Vale na próxima vez que o jogo abrir.", "High: everything on. Medium: no blur, grain or vignette. Low: no shadows, crowd or bloom either. Applies the next time the game starts.", "Alto: todo activado. Medio: sin desenfoque, grano ni viñeta. Bajo: tampoco sombras, público ni bloom. Se aplica la próxima vez que se abra el juego.") \
     X(Shadows, "Sombras", "Shadows", "Sombras") \
     X(ShadowsDesc, "Sombras projetadas pelos lutadores e pela luz da arena. Desligar alivia a GPU e a CPU. Vale na próxima vez que o jogo abrir.", "Shadows cast by the fighters and the arena lights. Off takes load from the GPU and CPU. Applies the next time the game starts.", "Sombras de los luchadores y de las luces de la arena. Desactivarlas alivia la GPU y la CPU. Se aplica la próxima vez que se abra el juego.") \
     X(Crowd, "Público", "Crowd", "Público") \
@@ -214,6 +220,12 @@ inline const LanguageInfo& ResolveLanguage(int language) {
     X(RumbleOn, "Ativada", "Enabled", "Activada") \
     X(RumbleOff, "Desativada", "Disabled", "Desactivada") \
     X(RumbleDesc, "Resposta tátil durante golpes e quedas.", "Haptic feedback during strikes and takedowns.", "Respuesta háptica durante golpes y derribos.") \
+    X(ButtonIcons, "Botões mostrados no jogo", "Buttons shown in the game", "Botones que muestra el juego") \
+    X(ButtonIconsDesc, "Desenho dos botões nos menus e na luta. Os arquivos do jogo não são alterados. Vale na próxima vez que o jogo abrir.", "Button pictures in menus and fights. The game's files are not changed. Applies the next time the game starts.", "Dibujo de los botones en los menús y el combate. Los archivos del juego no se modifican. Se aplica la próxima vez que se abra el juego.") \
+    X(MouseSticks, "Mouse como analógicos", "Mouse as the sticks", "Ratón como palancas") \
+    X(MouseSticksDesc, "Segure o clique esquerdo e mova o mouse: analógico esquerdo. Segure o clique direito: analógico direito. Soltar volta ao centro.", "Hold the left button and move the mouse: left stick. Hold the right button: right stick. Releasing returns it to the centre.", "Mantén el clic izquierdo y mueve el ratón: palanca izquierda. Con el clic derecho: palanca derecha. Al soltar vuelve al centro.") \
+    X(TrophySound, "Som ao desbloquear conquista", "Trophy unlock sound", "Sonido al desbloquear un trofeo") \
+    X(TrophySoundDesc, "Toca um aviso quando uma conquista é desbloqueada dentro do jogo.", "Plays a chime when a trophy is unlocked in the game.", "Reproduce un aviso cuando se desbloquea un trofeo en el juego.") \
     X(Volume, "Volume geral", "Master volume", "Volumen general") \
     X(VolumeDesc, "Ajusta o volume padrão de saída.", "Adjusts the default output volume.", "Ajusta el volumen de salida predeterminado.") \
     /* system */ \
@@ -228,17 +240,6 @@ inline const LanguageInfo& ResolveLanguage(int language) {
     X(LanguageDesc, "Idioma do launcher e do jogo. Automático segue o idioma do sistema: ", "Language of the launcher and the game. Automatic follows the system language: ", "Idioma del launcher y del juego. Automático sigue el idioma del sistema: ") \
     X(LanguageNotTranslated, "sem tradução, usa English", "no translation, uses English", "sin traducción, usa English") \
     X(LanguageUnknown, "não informado", "not reported", "no informado") \
-    X(ValidateFolder, "Validar pasta extraída (sem duplicar)", "Validate extracted folder (no copies)", "Validar carpeta extraída (sin duplicar)") \
-    X(Verify, "Verificar", "Verify", "Verificar") \
-    X(ValidateFolderDesc, "Valida eboot.bin e sce_sys/param.sfo na própria pasta, sem cópias extras.", "Validates eboot.bin and sce_sys/param.sfo in place, without extra copies.", "Valida eboot.bin y sce_sys/param.sfo en la propia carpeta, sin copias adicionales.") \
-    X(SelectFolderFirst, "Selecione a pasta do jogo primeiro.", "Select the game folder first.", "Selecciona primero la carpeta del juego.") \
-    X(ValidatePkg, "Validar arquivos .pkg (Downloads)", "Validate .pkg files (Downloads)", "Validar archivos .pkg (Downloads)") \
-    X(Plan, "Planejar", "Plan", "Planificar") \
-    X(ValidatePkgDesc, "Verifica cabeçalho PS4 PKG, Title ID e espaço em disco; NUNCA apaga PKGs.", "Checks the PS4 PKG header, Title ID and free space; NEVER deletes PKGs.", "Comprueba la cabecera PS4 PKG, el Title ID y el espacio en disco; NUNCA borra los PKG.") \
-    X(NoPkg, "Nenhum arquivo .pkg encontrado em ~/Downloads.", "No .pkg files found in ~/Downloads.", "No se encontraron archivos .pkg en ~/Downloads.") \
-    X(RuntimeRow, "Runtime detectado", "Detected runtime", "Runtime detectado") \
-    X(Missing, "Ausente", "Missing", "Ausente") \
-    X(RuntimeDesc, "Binário nativo Linux com PGO + LTO + x86-64-v3 + UFC-89/90/91.", "Native Linux binary with PGO + LTO + x86-64-v3 + UFC-89/90/91.", "Binario nativo de Linux con PGO + LTO + x86-64-v3 + UFC-89/90/91.") \
     X(ClearCache, "Limpar cache de shaders", "Clear the shader cache", "Limpiar la caché de shaders") \
     X(ConfirmClear, "Confirmar limpeza?", "Confirm clear?", "¿Confirmar limpieza?") \
     X(ClearSuffix, " (Limpar)", " (Clear)", " (Limpiar)") \
@@ -262,9 +263,6 @@ inline const LanguageInfo& ResolveLanguage(int language) {
     X(ToolNotFound, "Arquivo não encontrado: ", "File not found: ", "Archivo no encontrado: ") \
     X(ToolDone, "Concluído.", "Done.", "Completado.") \
     X(ToolError, "ERRO:", "ERROR:", "ERROR:") \
-    X(ToolValidated, "validado na própria pasta", "validated in place", "validado en la propia carpeta") \
-    X(ToolNoCopies, "0 cópias", "0 copies", "0 copias") \
-    X(ToolSpaceOk, "espaço OK, PKGs preservados", "space OK, PKGs kept", "espacio OK, PKG conservados") \
     X(ToolRestored, "save restaurado de .bak para", "save restored from .bak to", "partida restaurada de .bak a") \
     X(ToolBackupSaved, "backup .bak salvo", ".bak backup saved", "copia .bak guardada") \
     X(SteamNotFound, "Steam não encontrada em ~/.local/share/Steam/userdata.", "Steam not found in ~/.local/share/Steam/userdata.", "No se encontró Steam en ~/.local/share/Steam/userdata.") \
@@ -303,9 +301,6 @@ inline const char* T(Text key) { return kTexts[static_cast<int>(key)][ActiveText
 inline std::string TranslateToolOutput(std::string text) {
     constexpr struct { const char* from; Text to; } phrases[] = {
         {"ERRO:", Text::ToolError},
-        {"validado in-place", Text::ToolValidated},
-        {"0 copias", Text::ToolNoCopies},
-        {"espaco OK, PKGs preservados", Text::ToolSpaceOk},
         {"save restaurado de .bak para", Text::ToolRestored},
         {"backup .bak salvo", Text::ToolBackupSaved},
     };

@@ -20,6 +20,7 @@
 #include <fstream>
 #include <functional>
 #include <memory>
+#include <utility>
 #include <string>
 #include <vector>
 
@@ -418,6 +419,61 @@ std::string Grouped(int64_t v) {
     return s;
 }
 
+/// Fingers: SDL turns them into a mouse whose button goes down at the touch, which would press
+/// whatever lies under a finger that only wants to scroll. The press is held back: a tap presses
+/// when the finger leaves, one kept still for a moment presses then (arrows held to change a
+/// number), and one that moves scrolls and presses nothing.
+struct TouchInput {
+    static constexpr float kSlop = 14.0f;       // window points before a touch is a drag
+    static constexpr uint64_t kHoldMs = 350;
+    bool down = false, dragging = false, pressed = false;
+    float start_x = 0, start_y = 0, last_y = 0, pending = 0; // pending: points moved, not yet used
+    uint64_t since = 0;
+    SDL_Event press{};
+    std::function<void(const SDL_Event&)> forward = [](const SDL_Event& e) { ImGui_ImplSDL3_ProcessEvent(&e); };
+
+    /// True when the event was a finger's and is dealt with here.
+    bool Event(const SDL_Event& ev) {
+        if ((ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN || ev.type == SDL_EVENT_MOUSE_BUTTON_UP) &&
+            ev.button.which == SDL_TOUCH_MOUSEID && ev.button.button == SDL_BUTTON_LEFT) {
+            if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
+                down = true;
+                dragging = pressed = false;
+                pending = 0;
+                start_x = ev.button.x;
+                start_y = last_y = ev.button.y;
+                since = SDL_GetTicks();
+                press = ev;
+            } else {
+                if (down && !dragging && !pressed) forward(press); // the tap
+                if (down && !dragging) forward(ev);
+                down = dragging = pressed = false;
+            }
+            return true;
+        }
+        if (ev.type == SDL_EVENT_MOUSE_MOTION && ev.motion.which == SDL_TOUCH_MOUSEID && down && !pressed) {
+            if (!dragging && std::hypot(ev.motion.x - start_x, ev.motion.y - start_y) > kSlop) dragging = true;
+            if (dragging) pending += ev.motion.y - last_y;
+            if (dragging) last_y = ev.motion.y;
+        }
+        return false; // the pointer follows the finger
+    }
+    void Frame() {
+        if (down && !dragging && !pressed && SDL_GetTicks() - since >= kHoldMs) {
+            pressed = true;
+            forward(press);
+        }
+    }
+    /// Whole rows to scroll (positive: further down the list).
+    int Rows(float row) {
+        const int n = static_cast<int>(-pending / row);
+        pending += static_cast<float>(n) * row;
+        return n;
+    }
+    float TakePixels() { return std::exchange(pending, 0.0f); }
+};
+TouchInput touch;
+
 /// The career save's values: changed here, written only by Apply (with the tool's backup).
 struct SaveEditor {
     struct Field {
@@ -608,6 +664,10 @@ struct TrophyView {
         const float list_y = top + 104.0f * sc, row_h = 88.0f * sc, gap = 5.0f * sc;
         const int visible = std::max(1, static_cast<int>((bottom - 12.0f * sc - list_y + gap) / (row_h + gap)));
         const float wheel = ImGui::GetIO().MouseWheel;
+        if (const int moved = touch.Rows(row_h + gap)) {
+            scroll = std::clamp(scroll + moved, 0, std::max(0, ufc4::kTrophyCount - visible));
+            selected = std::clamp(selected, scroll, scroll + visible - 1);
+        }
         selected = std::clamp(selected + nav_v + (wheel > 0.0f ? -1 : wheel < 0.0f ? 1 : 0), 0, ufc4::kTrophyCount - 1);
         scroll = std::clamp(scroll, std::max(0, selected - visible + 1), std::min(selected, ufc4::kTrophyCount - visible));
         for (int v = 0; v < visible; ++v) {
@@ -647,7 +707,57 @@ struct TrophyView {
     }
 };
 
+/// A tap presses, a drag scrolls without pressing, a held finger presses.
+bool TouchSelfTest() {
+    TouchInput t;
+    int presses = 0, releases = 0;
+    t.forward = [&](const SDL_Event& e) { ++(e.type == SDL_EVENT_MOUSE_BUTTON_DOWN ? presses : releases); };
+    const auto send = [&](Uint32 type, float y) {
+        SDL_Event e{};
+        e.type = type;
+        if (type == SDL_EVENT_MOUSE_MOTION) {
+            e.motion.which = SDL_TOUCH_MOUSEID;
+            e.motion.y = y;
+        } else {
+            e.button.which = SDL_TOUCH_MOUSEID;
+            e.button.button = SDL_BUTTON_LEFT;
+            e.button.y = y;
+        }
+        return t.Event(e);
+    };
+    bool ok = send(SDL_EVENT_MOUSE_BUTTON_DOWN, 300) && presses == 0; // held back
+    send(SDL_EVENT_MOUSE_MOTION, 306);                                 // a finger is never still
+    ok = ok && send(SDL_EVENT_MOUSE_BUTTON_UP, 306) && presses == 1 && releases == 1;
+    send(SDL_EVENT_MOUSE_BUTTON_DOWN, 300);
+    for (float y = 290; y >= 170; y -= 10) send(SDL_EVENT_MOUSE_MOTION, y);
+    ok = ok && t.dragging && t.Rows(61) == 2 && t.Rows(61) == 0;       // up by 130: two rows down
+    send(SDL_EVENT_MOUSE_MOTION, 300);
+    ok = ok && t.Rows(61) == -2;
+    send(SDL_EVENT_MOUSE_BUTTON_UP, 300);
+    ok = ok && presses == 1 && releases == 1;
+    send(SDL_EVENT_MOUSE_BUTTON_DOWN, 300);
+    SDL_Delay(TouchInput::kHoldMs + 20);
+    t.Frame();
+    ok = ok && presses == 2;
+    send(SDL_EVENT_MOUSE_BUTTON_UP, 300);
+    return ok && presses == 2 && releases == 2 && !t.down;
+}
+
 int RunSelfTest(const Config& cfg, const fs::path& exe_dir) {
+    for (int level = kLevelLow; level <= kLevelHigh; ++level) {
+        Config c;
+        SetGraphicsLevel(c, level);
+        const bool same = GraphicsLevel(c) == level;
+        c.shadows = !c.shadows;
+        if (!same || GraphicsLevel(c) != kLevelCustom || GraphicsLevel(Config{}) != kLevelHigh) {
+            std::fprintf(stderr, "UFC4MONS SelfTest FAILED: graphics level %d\n", level);
+            return 1;
+        }
+    }
+    if (!TouchSelfTest()) {
+        std::fprintf(stderr, "UFC4MONS SelfTest FAILED: touch\n");
+        return 1;
+    }
     const int ndrv = SDL_GetNumVideoDrivers();
     bool has_x11 = false, has_wayland = false;
     std::printf("UFC4MONS SelfTest: SDL3 video drivers (%d):", ndrv);
@@ -888,6 +998,7 @@ int main(int argc, char** argv) {
 
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) {
+            if (touch.Event(ev)) continue;
             ImGui_ImplSDL3_ProcessEvent(&ev);
             if (ev.type == SDL_EVENT_QUIT) running = false;
             else if (ev.type == SDL_EVENT_GAMEPAD_ADDED || ev.type == SDL_EVENT_GAMEPAD_REMOVED) scan_pads();
@@ -924,6 +1035,8 @@ int main(int argc, char** argv) {
                 }
             }
         }
+
+        touch.Frame();
 
         if (active_tab == Tab::SaveEditor && !browser.open) {
             // Holding left or right keeps changing the number, faster and faster.
@@ -1018,6 +1131,7 @@ int main(int argc, char** argv) {
                     browser.selected = (browser.selected + nav_v + static_cast<int>(browser.subdirs.size())) %
                                        static_cast<int>(browser.subdirs.size());
                 }
+                if (const float dy = touch.TakePixels(); dy != 0.0f) ImGui::SetScrollY(ImGui::GetScrollY() - dy);
                 for (int i = 0; i < static_cast<int>(browser.subdirs.size()); ++i) {
                     const auto& d = browser.subdirs[i];
                     const bool is_game = fs::is_regular_file(d / "eboot.bin", ec);
@@ -1229,6 +1343,15 @@ int main(int argc, char** argv) {
                         true, [&cfg, option](int) { cfg.*option = !(cfg.*option); SaveConfigAtomic(cfg); }
                     });
                 };
+                const int level = GraphicsLevel(cfg);
+                const char* const level_names[] = {T(Text::LevelLow), T(Text::LevelMedium), T(Text::LevelHigh), T(Text::LevelCustom)};
+                rows.insert(rows.begin(), {
+                    T(Text::GraphicsLevelRow), level_names[level], T(Text::GraphicsLevelDesc),
+                    true, [&cfg, level](int d) {
+                        SetGraphicsLevel(cfg, level == kLevelCustom ? kLevelHigh : (level + (d < 0 ? 2 : 1)) % 3);
+                        SaveConfigAtomic(cfg);
+                    }
+                });
                 effect(Text::Shadows, Text::ShadowsDesc, &Config::shadows);
                 effect(Text::Crowd, Text::CrowdDesc, &Config::crowd);
                 effect(Text::Bloom, Text::BloomDesc, &Config::bloom);
@@ -1315,6 +1438,18 @@ int main(int argc, char** argv) {
                     true, [&](int) { cfg.vibration = !cfg.vibration; SaveConfigAtomic(cfg); }
                 });
                 rows.push_back({
+                    T(Text::ButtonIcons), cfg.xbox_buttons ? "Xbox" : "PlayStation", T(Text::ButtonIconsDesc),
+                    true, [&](int) { cfg.xbox_buttons = !cfg.xbox_buttons; SaveConfigAtomic(cfg); }
+                });
+                rows.push_back({
+                    T(Text::MouseSticks), cfg.mouse_sticks ? T(Text::Enabled) : T(Text::Disabled), T(Text::MouseSticksDesc),
+                    true, [&](int) { cfg.mouse_sticks = !cfg.mouse_sticks; SaveConfigAtomic(cfg); }
+                });
+                rows.push_back({
+                    T(Text::TrophySound), cfg.trophy_sound ? T(Text::Enabled) : T(Text::Disabled), T(Text::TrophySoundDesc),
+                    true, [&](int) { cfg.trophy_sound = !cfg.trophy_sound; SaveConfigAtomic(cfg); }
+                });
+                rows.push_back({
                     T(Text::Volume),
                     std::to_string(cfg.volume) + "%",
                     T(Text::VolumeDesc),
@@ -1357,51 +1492,6 @@ int main(int argc, char** argv) {
                         status_msg.clear();
                         SaveConfigAtomic(cfg);
                     }
-                });
-                rows.push_back({
-                    T(Text::ValidateFolder),
-                    T(Text::Verify),
-                    T(Text::ValidateFolderDesc),
-                    false, [&](int) {
-                        if (cfg.game_dir.empty()) {
-                            status_msg = T(Text::SelectFolderFirst);
-                        } else {
-                            status_msg = RunPkgToolSync(exe_dir, {"--import-folder", cfg.game_dir});
-                        }
-                    }
-                });
-                rows.push_back({
-                    T(Text::ValidatePkg),
-                    T(Text::Plan),
-                    T(Text::ValidatePkgDesc),
-                    false, [&](int) {
-                        std::vector<std::string> pkgs;
-                        std::error_code ec;
-                        const char* home = std::getenv("HOME");
-                        fs::path dl = home ? (fs::path(home) / "Downloads") : fs::path(".");
-                        if (fs::is_directory(dl, ec)) {
-                            for (const auto& e : fs::directory_iterator(dl, ec)) {
-                                if (e.is_regular_file(ec) && e.path().extension() == ".pkg") {
-                                    pkgs.push_back(e.path().string());
-                                }
-                            }
-                        }
-                        if (pkgs.empty()) {
-                            status_msg = T(Text::NoPkg);
-                        } else {
-                            std::vector<std::string> args = {"--validate"};
-                            for (const auto& p : pkgs) args.push_back(p);
-                            args.push_back("--target");
-                            args.push_back(cfg.game_dir.empty() ? dl.string() : cfg.game_dir);
-                            status_msg = RunPkgToolSync(exe_dir, args);
-                        }
-                    }
-                });
-                rows.push_back({
-                    T(Text::RuntimeRow),
-                    rt_bin.empty() ? T(Text::Missing) : rt_bin.filename().string(),
-                    T(Text::RuntimeDesc),
-                    false, [&](int) {}
                 });
                 static bool confirm_clear_cache = false;
                 const double cache_mib = static_cast<double>(MeasureShaderCacheBytes()) / (1024.0 * 1024.0);
@@ -1453,6 +1543,11 @@ int main(int argc, char** argv) {
             const int max_scroll = std::max(0, count - max_vis);
             const float wheel = ImGui::GetIO().MouseWheel;
             const bool scrolls = max_scroll > 0;
+            // A finger moves the list with it; the selection stays inside what is shown.
+            if (const int moved = scrolls ? touch.Rows(row_h + row_gap) : 0) {
+                scroll[ti] = std::clamp(scroll[ti] + moved, 0, max_scroll);
+                selected_row[ti] = std::clamp(selected_row[ti], scroll[ti], std::min(count, scroll[ti] + max_vis) - 1);
+            }
             const auto button = [&](Icon icon, float x) {
                 const ImVec2 a(x, top_h + 30.0f * sc), b(x + 48.0f * sc, top_h + 78.0f * sc);
                 const bool hov = mp.x >= a.x && mp.x <= b.x && mp.y >= a.y && mp.y <= b.y;
@@ -1480,7 +1575,7 @@ int main(int argc, char** argv) {
 
             const float arrow_l = pad_x + (right - pad_x) * 0.60f;
             const float arrow_r = right - 40.0f * sc;
-            const bool mouse_moved = ImGui::GetIO().MouseDelta.x != 0.0f || ImGui::GetIO().MouseDelta.y != 0.0f;
+            const bool mouse_moved = !touch.dragging && (ImGui::GetIO().MouseDelta.x != 0.0f || ImGui::GetIO().MouseDelta.y != 0.0f);
             for (int vi = 0; vi < max_vis && scroll[ti] + vi < count; ++vi) {
                 const int i = scroll[ti] + vi;
                 const RowItem& row = rows[i];

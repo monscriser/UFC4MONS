@@ -12,6 +12,10 @@
 #include "sdl_window.h"
 #include "bbport_overlay.h"
 
+extern "C" int runtime_pad_mouse_enabled(void);
+extern "C" int runtime_pad_mouse_button(int stick, int down);
+extern "C" void runtime_pad_mouse_motion(float dx, float dy);
+
 namespace Frontend {
 
 namespace {
@@ -252,7 +256,33 @@ void WindowSDL::UpdateTextTitle() {
     BbOverlay::SetTextPrompt(text_active, text_prompt, text);
 }
 
+// The mouse as the sticks (src/runtime_pad.c). While a button is held the pointer is captured, so
+// it neither leaves the window nor stops at the screen's edge.
+void WindowSDL::MouseStickEvent(const SDL_Event& event) {
+    int held = 0;
+    if (event.type == SDL_EVENT_MOUSE_MOTION) {
+        if (mouse_captured) runtime_pad_mouse_motion(event.motion.xrel, event.motion.yrel);
+        return;
+    }
+    if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST) {
+        runtime_pad_mouse_button(0, 0);
+        runtime_pad_mouse_button(1, 0);
+    } else if ((event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || event.type == SDL_EVENT_MOUSE_BUTTON_UP) &&
+               event.button.which != SDL_TOUCH_MOUSEID &&
+               (event.button.button == SDL_BUTTON_LEFT || event.button.button == SDL_BUTTON_RIGHT)) {
+        held = runtime_pad_mouse_button(event.button.button == SDL_BUTTON_RIGHT,
+                                        event.type == SDL_EVENT_MOUSE_BUTTON_DOWN);
+    } else {
+        return;
+    }
+    if (mouse_captured != (held > 0)) {
+        mouse_captured = held > 0;
+        SDL_SetWindowRelativeMouseMode(window, mouse_captured);
+    }
+}
+
 bool WindowSDL::PollEvents() {
+    static const bool mouse_sticks = runtime_pad_mouse_enabled() != 0;
     {
         std::scoped_lock lock{text_mutex};
         if (text_requested) { // SDL text input must be toggled from the window thread
@@ -267,6 +297,7 @@ bool WindowSDL::PollEvents() {
         if (event.type == SDL_EVENT_MOUSE_MOTION) {
             last_mouse_motion_ms = SDL_GetTicks();
         }
+        if (mouse_sticks) MouseStickEvent(event);
         if (text_active && (event.type == SDL_EVENT_TEXT_INPUT || event.type == SDL_EVENT_KEY_DOWN)) {
             std::scoped_lock lock{text_mutex};
             if (event.type == SDL_EVENT_TEXT_INPUT) {

@@ -86,6 +86,49 @@ static ABI int32_t audio_init(void) {
     pthread_mutex_unlock(&table_lock);
     return r;
 }
+/* BB_VOLUME=0..100: the launcher's master volume, over whatever the game asks for. */
+static void master_volume(SDL_AudioStream *stream) {
+    const char *v=getenv("BB_VOLUME");
+    const int percent=v && *v ? atoi(v) : 100;
+    if (stream && percent>=0 && percent<100) SDL_SetAudioStreamGain(stream,(float)percent/100.0f);
+}
+/* The trophy sound, ours: three rising bell notes. UFC4_TROPHY_SOUND=0 turns it off. */
+#define CHIME_FRAMES (48000*13/10)
+static void chime_samples(int16_t *out) {
+    static const float notes[3]={783.99f,1046.50f,1567.98f}; /* G5 C6 G6 */
+    for (int i=0;i<CHIME_FRAMES;++i) {
+        float v=0;
+        for (int n=0;n<3;++n) {
+            const float t=(float)(i-n*5280)/48000.0f; /* 110 ms apart */
+            if (t<0) continue;
+            const float attack=t<0.004f ? t/0.004f : 1.0f, w=6.2831853f*notes[n]*t;
+            v+=attack*(SDL_expf(-5.0f*t)*SDL_sinf(w)+0.35f*SDL_expf(-9.0f*t)*SDL_sinf(2.0f*w)
+                       +0.12f*SDL_expf(-14.0f*t)*SDL_sinf(3.01f*w));
+        }
+        const int left=CHIME_FRAMES-i;
+        if (left<2400) v*=(float)left/2400.0f;
+        out[i]=(int16_t)(v*0.20f*32767.0f);
+    }
+}
+void runtime_audio_trophy_sound(void) {
+    static SDL_AudioStream *stream;
+    static int16_t samples[CHIME_FRAMES];
+    const char *want=getenv("UFC4_TROPHY_SOUND");
+    if (want && !strcmp(want,"0")) return;
+    pthread_mutex_lock(&table_lock);
+    if (sdl_audio()) {
+        if (!stream) {
+            const SDL_AudioSpec spec={SDL_AUDIO_S16,1,48000};
+            stream=SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK,&spec,NULL,NULL);
+            if (stream) { chime_samples(samples); master_volume(stream); SDL_ResumeAudioStreamDevice(stream); }
+        }
+        /* several trophies at once sound once */
+        const int idle=stream && SDL_GetAudioStreamQueued(stream)==0;
+        if (idle && SDL_PutAudioStreamData(stream,samples,sizeof samples)) SDL_FlushAudioStream(stream);
+        printf("Runtime: trophy sound %s\n",!stream ? SDL_GetError() : idle ? "played" : "already playing");
+    }
+    pthread_mutex_unlock(&table_lock);
+}
 static ABI int32_t audio_open(int32_t user, int32_t type, int32_t index, uint32_t length, uint32_t freq, uint32_t param) {
     (void)user; (void)index;
     if (!initialized) return ERR_NOT_INIT;
@@ -109,6 +152,7 @@ static ABI int32_t audio_open(int32_t user, int32_t type, int32_t index, uint32_
     if (sdl_audio()) {
         SDL_AudioSpec spec={p->is_float ? SDL_AUDIO_F32 : SDL_AUDIO_S16, p->channels, 48000};
         p->stream=SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK,&spec,NULL,NULL);
+        master_volume(p->stream);
         if (p->stream) SDL_ResumeAudioStreamDevice(p->stream);
         else fprintf(stderr,"Runtime: SDL audio stream failed (%s); port %d uses the timer sink\n",SDL_GetError(),id);
     }

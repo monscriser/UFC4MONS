@@ -95,6 +95,9 @@ struct Config {
     // Audio & Controller
     int volume = 100;
     bool vibration = true;
+    bool xbox_buttons = true;         // UFC4_BUTTONS: Xbox button pictures in the game
+    bool mouse_sticks = true;         // UFC4_MOUSE_STICKS: left/right button held: the mouse is that stick
+    bool trophy_sound = true;         // UFC4_TROPHY_SOUND
 
     // Measurement Mode (ROG Ally / Steam Game Mode / QA)
 #ifdef _WIN32
@@ -323,6 +326,9 @@ inline bool SaveConfigAtomic(const Config& cfg) {
       << "prep_workers=" << cfg.prep_workers << "\n"
       << "volume=" << cfg.volume << "\n"
       << "vibration=" << (cfg.vibration ? 1 : 0) << "\n"
+      << "xbox_buttons=" << (cfg.xbox_buttons ? 1 : 0) << "\n"
+      << "mouse_sticks=" << (cfg.mouse_sticks ? 1 : 0) << "\n"
+      << "trophy_sound=" << (cfg.trophy_sound ? 1 : 0) << "\n"
       << "measurement_mode=" << (cfg.measurement_mode ? 1 : 0) << "\n"
       << "measure_preset=" << cfg.measure_preset << "\n"
       << "tdp_label=" << cfg.tdp_label << "\n";
@@ -400,6 +406,9 @@ inline Config LoadConfig() {
         else if (k == "prep_workers") cfg.prep_workers = as_int(2);
         else if (k == "volume") cfg.volume = std::clamp(as_int(100), 0, 100);
         else if (k == "vibration") cfg.vibration = as_int(1) != 0;
+        else if (k == "xbox_buttons") cfg.xbox_buttons = as_int(1) != 0;
+        else if (k == "mouse_sticks") cfg.mouse_sticks = as_int(1) != 0;
+        else if (k == "trophy_sound") cfg.trophy_sound = as_int(1) != 0;
         else if (k == "measurement_mode") cfg.measurement_mode = as_int(0) != 0;
         else if (k == "measure_preset") cfg.measure_preset = as_int(1);
         else if (k == "tdp_label") cfg.tdp_label = v;
@@ -435,6 +444,18 @@ inline const char* PresetName(MeasurePreset p) {
     case MeasurePreset::Play: return "jogo";
     default: return "custom";
     }
+}
+
+/// The Performance tab's overall level: only a combination of the options below it.
+enum { kLevelLow, kLevelMedium, kLevelHigh, kLevelCustom };
+inline void SetGraphicsLevel(Config& cfg, int level) {
+    cfg.shadows = cfg.crowd = cfg.bloom = level >= kLevelMedium;
+    cfg.motion_blur = cfg.film_grain = cfg.vignette = level >= kLevelHigh;
+}
+inline int GraphicsLevel(const Config& cfg) {
+    const bool scene = cfg.shadows, post = cfg.motion_blur;
+    if (cfg.crowd != scene || cfg.bloom != scene || cfg.film_grain != post || cfg.vignette != post) return kLevelCustom;
+    return scene ? (post ? kLevelHigh : kLevelMedium) : (post ? kLevelCustom : kLevelLow);
 }
 
 inline std::map<std::string, std::string> BuildRuntimeEnv(const Config& cfg,
@@ -496,6 +517,11 @@ inline std::map<std::string, std::string> BuildRuntimeEnv(const Config& cfg,
     env["UFC4_MOTION_BLUR"] = cfg.motion_blur ? "1" : "0";
     env["UFC4_FILM_GRAIN"] = cfg.film_grain ? "1" : "0";
     env["UFC4_VIGNETTE"] = cfg.vignette ? "1" : "0";
+    env["UFC4_BUTTONS"] = cfg.xbox_buttons ? "xbox" : "ps";
+    env["UFC4_MOUSE_STICKS"] = cfg.mouse_sticks ? "1" : "0";
+    env["UFC4_TROPHY_SOUND"] = cfg.trophy_sound ? "1" : "0";
+    env["BB_VOLUME"] = std::to_string(cfg.volume);
+    env["BB_VIBRATION"] = cfg.vibration ? "1" : "0";
     env["UFC4_ROSTER_UNLOCK"] = cfg.dlc_unlock ? "1" : "0";
     env["UFC4_VANITY_UNLOCK"] = cfg.dlc_unlock ? "1" : "0";
     env["BB_GPU_WRITE_TWINS"] = "0";
@@ -1158,51 +1184,6 @@ inline std::vector<UnlockedTrophy> LoadUnlockedTrophies(fs::path& file_out) {
         return a.id < b.id;
     });
     return out;
-}
-
-inline std::string RunPkgToolSync(const fs::path& exe_dir, const std::vector<std::string>& args) {
-    const fs::path support = ResolveSupportRoot(exe_dir);
-    std::error_code ec;
-    fs::path script = support.empty() ? fs::path() : (support / "tools" / "ufc4_pkg_installer.py");
-    if (script.empty() || !fs::is_regular_file(script, ec)) {
-        return std::string(T(Text::ToolNotFound)) + "tools/ufc4_pkg_installer.py";
-    }
-#ifdef _WIN32
-    std::vector<std::string> tool_args{};
-    tool_args.insert(tool_args.end(), args.begin(), args.end());
-    return RunPythonToolWin(script, support, tool_args);
-#else
-    int pipefd[2];
-    if (pipe(pipefd) != 0) return std::string(T(Text::StartFailed)) + " (pipe).";
-    pid_t pid = fork();
-    if (pid == 0) {
-        close(pipefd[0]);
-        dup2(pipefd[1], STDOUT_FILENO);
-        dup2(pipefd[1], STDERR_FILENO);
-        close(pipefd[1]);
-        std::vector<std::string> storage;
-        storage.push_back("python3");
-        storage.push_back(script.string());
-        for (const auto& a : args) storage.push_back(a);
-        std::vector<char*> argv;
-        for (auto& s : storage) argv.push_back(s.data());
-        argv.push_back(nullptr);
-        execvp("python3", argv.data());
-        _exit(127);
-    }
-    close(pipefd[1]);
-    std::string output;
-    char buf[512];
-    ssize_t n;
-    while ((n = read(pipefd[0], buf, sizeof(buf))) > 0) {
-        output.append(buf, static_cast<size_t>(n));
-    }
-    close(pipefd[0]);
-    int st = 0;
-    if (pid > 0) waitpid(pid, &st, 0);
-    while (!output.empty() && (output.back() == '\n' || output.back() == '\r')) output.pop_back();
-    return output.empty() ? T(Text::ToolDone) : TranslateToolOutput(output);
-#endif
 }
 
 inline uint64_t MeasureShaderCacheBytes() {

@@ -318,11 +318,13 @@ static ABI int32_t ime_term(void) { memset(&ime,0,sizeof(ime)); return 0; }
 /* ---- Trophies: Module 14 local idempotent persistence + non-intrusive toast ---- */
 #include "ufc4_trophies.c"
 extern const char *runtime_file_user_dir(void);
+extern void runtime_audio_trophy_sound(void);
 static int32_t g_trophy_active_user = 1;
 static void show_trophy(int32_t id) {
     char file[1024];
     if (runtime_file_translate("/app0/sce_sys/trophy/trophy00.trp",file,sizeof(file))) file[0]=0;
     bbgpu_notify_trophy(id,file);
+    runtime_audio_trophy_sound();
 }
 static ABI int32_t trophy_context(int32_t *ctx,int32_t user,uint32_t label,uint64_t options) {
     (void)label; (void)options;

@@ -5,6 +5,7 @@
  * Paths containing ".." components are rejected rather than normalized. */
 #define _GNU_SOURCE
 #include "runtime.h"
+#include "../gpu/bbgpu.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -325,6 +326,7 @@ static int commit_file(const File *f) {
     return 0;
 }
 /* All operations return >=0 or -(host errno); wrappers adapt the convention. */
+static void button_art_open(const char *guest,int host);
 static int64_t do_open(const char *guest,int flags,int mode) {
     if (game_path(guest) && (flags & (3|0x8|0x200|0x400|0x800))) return -EROFS;
     char path[1024];
@@ -365,6 +367,7 @@ static int64_t do_open(const char *guest,int flags,int mode) {
     files[fd]=(File){.used=1,.host=host,.dir=dir,.commit=commit,.temp=temp};
     snprintf(files[fd].path,sizeof(files[fd].path),"%s",guest);
     ++opens;
+    button_art_open(guest,host);
     pthread_mutex_unlock(&lock);
     if (audio_trace() && strstr(guest,"sound/")) printf("Audio trace: open(%s) -> fd %d, %lld bytes\n",guest,fd,(long long)s.size);
     const char *mod_trace=getenv("BB_MOD_TRACE"), *mod_root=getenv("BB_MODS_DIR");
@@ -447,13 +450,46 @@ static ssize_t read_retrying(int h,void *buffer,uint64_t size,int64_t offset,int
     }
     return n;
 }
+/* UFC4_BUTTONS=xbox: the button art inside inxp_ui_40.big (v28.00), rewritten in memory; reads
+ * that touch it get the rewritten bytes. The game's file is only read. */
+#define BUTTON_ART_OFFSET 0xf66a200
+#define BUTTON_ART_SIZE 88036
+static unsigned char *button_art;
+static int button_art_state; /* 0 not looked at, 1 ready, -1 off or another file */
+static void button_art_open(const char *guest,int host) {
+    static const char name[]="/inxp_ui_40.big";
+    const size_t n=strlen(guest);
+    if (button_art_state || n<sizeof(name)-1 || strcmp(guest+n-(sizeof(name)-1),name)) return;
+    const char *want=getenv("UFC4_BUTTONS");
+    if (!want || strcmp(want,"xbox")) { button_art_state=-1; return; }
+    unsigned char *art=malloc(BUTTON_ART_SIZE);
+    const int pairs=art && platform_pread(host,art,BUTTON_ART_SIZE,BUTTON_ART_OFFSET)==BUTTON_ART_SIZE
+        ? bbgpu_button_art_xbox(art,BUTTON_ART_SIZE) : 0;
+    printf("UFC4 buttons: Xbox pictures %s (%d pairs)\n",pairs ? "ready" : "not available in this game version",pairs);
+    if (!pairs) free(art); else button_art=art;
+    button_art_state=pairs ? 1 : -1;
+}
+static void button_art_patch(int fd,void *buffer,int64_t offset,int64_t size) {
+    static const char name[]="/inxp_ui_40.big";
+    if (button_art_state!=1 || offset>=BUTTON_ART_OFFSET+BUTTON_ART_SIZE || offset+size<=BUTTON_ART_OFFSET) return;
+    const File *f=get(fd);
+    const size_t n=f ? strlen(f->path) : 0;
+    if (n<sizeof(name)-1 || strcmp(f->path+n-(sizeof(name)-1),name)) return;
+    const int64_t from=offset>BUTTON_ART_OFFSET ? offset : BUTTON_ART_OFFSET;
+    const int64_t end=offset+size<BUTTON_ART_OFFSET+BUTTON_ART_SIZE ? offset+size : BUTTON_ART_OFFSET+BUTTON_ART_SIZE;
+    memcpy((char *)buffer+(from-offset),button_art+(from-BUTTON_ART_OFFSET),(size_t)(end-from));
+    static int logged;
+    if (!logged++) printf("UFC4 buttons: Xbox pictures given to the game\n");
+}
 static int64_t do_read(int fd,void *buffer,uint64_t size) {
     int h=host_fd(fd);
     if (h<0) return -EBADF;
     runtime_memory_note_write((uintptr_t)buffer,size);
     touch_for_write(buffer,size);
+    const int64_t start=button_art_state==1 ? platform_lseek(h,0,SEEK_CUR) : -1;
     ssize_t n=read_retrying(h,buffer,size,0,0);
     if (n<0) { if (audio_trace()) printf("Audio trace: read(fd %d, %llu) failed, errno %d\n",fd,(unsigned long long)size,errno); return -errno; }
+    if (n>0 && start>=0) button_art_patch(fd,buffer,start,n);
     if (n>0) runtime_memory_note_write((uintptr_t)buffer,(uint64_t)n); /* and once the data is there */
     t4_io(fd,"read",buffer,n,1);
     __atomic_add_fetch(&reads,1,__ATOMIC_RELAXED); __atomic_add_fetch(&bytes_read,(uint64_t)n,__ATOMIC_RELAXED);
@@ -466,6 +502,7 @@ static int64_t do_pread(int fd,void *buffer,uint64_t size,int64_t offset) {
     touch_for_write(buffer,size);
     ssize_t n=read_retrying(h,buffer,size,offset,1);
     if (n<0) { if (audio_trace()) printf("Audio trace: pread(fd %d, %llu @%lld) failed, errno %d\n",fd,(unsigned long long)size,(long long)offset,errno); return -errno; }
+    if (n>0) button_art_patch(fd,buffer,offset,n);
     if (n>0) runtime_memory_note_write((uintptr_t)buffer,(uint64_t)n); /* and once the data is there */
     t4_io(fd,"pread",buffer,n,1);
     __atomic_add_fetch(&reads,1,__ATOMIC_RELAXED); __atomic_add_fetch(&bytes_read,(uint64_t)n,__ATOMIC_RELAXED);

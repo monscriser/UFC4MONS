@@ -5,7 +5,9 @@
  *   UFC4_BLOOM, UFC4_FILM_GRAIN, UFC4_MOTION_BLUR, UFC4_VIGNETTE: the "<effect>__enable" value the
  *     game reads from each scene's post-processing settings becomes 0 (mov eax,[rax] -> xor eax,eax)
  *   UFC4_SHADOWS: the shadow map passes return without drawing
- *   UFC4_CROWD: the arena crowd is not drawn */
+ *   UFC4_CROWD: the arena crowd is not drawn
+ * There is no half level: leaving out either kind of shadow map removed no GPU pass, and halving
+ * the count the crowd's loop gives each mesh left the stands as full. */
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
