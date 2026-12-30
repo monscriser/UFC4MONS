@@ -33,6 +33,7 @@
 #include <sys/utsname.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include "ufc4mons_measure.h"
 #endif
 
 namespace ufc4mons {
@@ -552,10 +553,14 @@ inline std::map<std::string, std::string> BuildRuntimeEnv(const Config& cfg,
     // 2: as measured at 20 W on the ROG Ally (4 take CPU time and power from the rest).
     env["BB_PREP_WORKERS"] = std::to_string(cfg.prep_workers >= 0 ? cfg.prep_workers : 2);
 
+#ifndef _WIN32
+    if (!std::getenv("BB_UFFD")) env["BB_UFFD"] = "1"; // write tracking without mprotect: ~19 times cheaper per fault (page_manager.cpp)
+#endif
     if (cfg.measurement_mode && !run_dir.empty()) {
         env["BB_FRAME_STATS"] = "1";
         env["BB_FRAME_LOG"] = (run_dir / "frames.csv").string();
         env["BB_BIG_UPLOAD_LOG"] = "1"; // large allocations and texture uploads (stutters)
+        env["BB_GPU_PROFILE"] = "4";    // GPU time per pass for 5 s of every minute
         const auto preset = static_cast<MeasurePreset>(cfg.measure_preset);
         if (preset == MeasurePreset::A_Control) {
             env["BB_FPS_LIMIT"] = "0";
@@ -693,89 +698,25 @@ inline std::string ReadSysfsOneLine(const fs::path& p) {
     return s;
 }
 
-inline void RunLinuxTelemetryLoop(const fs::path& telem_csv, std::atomic<bool>& stop_flag) {
-    fs::path drm_dev;
+/// Packs the recorded sessions not packed yet into .zip files beside the AppImage (else in the measurements
+/// folder), in a process of its own: it goes on when the launcher closes.
+inline void PackMeasurements(const fs::path& support) {
     std::error_code ec;
-    for (const auto& e : fs::directory_iterator("/sys/class/drm", ec)) {
-        const auto name = e.path().filename().string();
-        if (name.rfind("card", 0) == 0 && name.find('-') == std::string::npos) {
-            if (fs::exists(e.path() / "device" / "gpu_busy_percent", ec)) {
-                drm_dev = e.path() / "device";
-                break;
-            }
-        }
+    const fs::path script = support / "tools" / "ally_medicao.py";
+    if (support.empty() || !fs::is_regular_file(script, ec)) return;
+    fs::path out = MeasurementsDir();
+    if (const char* image = std::getenv("APPIMAGE"); image && *image && access(fs::path(image).parent_path().c_str(), W_OK) == 0)
+        out = fs::path(image).parent_path();
+    const std::string name = script.string(), from = MeasurementsDir().string(), to = out.string();
+    const pid_t pid = fork();
+    if (pid == 0) {
+        if (fork() != 0) _exit(0); // nobody waits for the grandchild
+        setsid();
+        nice(10);
+        execlp("python3", "python3", "-B", name.c_str(), "pack", from.c_str(), to.c_str(), nullptr);
+        _exit(127);
     }
-    fs::path hwmon_dir;
-    if (!drm_dev.empty() && fs::exists(drm_dev / "hwmon", ec)) {
-        for (const auto& e : fs::directory_iterator(drm_dev / "hwmon", ec)) {
-            hwmon_dir = e.path();
-            break;
-        }
-    }
-    std::ofstream out(telem_csv, std::ios::trunc);
-    // Clocks, limits and memory: the reason of a slow stretch (heat, battery, another program).
-    auto active = [&](const char* file) -> std::string {
-        std::ifstream f(drm_dev / file);
-        for (std::string line; std::getline(f, line);) {
-            if (line.find('*') != std::string::npos) {
-                const auto colon = line.find(':');
-                std::string v = line.substr(colon + 1);
-                std::erase_if(v, [](unsigned char c) { return !std::isdigit(c); });
-                return v;
-            }
-        }
-        return "NA";
-    };
-    auto meminfo = [](const char* key) -> std::string {
-        std::ifstream f("/proc/meminfo");
-        for (std::string line; std::getline(f, line);) {
-            if (line.rfind(key, 0) == 0) {
-                return std::to_string(std::atol(line.c_str() + std::strlen(key)) / 1024);
-            }
-        }
-        return "NA";
-    };
-    fs::path cpu_temp, battery;
-    for (const auto& e : fs::directory_iterator("/sys/class/hwmon", ec)) {
-        if (ReadSysfsOneLine(e.path() / "name") == "k10temp") cpu_temp = e.path() / "temp1_input";
-    }
-    for (const auto& e : fs::directory_iterator("/sys/class/power_supply", ec)) {
-        if (e.path().filename().string().rfind("BAT", 0) == 0) battery = e.path();
-    }
-    out << "t_s,gpu_busy_pct,vram_used_MiB,gtt_used_MiB,gtt_total_MiB,temp_mC,power_uW,"
-           "limit_uW,gpu_hz,fclk_mhz,mclk_mhz,cpu_mC,ram_free_MB,swap_free_MB,battery_pct,battery\n";
-    const auto t0 = std::chrono::steady_clock::now();
-    while (!stop_flag.load(std::memory_order_relaxed)) {
-        const auto dt = std::chrono::duration_cast<std::chrono::seconds>(
-                            std::chrono::steady_clock::now() - t0)
-                            .count();
-        auto mib = [&](const fs::path& p) -> std::string {
-            const std::string raw = ReadSysfsOneLine(p);
-            if (raw == "NA") return "NA";
-            try {
-                std::ostringstream os;
-                os << std::fixed << std::setprecision(1) << (std::stod(raw) / 1048576.0);
-                return os.str();
-            } catch (...) { return "NA"; }
-        };
-        const std::string gbusy = drm_dev.empty() ? "NA" : ReadSysfsOneLine(drm_dev / "gpu_busy_percent");
-        const std::string vram = drm_dev.empty() ? "NA" : mib(drm_dev / "mem_info_vram_used");
-        const std::string gttu = drm_dev.empty() ? "NA" : mib(drm_dev / "mem_info_gtt_used");
-        const std::string gttt = drm_dev.empty() ? "NA" : mib(drm_dev / "mem_info_gtt_total");
-        const std::string temp = hwmon_dir.empty() ? "NA" : ReadSysfsOneLine(hwmon_dir / "temp1_input");
-        const std::string pwr = hwmon_dir.empty() ? "NA" : ReadSysfsOneLine(hwmon_dir / "power1_average");
-        out << dt << "," << gbusy << "," << vram << "," << gttu << "," << gttt << "," << temp << ","
-            << pwr << "," << ReadSysfsOneLine(hwmon_dir / "power1_cap") << ","
-            << ReadSysfsOneLine(hwmon_dir / "freq1_input") << "," << active("pp_dpm_fclk") << ","
-            << active("pp_dpm_mclk") << "," << ReadSysfsOneLine(cpu_temp) << ","
-            << meminfo("MemAvailable:") << "," << meminfo("SwapFree:") << ","
-            << ReadSysfsOneLine(battery / "capacity") << "," << ReadSysfsOneLine(battery / "status")
-            << "\n";
-        out.flush();
-        for (int i = 0; i < 10 && !stop_flag.load(std::memory_order_relaxed); ++i) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(100));
-        }
-    }
+    if (pid > 0) waitpid(pid, nullptr, 0);
 }
 #endif
 
@@ -910,6 +851,104 @@ inline std::string RunPythonToolWin(const fs::path& script, const fs::path& supp
     return output.empty() ? T(Text::ToolDone) : TranslateToolOutput(output);
 }
 #endif
+
+/// The updater (tools/ufc4_update.py) works on the folder of the package: launcher.exe's, or the AppImage's.
+struct UpdatePlace {
+    fs::path root, program; ///< empty in a build tree: nothing to update there
+};
+inline UpdatePlace ResolveUpdatePlace(const fs::path& exe_dir) {
+    std::error_code ec;
+#ifdef _WIN32
+    if (fs::is_regular_file(exe_dir / "data" / "release.json", ec)) return {exe_dir, "launcher.exe"};
+#else
+    (void)exe_dir;
+    if (const char* image = std::getenv("APPIMAGE"); image && *image && access(fs::path(image).parent_path().c_str(), W_OK) == 0)
+        return {fs::path(image).parent_path(), fs::path(image).filename()};
+#endif
+    (void)ec;
+    return {};
+}
+
+/// The last package put beside the program or in Downloads; the updater checks it.
+inline fs::path FindUpdatePackage(const UpdatePlace& place) {
+#ifdef _WIN32
+    const std::string prefix = "UFC4MONS-Windows";
+    const char* home = std::getenv("USERPROFILE");
+#else
+    const std::string prefix = "UFC4MONS-Linux";
+    const char* home = std::getenv("HOME");
+#endif
+    fs::path best;
+    fs::file_time_type best_time{};
+    for (const fs::path& dir : {place.root, home ? fs::path(home) / "Downloads" : fs::path()}) {
+        std::error_code ec;
+        if (dir.empty()) continue;
+        for (const auto& e : fs::directory_iterator(dir, fs::directory_options::skip_permission_denied, ec)) {
+            const std::string name = e.path().filename().string();
+            if (name.rfind(prefix, 0) != 0 || e.path().extension() != ".zip") continue;
+            if (const auto time = e.last_write_time(ec); !ec && (best.empty() || time > best_time)) best = e.path(), best_time = time;
+        }
+    }
+    return best;
+}
+
+/// Starts the updater on its own; it waits for this launcher to close, then opens the resulting one.
+inline bool StartUpdater(const fs::path& exe_dir, const UpdatePlace& place, const std::string& action, const fs::path& package = {}) {
+    const fs::path support = ResolveSupportRoot(exe_dir), script = support / "tools" / "ufc4_update.py";
+    std::error_code ec;
+    if (place.root.empty() || !fs::is_regular_file(script, ec)) return false;
+    std::vector<std::string> args{script.string(), action};
+    if (!package.empty()) args.push_back(package.string());
+    args.insert(args.end(), {place.root.string(), "--start", place.program.string()});
+#ifdef _WIN32
+    args.insert(args.begin(), ResolvePython(support));
+    args.insert(args.end(), {"--wait", std::to_string(GetCurrentProcessId())});
+    std::string cmd;
+    for (const auto& a : args) cmd += (cmd.empty() ? "" : " ") + QuoteArg(a);
+    STARTUPINFOA si{};
+    si.cb = sizeof(si);
+    PROCESS_INFORMATION pi{};
+    if (!CreateProcessA(nullptr, cmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, place.root.string().c_str(), &si, &pi))
+        return false;
+    CloseHandle(pi.hProcess);
+    CloseHandle(pi.hThread);
+    return true;
+#else
+    args.insert(args.begin(), {"python3", "-B"});
+    args.insert(args.end(), {"--appimage", place.program.string(), "--wait", std::to_string(getpid())});
+    std::vector<char*> argv;
+    for (auto& a : args) argv.push_back(a.data());
+    argv.push_back(nullptr);
+    const pid_t pid = fork();
+    if (pid == 0) {
+        if (fork() != 0) _exit(0);
+        setsid();
+        unsetenv("LD_LIBRARY_PATH"); // points into this AppImage, gone once it closes
+        if (chdir(place.root.c_str()) != 0) _exit(127);
+        execvp("python3", argv.data());
+        _exit(127);
+    }
+    if (pid > 0) waitpid(pid, nullptr, 0);
+    return pid > 0;
+#endif
+}
+
+/// What the updater has to say since the last start (once); `unfinished`: an installation was cut short.
+inline std::string TakeUpdateMessage(const UpdatePlace& place, bool& unfinished) {
+    unfinished = false;
+    if (place.root.empty()) return {};
+    const fs::path work = place.root / ".ufc4mons-update";
+    const auto read = [](const fs::path& p) {
+        std::ifstream f(p, std::ios::binary);
+        return std::string((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    };
+    unfinished = read(work / "journal.json").find("\"done\": false") != std::string::npos;
+    std::string text = read(work / "message.txt");
+    std::error_code ec;
+    fs::remove(work / "message.txt", ec);
+    while (!text.empty() && (text.back() == '\n' || text.back() == '\r')) text.pop_back();
+    return text;
+}
 
 /// What the prepared files were made from: written when all of them are there, so an interrupted preparation, an
 /// updated game or another folder of the same name prepares again.
@@ -1084,6 +1123,9 @@ inline LaunchResult LaunchRuntimeSync(const Config& cfg, const fs::path& runtime
 
     fs::path run_dir;
     if (cfg.measurement_mode) {
+#ifndef _WIN32
+        PackMeasurements(ResolveSupportRoot(runtime_bin.parent_path())); // a session cut short by the console
+#endif
         const auto now = std::time(nullptr);
         char stamp[32];
         std::strftime(stamp, sizeof(stamp), "%Y%m%d-%H%M%S", std::localtime(&now));
@@ -1151,10 +1193,10 @@ inline LaunchResult LaunchRuntimeSync(const Config& cfg, const fs::path& runtime
     }
     res.exit_code = static_cast<int>(code);
 #else
-    std::atomic<bool> stop_telem{false};
-    std::thread telem_thread;
+    SessionRecorder recorder;
     if (!run_dir.empty()) {
-        telem_thread = std::thread([&] { RunLinuxTelemetryLoop(run_dir / "telemetry.csv", stop_telem); });
+        std::ifstream version(ResolveSupportRoot(runtime_bin.parent_path()) / "VERSION");
+        std::ofstream(run_dir / "version.txt") << version.rdbuf();
     }
     pid_t pid = fork();
     if (pid == 0) {
@@ -1190,19 +1232,20 @@ inline LaunchResult LaunchRuntimeSync(const Config& cfg, const fs::path& runtime
         execv(rt.c_str(), argv);
         _exit(127);
     } else if (pid > 0) {
+        if (!run_dir.empty()) recorder.Start(run_dir, pid);
         int status = 0;
         waitpid(pid, &status, 0);
         res.exit_code = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
     } else {
         res.error = std::string(T(Text::StartFailed)) + " (fork).";
     }
-    if (telem_thread.joinable()) {
-        stop_telem.store(true, std::memory_order_relaxed);
-        telem_thread.join();
-    }
+    recorder.Stop();
 #endif
     if (!run_dir.empty()) {
         WriteFrameSummaryJson(run_dir / "frames.csv", run_dir / "summary.json");
+#ifndef _WIN32
+        PackMeasurements(ResolveSupportRoot(runtime_bin.parent_path()));
+#endif
     }
     return res;
 }

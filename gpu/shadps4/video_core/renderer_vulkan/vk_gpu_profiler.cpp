@@ -12,12 +12,13 @@ namespace Vulkan {
 
 void GpuProfiler::Init(const Instance& instance, Scheduler& scheduler) {
     const char* env = std::getenv("BB_GPU_PROFILE");
-    if (!env || env[0] < '1' || env[0] > '3' || instance_ptr) {
+    if (!env || env[0] < '1' || env[0] > '4' || instance_ptr) {
         return;
     }
     per_shader = env[0] == '2';
     instance_ptr = new GpuProfiler(instance, scheduler);
-    instance_ptr->rotate = env[0] == '3';
+    instance_ptr->rotate = env[0] >= '3';
+    instance_ptr->rest = std::chrono::seconds(env[0] == '4' ? 55 : 5);
     instance_ptr->paused = instance_ptr->rotate;
 }
 
@@ -142,7 +143,7 @@ void GpuProfiler::Collect(u32 which) {
 
 void GpuProfiler::Print() {
     const auto now = std::chrono::steady_clock::now();
-    if (now - window < std::chrono::seconds(5) || (frames == 0 && !paused)) {
+    if (now - window < (paused ? rest : std::chrono::seconds(5)) || (frames == 0 && !paused)) {
         return;
     }
     window = now;
@@ -171,11 +172,11 @@ void GpuProfiler::Print() {
 }
 
 void GpuProfiler::NextPhase() {
-    // off -> passes -> shaders -> off
+    // off -> passes -> shaders -> off (BB_GPU_PROFILE=4: off -> passes -> off)
     if (paused) {
         paused = false;
         per_shader = false;
-    } else if (!per_shader) {
+    } else if (!per_shader && rest == std::chrono::seconds(5)) {
         per_shader = true;
     } else {
         paused = true;

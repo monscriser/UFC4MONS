@@ -225,6 +225,11 @@ inline const LanguageInfo& ResolveLanguage(int language) {
     X(GameFolderDesc, "Abre o seletor interno de pastas operável por controle, touch ou mouse.", "Opens the built-in folder browser, for controller, touch or mouse.", "Abre el selector interno de carpetas, para mando, pantalla táctil o ratón.") \
     X(AddToSteam, "Adicionar à Steam (com capas UFC 4)", "Add to Steam (with UFC 4 cover art)", "Añadir a Steam (con portadas de UFC 4)") \
     X(Run, "Executar", "Run", "Ejecutar") \
+    X(UpdateRow, "Atualizar o UFC4MONS", "Update UFC4MONS", "Actualizar UFC4MONS") \
+    X(UpdateNone, "Nenhum pacote encontrado", "No package found", "Ningún paquete encontrado") \
+    X(UpdateDesc, "Instala o pacote UFC4MONS (.zip) que estiver ao lado do launcher ou em Downloads. Saves, troféus e ajustes não mudam.", "Installs the UFC4MONS package (.zip) found beside the launcher or in Downloads. Saves, trophies and settings stay as they are.", "Instala el paquete UFC4MONS (.zip) que esté junto al launcher o en Descargas. Partidas, trofeos y ajustes no cambian.") \
+    X(RollbackRow, "Voltar à versão anterior", "Go back to the previous version", "Volver a la versión anterior") \
+    X(RollbackDesc, "Desfaz a última atualização do UFC4MONS.", "Undoes the last UFC4MONS update.", "Deshace la última actualización de UFC4MONS.") \
     X(AddToSteamDesc, "Cria um atalho não Steam em shortcuts.vdf (com backup .bak) e instala as capas.", "Creates a non-Steam shortcut in shortcuts.vdf (with a .bak backup) and installs the cover art.", "Crea un acceso directo ajeno a Steam en shortcuts.vdf (con copia .bak) e instala las portadas.") \
     X(PlayerName, "Nome do jogador", "Player name", "Nombre del jugador") \
     X(PlayerNameDesc, "Aparece no menu do jogo no lugar de Player 1. Até 16 letras.", "Shown in the game's menu instead of Player 1. Up to 16 letters.", "Aparece en el menú del juego en lugar de Player 1. Hasta 16 letras.") \

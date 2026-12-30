@@ -9,12 +9,18 @@
 # Stages: --deps, --build, --package; none: the three.
 set -euo pipefail
 cd -- "$(dirname -- "$0")/.."
-out=$PWD/out/linux prefix=$PWD/out/linux/prefix sources=$PWD/out/windows/deps/src
+out=$PWD/out/linux sources=$PWD/out/windows/deps/src
+# Sources on a Windows disk (WSL): thousands of small files there take minutes, so the libraries and
+# the objects are built in memory; only the results are kept in out/linux.
+work=${BB_LINUX_BUILD:-$out}
+[[ -z ${BB_LINUX_BUILD:-} && $PWD == /mnt/* ]] && work=/dev/shm/ufc4mons
+prefix=$work/prefix builds=$work/deps
 stage=${1:-all} jobs=${BB_JOBS:-$(nproc)}
+renice -n 10 $$ > /dev/null # the computer stays usable meanwhile
 if [[ -z ${CC:-} ]] && command -v gcc-14 >/dev/null; then export CC=gcc-14 CXX=g++-14; fi
 export CC=${CC:-gcc} CXX=${CXX:-g++}
 export PKG_CONFIG_PATH=$prefix/lib/pkgconfig CMAKE_PREFIX_PATH=$prefix
-mkdir -p "$prefix/lib/pkgconfig" "$out/deps"
+mkdir -p "$prefix/lib/pkgconfig" "$out/deps" "$builds"
 
 quiet() { # LOG command...: the end of the log only when it fails
     local log=$1; shift
@@ -23,10 +29,10 @@ quiet() { # LOG command...: the end of the log only when it fails
 dep() { # NAME FOLDER MARKER options...
     local name=$1 folder=$2 marker=$3; shift 3
     [[ -e $prefix/$marker ]] && return
-    quiet "$out/deps/$name.configure.log" cmake -S "$sources/$folder" -B "$out/deps/$name" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+    quiet "$out/deps/$name.configure.log" cmake -S "$sources/$folder" -B "$builds/build-$name" -G Ninja -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_INSTALL_PREFIX="$prefix" -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DBUILD_SHARED_LIBS=OFF -DBUILD_TESTING=OFF "$@"
-    quiet "$out/deps/$name.build.log" cmake --build "$out/deps/$name" --parallel "$jobs"
-    quiet "$out/deps/$name.install.log" cmake --install "$out/deps/$name"
+    quiet "$out/deps/$name.build.log" cmake --build "$builds/build-$name" --parallel "$jobs"
+    quiet "$out/deps/$name.install.log" cmake --install "$builds/build-$name"
     [[ -e $prefix/$marker ]] || { echo "deps: $name installed nothing at $marker" >&2; exit 1; }
     echo "deps: $name"
 }
@@ -44,15 +50,19 @@ if [[ $stage == all || $stage == --deps ]]; then
     dep magic_enum magic_enum include/magic_enum/magic_enum.hpp -DMAGIC_ENUM_OPT_BUILD_EXAMPLES=OFF -DMAGIC_ENUM_OPT_BUILD_TESTS=OFF -DMAGIC_ENUM_OPT_INSTALL=ON
     dep xbyak xbyak include/xbyak/xbyak.h
     dep robin-map robin-map share/cmake/tsl-robin-map/tsl-robin-mapConfig.cmake
-    dep boost "$(basename "$(ls -d "$sources"/boost-*/ | head -1)")" include/boost/version.hpp \
-        '-DBOOST_INCLUDE_LIBRARIES=container;icl;intrusive;pool;preprocessor;asio' -DBOOST_ENABLE_CMAKE=ON -DBOOST_INSTALL_LAYOUT=system -DBOOST_SKIP_INSTALL_RULES=OFF
+    if [[ ! -e $prefix/include/boost/version.hpp ]]; then # its archive: 15,000 headers in one read
+        archive=$(ls out/windows/downloads/boost-*-cmake.tar.xz)
+        tar -C "$builds" -xJf "$archive"
+        sources=$builds dep boost "$(basename "$archive" -cmake.tar.xz)" include/boost/version.hpp \
+            '-DBOOST_INCLUDE_LIBRARIES=container;icl;intrusive;pool;preprocessor;asio' -DBOOST_ENABLE_CMAKE=ON -DBOOST_INSTALL_LAYOUT=system -DBOOST_SKIP_INSTALL_RULES=OFF
+    fi
 fi
 
 if [[ $stage == all || $stage == --build ]]; then
     march=${BB_MARCH-x86-64-v3}
-    quiet "$out/configure.log" cmake -S gpu -B "$out/gpu" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBB_PGO="${BB_PGO:-off}" -DBB_PGO_DIR="$PWD/pgo" \
-        -DBB_LTO="${BB_LTO:-ON}" -DBB_MARCH="$march" -DVulkan_INCLUDE_DIR="$prefix/include"
-    quiet "$out/build.log" ninja -C "$out/gpu" -j "$jobs" bbgpu ufc4mons-launcher
+    quiet "$out/configure.log" cmake -S gpu -B "$work/gpu" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBB_PGO="${BB_PGO:-off}" -DBB_PGO_DIR="$PWD/pgo" \
+        -DBB_LTO="${BB_LTO:-ON}" -DBB_MARCH="$march" -DVulkan_INCLUDE_DIR="$prefix/include" -DCMAKE_SHARED_LINKER_FLAGS="-L$prefix/lib"
+    quiet "$out/build.log" ninja -C "$work/gpu" -j "$jobs" bbgpu ufc4mons-launcher
     mkdir -p "$out/atrac9"
     if [[ ! -f $out/libatrac9.a ]]; then
         for f in third_party/LibAtrac9/C/src/*.c; do "$CC" -std=c99 -O2 -w -c "$f" -o "$out/atrac9/$(basename "${f%.c}").o" & done; wait
@@ -60,8 +70,9 @@ if [[ $stage == all || $stage == --build ]]; then
     fi
     # shellcheck disable=SC2046
     quiet "$out/game.log" "$CC" -std=c11 -O2 ${march:+-march=$march} -g -Wall -Wextra -Werror -pthread -no-pie -I. -Isrc $(pkg-config --cflags vulkan sdl3) \
-        src/probe.c src/runtime*.c src/platform/platform_posix.c src/vulkan_smoke.c "$out/libatrac9.a" -L"$out/gpu" -lbbgpu -Wl,-rpath,'$ORIGIN/gpu:$ORIGIN/../lib' -rdynamic \
+        src/probe.c src/runtime*.c src/platform/platform_posix.c src/vulkan_smoke.c "$out/libatrac9.a" -L"$work/gpu" -lbbgpu -Wl,-rpath,'$ORIGIN/gpu:$ORIGIN/../lib' -rdynamic \
         -L"$prefix/lib" -lZydis -lZycore $(pkg-config --libs vulkan sdl3) -lm -o "$out/sacredfire-game"
+    if [[ $work != "$out" ]]; then mkdir -p "$out/gpu"; cp "$work"/gpu/{libbbgpu.so,ufc4mons-launcher} "$out/gpu/"; cp -L "$prefix/lib/libSDL3.so.0" "$out/"; fi
     echo "build: $out/sacredfire-game, gpu/libbbgpu.so, gpu/ufc4mons-launcher ($("$CXX" -dumpfullversion), ${march:-x86-64})"
 fi
 
@@ -81,8 +92,10 @@ P
     rm -rf "$app"; mkdir -p "$app/usr/bin/gpu" "$app/usr/lib" "$data/scripts" "$data/tools" "$data/share"
     install -m755 "$out/sacredfire-game" "$out/gpu/ufc4mons-launcher" "$app/usr/bin/"
     install -m755 "$out/gpu/libbbgpu.so" "$app/usr/bin/gpu/"
+    # The programs with their symbols stay here: a player's samples.bin and crash traces only have offsets.
+    symbols=$out/symbols/$(git rev-parse --short HEAD); mkdir -p "$symbols"; cp "$app"/usr/bin/{sacredfire-game,gpu/libbbgpu.so} "$symbols/"
     strip --strip-debug "$app"/usr/bin/{sacredfire-game,ufc4mons-launcher,gpu/libbbgpu.so}
-    cp -L "$prefix/lib/libSDL3.so.0" "$app/usr/lib/"
+    cp -L "$([[ -e $out/libSDL3.so.0 ]] && echo "$out" || echo "$prefix/lib")/libSDL3.so.0" "$app/usr/lib/"
     # The launcher's data: the same files as the Windows package's.
     python3 tools/package_ufc4mons_windows.py --data "$data"
     find "$app" -name '__pycache__' -prune -exec rm -rf {} +
@@ -97,11 +110,13 @@ R
     chmod 755 "$app/AppRun"
     printf '[Desktop Entry]\nType=Application\nName=UFC4MONS\nComment=EA SPORTS UFC 4 Native Linux Runtime & Launcher\nExec=ufc4mons-launcher\nIcon=ufc4mons\nCategories=Game;\nTerminal=false\n' > "$app/UFC4MONS.desktop"
     git rev-parse --short HEAD > "$data/VERSION"
+    printf '{"name": "UFC4MONS", "platform": "linux", "build": %s, "files": {}}\n' "$(git rev-list --count HEAD)" > "$data/release.json"
     # Nothing of the game, of a save or of this computer goes in.
     if find "$app" -iname '*.pkg' -o -iname '*.fself' -o -iname 'eboot*' -o -iname '*.prx' -o -iname 'param.sfo' -o -iname '*.elf' | grep -q .; then echo 'package: game files in the package' >&2; exit 1; fi
     rm -f "$out/data.squashfs"
     quiet "$out/squashfs.log" mksquashfs "$app" "$out/data.squashfs" -root-owned -noappend -comp zstd -Xcompression-level 19 -mkfs-time 0
     cat "$runtime" "$out/data.squashfs" > "$out/UFC4MONS.AppImage"; chmod 755 "$out/UFC4MONS.AppImage"; rm "$out/data.squashfs"
+    python3 tools/package_ufc4mons_windows.py --linux-zip "$out/UFC4MONS.AppImage" # to update an installed one
     (cd "$out" && sha256sum UFC4MONS.AppImage | tee UFC4MONS.AppImage.sha256)
     ls -lh "$out/UFC4MONS.AppImage"
 fi

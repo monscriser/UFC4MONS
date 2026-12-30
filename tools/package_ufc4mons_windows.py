@@ -15,6 +15,7 @@ import argparse
 import ctypes
 from ctypes import wintypes
 import hashlib
+import json
 from pathlib import Path
 import shutil
 import subprocess
@@ -25,7 +26,7 @@ WIN = ROOT / 'out/windows'
 ASSEMBLY = ('<assemblyIdentity type="win32" name="data" version="1.0.0.0" processorArchitecture="amd64"/>')
 SCRIPTS = ('content_profile.py', 'game_check.py', 'link_libc.py', 'link_modules.py', 'prepare.py', 'patches.py',
            'mods.py', 'ufc4_profiles.json')
-TOOLS = ('gen_import_names.py', 'ufc4_career_cheats.py')
+TOOLS = ('ally_medicao.py', 'gen_import_names.py', 'ufc4_career_cheats.py', 'ufc4_update.py')
 FORBIDDEN = ('eboot.bin', '*.prx', '*.sprx', '*.pkg', '*.sav', 'boot*.bin', '*.spv', 'param.sfo')
 
 
@@ -48,6 +49,13 @@ def set_manifest(exe, text):
 def sha256(path):
     with open(path, 'rb') as f:
         return hashlib.file_digest(f, 'sha256').hexdigest()
+
+
+def release(platform, files):
+    """What the updater reads (tools/ufc4_update.py): `files` is {installed name: path}."""
+    git = lambda *a: subprocess.run(['git', *a], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
+    return json.dumps({'name': 'UFC4MONS', 'platform': platform, 'build': int(git('rev-list', '--count', 'HEAD')),
+                       'revision': git('rev-parse', '--short', 'HEAD'), 'files': {n: sha256(p) for n, p in sorted(files.items())}}, indent=1)
 
 
 def shared_data(data):
@@ -89,10 +97,16 @@ def main():
     ap.add_argument('--out', type=Path, default=ROOT / 'dist/UFC4MONS')
     ap.add_argument('--strip', action='store_true', help='drop debug information (through WSL)')
     ap.add_argument('--zip', action='store_true')
+    ap.add_argument('--linux-zip', type=Path, help='only the update package of this AppImage, beside it')
     ap.add_argument('--data', type=Path, help='only the shared files, into this folder (scripts/build-appimage-ufc4mons.sh)')
     a = ap.parse_args()
     if a.data:
         return shared_data(a.data.resolve())
+    if a.linux_zip:
+        with zipfile.ZipFile(a.linux_zip.with_name('UFC4MONS-Linux.zip'), 'w') as z:  # already compressed inside
+            z.writestr('release.json', release('linux', {'UFC4MONS.AppImage': a.linux_zip}))
+            z.write(a.linux_zip, 'UFC4MONS.AppImage')
+        return
     out, data = a.out.resolve(), a.out.resolve() / 'data'
     if out.exists():
         if not (out / 'launcher.exe').is_file() or not (data / 'data.manifest').is_file():
@@ -140,6 +154,7 @@ def main():
             raise SystemExit(f'{found[0]} must not be packed')
     if {p.name for p in out.iterdir()} != {'launcher.exe', 'ufc4.exe', 'data'}:
         raise SystemExit('unexpected files beside the programs')
+    (data / 'release.json').write_text(release('windows', {p.relative_to(out).as_posix(): p for p in out.rglob('*') if p.is_file()}), encoding='utf-8')
     if a.zip:
         archive = out.with_name(out.name + '-Windows.zip')
         with zipfile.ZipFile(archive, 'w', zipfile.ZIP_DEFLATED) as z:

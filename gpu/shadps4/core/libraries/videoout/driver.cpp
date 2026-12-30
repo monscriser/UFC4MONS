@@ -518,7 +518,11 @@ void VideoOutDriver::Flip(const Request& req) {
             return file;
         }();
         if (frame_log) {
-            static const auto log_start = now;
+            static const auto log_start = [now] {
+                std::printf("Frame log: t_s 0 at monotonic %.6f\n",
+                            std::chrono::duration<double>(now.time_since_epoch()).count());
+                return now;
+            }();
             static u64 log_twf, log_tick, log_present, log_compiles, log_rf, log_preupload;
             static u64 log_alloc, log_free, log_idle, log_queue;
             const u64 tick = BbStats::tick_wait_ns.load(), present = BbStats::present_wait_ns.load();

@@ -1105,6 +1105,12 @@ int main(int argc, char** argv) {
     int selected_row[static_cast<int>(Tab::Count)] = {};
     InAppFolderBrowser browser;
     std::string status_msg = play_error;
+    const UpdatePlace update_place = ResolveUpdatePlace(exe_dir);
+    if (shots_dir.empty()) {
+        bool unfinished = false;
+        if (const std::string said = TakeUpdateMessage(update_place, unfinished); !said.empty() && status_msg.empty()) status_msg = said;
+        if (unfinished && StartUpdater(exe_dir, update_place, "recover")) return 0; // comes back when undone
+    }
     SaveEditor editor;
     bool nav_reload = false;
     std::function<void()> busy; // takes a second or more: runs once its message is on the screen
@@ -1686,6 +1692,30 @@ int main(int argc, char** argv) {
                         status_msg = steam::AddToSteamLinux(exe_dir, WritableBaseDir());
                     }
                 });
+                if (!update_place.root.empty()) {
+                    static fs::path package;
+                    static Uint64 looked = 0;
+                    if (looked == 0 || SDL_GetTicks() - looked > 3000) {
+                        looked = std::max<Uint64>(SDL_GetTicks(), 1);
+                        package = FindUpdatePackage(update_place);
+                    }
+                    rows.push_back({
+                        T(Text::UpdateRow),
+                        package.empty() ? T(Text::UpdateNone) : package.filename().string(),
+                        T(Text::UpdateDesc),
+                        false, [&](int) {
+                            if (!package.empty() && StartUpdater(exe_dir, update_place, "install", package)) running = false;
+                        }
+                    });
+                    if (std::error_code ec; fs::is_directory(update_place.root / ".ufc4mons-update" / "old", ec)) {
+                        rows.push_back({
+                            T(Text::RollbackRow),
+                            T(Text::Run),
+                            T(Text::RollbackDesc),
+                            false, [&](int) { if (StartUpdater(exe_dir, update_place, "rollback")) running = false; }
+                        });
+                    }
+                }
                 rows.push_back({
                     T(Text::LanguageRow),
                     LanguageOptionName(cfg.language),

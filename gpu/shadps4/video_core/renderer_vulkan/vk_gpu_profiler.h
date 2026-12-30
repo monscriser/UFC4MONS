@@ -7,6 +7,7 @@
 // their own: compare shaders with each other, not with the totals of mode 1.
 // BB_GPU_PROFILE=3 takes turns, 5 s each: no timestamps (the real frame rate), passes, shaders. One
 // run has it all (tools/measure_all.py); "GPU profile: phase" lines say which frames are which.
+// BB_GPU_PROFILE=4: passes for 5 s of every minute (a played session: the launcher's recordings).
 
 #pragma once
 
@@ -75,6 +76,7 @@ private:
     static inline bool per_shader = false;
     bool rotate = false;
     bool paused = false;
+    std::chrono::seconds rest{5}; ///< how long a turn without timestamps lasts
     u32 stale = 0; ///< frames of the previous phase still to be read
 
     vk::Device device;
