@@ -6,7 +6,8 @@
 set -euo pipefail
 cd -- "$(dirname -- "$0")/.."
 src=$PWD pgo=$(realpath "$1") dest=$(realpath "${2:-dist}") name=UFC4MONS_kit_Ally
-[[ -z $(git status --porcelain --untracked-files=no) ]] || { echo 'commit the changes first' >&2; exit 1; }
+# autocrlf: the tree checked out on Windows, read from WSL, is not a change.
+[[ -z $(git -c core.autocrlf=true status --porcelain --untracked-files=no 2>/dev/null) ]] || { echo 'commit the changes first' >&2; exit 1; }
 tmp=$(mktemp -d); trap 'rm -rf -- "${tmp:?}"' EXIT
 kit=$tmp/$name; mkdir -p "$kit/source"
 # The version number is the count of commits: the history goes too (see make_kit.sh on .git/shallow).
@@ -24,7 +25,7 @@ cp out/windows/downloads/boost-*-cmake.tar.xz "$kit/source/out/windows/downloads
 cp out/linux/appimage-runtime "$kit/source/out/linux/"
 for f in share/aerolib.inl launcher/ufc4mons/assets/fight.png; do [[ -f $f ]] && cp "$f" "$kit/source/$f"; done
 tar -C "$kit" -xzf "$pgo"
-cp packaging/linux/COMPILAR.sh "$kit/"
+cp "$kit/source/packaging/linux/COMPILAR.sh" "$kit/"
 bad=$(find "$kit" -type f | grep -iE '/eboot|CAREERSAVE|/savedata/|\.pkg$|\.s?prx$|boot-linked|/\.env$|\.toc$|\.cas$|\.gnf$' || true)
 [[ -z $bad ]] || { echo "forbidden files: $bad" >&2; exit 1; }
 mkdir -p "$dest"
