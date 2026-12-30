@@ -1,6 +1,18 @@
 # STATUS — diário de execução
 
-**Medições do Ally na build 123 e pedidos novos — 30/12/2026, tarde (LER PRIMEIRO)**
+## Build 126 e página do GitHub, 30/12/2026, 17h30 (LER PRIMEIRO)
+
+- **Build 126 (`5f14d05`)** gerada e conferida. AppImage com medição ligada: SHA-256 `6eb6972e250ab94592f2730d0231c1de82e92e1cc0dfcf8d034ab0243dce594d`. Windows: `cbb8224c0c4b168d29f4fa7ddc641330928f44ce4fef1f56a2c674c256510a3d`.
+- Menu do jogo: página **Cheats** (pontos, dinheiro, liberar lutadores, pular abertura do jogo, pular entrada dos lutadores, restaurar save). No launcher a aba do editor de save virou **Cheats** e reúne as mesmas opções. RecompLauncher: grupo Cheats.
+- Pular abertura do jogo (`skip_intro`) e entrada dos lutadores (`skip_entrance`) são opções separadas, desligadas por padrão.
+- QA `menu-26`: 30 opções, 0 problemas; save alterado para 8000/400000 e restaurado para 7374/223700. `menu-24` falhou por tecla perdida com o PC ocupado; repetido livre (`menu-25`) deu 0 problemas.
+- AppImage: capas da Steam, 681 receitas, vídeo curto, menu novo e caixa de registros conferidos; nenhum arquivo do jogo dentro. O jogo não foi executado dentro do AppImage (regra do WSL).
+- **Não verificado:** entrada dos lutadores pulada em luta da Carreira; aviso de treino online depois de um treino real; ganho da build 126 no Ally (não há mudança de desempenho nova além da lista de shaders).
+- Página: `E:\PROJETOS ANTIGOS\UFC4\site-UFC4MONS` (site em 3 idiomas, 3 READMEs, avisos de terceiros, `plano.md`, `fontes.txt`; gerar com `tools/build_site.py` e `tools/build_readme.py`). **Nada publicado**: o repositório monscriser/UFC4MONS ainda não existe e o `gh` está na conta hdtext.
+- **Próxima ação única:** OK do usuário para publicar a página, e o teste dele no Ally com a build 126.
+- Reversão: `git revert 5f14d05`.
+
+**Medições do Ally na build 123 e pedidos novos — 30/12/2026, tarde**
 - **Lista de prioridades (refeita a pedido do usuário, uma a uma):** menu com valores reais do save; botão de restaurar o save; cada aba só com o que é dela; voltar sem recarregar; shaders do Ally na lista; memória compartilhada; esperas e ritmo; referências novas; pular introdução; aviso online depois do treino; pacote do Ally.
 - **Ally, build 123, 20 W (`20261230-154847`) e 25 W (`20261230-150417`; o rótulo diz 20 W, o consumo medido foi 24,7) contra a build 116 a 20 W.** FPS por desenhos na cena:
   - 500 a 749: 69,4 (116) / 73,9 (123, 20 W) / 83,5 (25 W). 750 a 999: 66,5 / 68,4 / 73,1. 1000 a 1249: 62,8 / 66,6 / 71,2. 1250 a 1499: 58,4 / 64,1 / 65,6. Partidas jogadas, não a mesma luta: a diferença por faixa serve de indicação.
@@ -156,18 +168,6 @@
 - Observação: o `STATUS.md` desta árvore e o `E:\PROJETOS ANTIGOS\UFC4\STATUS.md` (referenciado pelo `AGENTS.md`) divergiram; consolidá-los é uma pendência a decidir com o usuário.
 
 **Retomada — desbloqueio embutido de elenco/Carreira — 29/12/2026 (LER PRIMEIRO)**
-
-## Build 126 e página do GitHub, 30/12/2026, 17h30 (LER PRIMEIRO)
-
-- **Build 126 (`5f14d05`)** gerada e conferida. AppImage com medição ligada: SHA-256 `6eb6972e250ab94592f2730d0231c1de82e92e1cc0dfcf8d034ab0243dce594d`. Windows: `cbb8224c0c4b168d29f4fa7ddc641330928f44ce4fef1f56a2c674c256510a3d`.
-- Menu do jogo: página **Cheats** (pontos, dinheiro, liberar lutadores, pular abertura do jogo, pular entrada dos lutadores, restaurar save). No launcher a aba do editor de save virou **Cheats** e reúne as mesmas opções. RecompLauncher: grupo Cheats.
-- Pular abertura do jogo (`skip_intro`) e entrada dos lutadores (`skip_entrance`) são opções separadas, desligadas por padrão.
-- QA `menu-26`: 30 opções, 0 problemas; save alterado para 8000/400000 e restaurado para 7374/223700. `menu-24` falhou por tecla perdida com o PC ocupado; repetido livre (`menu-25`) deu 0 problemas.
-- AppImage: capas da Steam, 681 receitas, vídeo curto, menu novo e caixa de registros conferidos; nenhum arquivo do jogo dentro. O jogo não foi executado dentro do AppImage (regra do WSL).
-- **Não verificado:** entrada dos lutadores pulada em luta da Carreira; aviso de treino online depois de um treino real; ganho da build 126 no Ally (não há mudança de desempenho nova além da lista de shaders).
-- Página: `E:\PROJETOS ANTIGOS\UFC4\site-UFC4MONS` (site em 3 idiomas, 3 READMEs, avisos de terceiros, `plano.md`, `fontes.txt`; gerar com `tools/build_site.py` e `tools/build_readme.py`). **Nada publicado**: o repositório monscriser/UFC4MONS ainda não existe e o `gh` está na conta hdtext.
-- **Próxima ação única:** OK do usuário para publicar a página, e o teste dele no Ally com a build 126.
-- Reversão: `git revert 5f14d05`.
 
 ## Pasta de trabalho
 - Esta é a árvore de trabalho principal: `C:\Users\Monscriser\Downloads\UFC4MONS` (branch `ufc4mons/auditoria`, base `bd210ba`).
