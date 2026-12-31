@@ -504,7 +504,11 @@ void TextureCache::ProcessDownloadImages() {
                 continue;
             }
             // Copies the copy threads still make from these pages end before they are guarded.
-            scheduler.WaitHostCopiesFor(image.info.guest_address, size);
+            // Whole guest pages: that is what the guard covers.
+            constexpr u64 GuestPage = 16_KB;
+            const u64 page = image.info.guest_address & ~(GuestPage - 1);
+            scheduler.WaitHostCopiesFor(
+                page, ((image.info.guest_address + size + GuestPage - 1) & ~(GuestPage - 1)) - page);
             RecordDeferredDownload(image_id, size, recorded);
             recorded_bytes += size;
         }

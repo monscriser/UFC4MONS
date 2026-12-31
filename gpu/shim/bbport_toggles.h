@@ -191,7 +191,8 @@ inline std::atomic<std::uint64_t> reduced_draws{0}, scene_draws{0};
 /// Wall time spent blocked in the scheduler (ns): waiting for the recording thread to drain,
 /// for host copies before a submission or fence, and for GPU ticks.
 inline std::atomic<std::uint64_t> sync_recording_ns{0}, host_copies_wait_ns{0}, tick_wait_ns{0},
-    copy_threads_wait_ns{0}, host_copy_waits{0}, host_copy_waits_skipped{0};
+    copy_threads_wait_ns{0}, host_copy_waits{0}, host_copy_waits_skipped{0},
+    host_copy_waits_exact{0}; ///< found by the table, not by the bytes or already copied
 /// Wall time the frame preparation waited for the GPU to finish an earlier frame (BB_FRAMES_AHEAD):
 /// how GPU-bound the frames are (BB_FRAME_LOG).
 inline std::atomic<std::uint64_t> present_wait_ns{0};
