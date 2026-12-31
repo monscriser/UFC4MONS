@@ -1315,7 +1315,9 @@ inline LaunchResult LaunchRuntimeSync(const Config& cfg, const fs::path& runtime
 
     fs::path run_dir;
 #ifndef _WIN32
-    PackMeasurements(ResolveSupportRoot(runtime_bin.parent_path())); // a session cut short by the console
+    // A session cut short by the console. Not beside a new recording, which it could take for an old one and
+    // remove: the packer that waits for this game's end does the old ones too.
+    if (!cfg.measurement_mode || only_shaders) PackMeasurements(ResolveSupportRoot(runtime_bin.parent_path()));
 #endif
     if (cfg.measurement_mode && !only_shaders) {
         const auto now = std::time(nullptr);
