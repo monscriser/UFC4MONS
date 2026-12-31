@@ -138,7 +138,7 @@
 
 ### Shaders e travadas
 
-- Lista própria de 699 shaders, coletada jogando. Ela só traz identificações, sem código do jogo: cada máquina monta os seus.
+- Lista própria de 707 shaders, coletada jogando. Ela só traz identificações, sem código do jogo: cada máquina monta os seus.
 - Travada ao entrar na primeira luta, no PC e sem cache: de 1.534 a 1.638 ms para 64 a 191 ms.
 - Shaders novos são traduzidos antes da hora em várias threads, e a primeira abertura mostra o progresso.
 - **Preparar shaders** no launcher lê os arquivos do jogo sem executá-lo, com barra de progresso, e pode ser interrompido.

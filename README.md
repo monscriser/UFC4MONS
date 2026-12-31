@@ -138,7 +138,7 @@
 
 ### Shaders and stutter
 
-- A list of 699 shaders, collected by playing. It only holds identifiers, with no game code: each machine builds its own.
+- A list of 707 shaders, collected by playing. It only holds identifiers, with no game code: each machine builds its own.
 - Freeze when entering the first fight, on the PC with an empty cache: from 1,534 to 1,638 ms down to 64 to 191 ms.
 - New shaders are translated ahead on several threads, and the first start shows the progress.
 - **Prepare shaders** in the launcher reads the game files without running the game, with a progress bar, and can be stopped.

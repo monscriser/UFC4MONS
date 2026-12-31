@@ -138,7 +138,7 @@
 
 ### Shaders y parones
 
-- Una lista propia de 699 shaders, recogida jugando. Solo lleva identificadores, sin código del juego: cada máquina monta los suyos.
+- Una lista propia de 707 shaders, recogida jugando. Solo lleva identificadores, sin código del juego: cada máquina monta los suyos.
 - Parón al entrar en la primera pelea, en el PC y sin caché: de 1.534 a 1.638 ms a entre 64 y 191 ms.
 - Los shaders nuevos se traducen por adelantado en varios hilos, y el primer inicio muestra el progreso.
 - **Preparar shaders** en el launcher lee los archivos del juego sin ejecutarlo, con barra de progreso, y se puede detener.
