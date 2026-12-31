@@ -36,3 +36,6 @@ logs/
 /out/
 /dist/
 __pycache__/
+
+# The development diary stays on the computer of who writes it.
+/STATUS.md

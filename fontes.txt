@@ -8,7 +8,7 @@ Barlow, Jeremy Tribby, SIL Open Font License 1.1 (assets/fonts/OFL-Barlow.txt). 
 
 NÚMEROS
 ROG Ally: registros do dono, build 163 (20 W, 1080p e 720p, 31/12/2026) e, na tabela por cena, builds 116 e 123 (20 W, 30/12/2026).
-PC: séries no Windows 11, Ryzen 7 5700X, RTX 5060 Ti; o detalhe está no STATUS.md do projeto.
+PC: séries no Windows 11, Ryzen 7 5700X, RTX 5060 Ti.
 
 ESTRUTURA
 https://github.com/monscriser/UFC3MONS (página e README do mesmo autor).
