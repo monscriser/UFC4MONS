@@ -1,5 +1,15 @@
 # STATUS — diário de execução
 
+## Medição do Ally, build 155, 20 W (31/12/2026, 01h40)
+
+- **Arquivos:** `Downloads/ufc/UFC4MONS-medicao-20261231-010635.zip` (1080p, 563 s) e `-012150.zip` (cena 720p, tela 1080p, 406 s), as mesmas resoluções do teste da 139. Uma sessão por condição, lutas diferentes: tendência, não prova. Os ZIPs saíram completos em Downloads.
+- **1080p:** 68,4 -> 70,6 FPS; 1% piores 34,0 -> 40,6; pior quadro 680 -> 163 ms. Mesmo peso de cena: +1,4% de FPS. GPU em 98,9%: é ela o limite. O ganho do 1% vem sobretudo de não compilar shaders no jogo (os 6 piores quadros da 139 eram isso; agora 1 dos 6); no meio das lutas o 1% fica parecido, em torno de 50.
+- **720p:** 93,1 -> 91,0 FPS; 1% 49,4 -> 48,5; pior 220 -> 251 ms (shader). Sem ganho; -3,5% em cena de mesmo número de desenhos, mas com 15% mais dados por quadro. GPU em 92%.
+- **Causa provável de parte disso (achada no perfil):** a correção 1 cortou a espera, mas a procura linear nas anotações (`Scheduler::WaitHostCopiesFor`, laço `seq`) virou a função própria mais pesada da `bb:DrawRec`: 8,7% em 720p (~0,7 ms por quadro) e 6,9% em 1080p. O tempo de sistema dessa thread caiu de 2,4 para 1,0 ms por quadro; o de programa subiu de 6,4 para 7,4.
+- **Próxima correção:** achar as anotações por faixa de endereço (como a tabela de 64 KiB) em vez de percorrer todas; medir no PC com `qa/abblk.py` e contar os passos por chamada. Não implementada.
+- **Site:** números não trocados. A próxima build muda o 720p (essa correção e a resolução única), então o teste final é com ela.
+- **A fazer junto:** ver se as `recipes.bin` das duas sessões trazem shaders fora da lista (houve 4 travadas por shader em cada uma).
+
 ## Pedido anotado, NÃO implementado nem compilado (31/12/2026): uma resolução só
 
 - **Pedido do usuário (foto do menu Visual no Ally):** "Resolução da cena" e "Resolução da tela" viram uma opção só; escolheu 720p, tudo fica em 720p. Ele pediu para **anotar e não compilar ainda**: entra na próxima build, com o que mais vier do teste da 155.
