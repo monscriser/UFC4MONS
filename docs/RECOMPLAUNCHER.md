@@ -31,6 +31,6 @@ O RecompLauncher só lista projeto com o código próprio público no Git e que 
 - [ ] Clone limpo compilando Windows e Linux: provado pelo próprio `release.yml` na primeira execução (não rodou ainda).
 - [ ] Releases por `.github/workflows/release.yml` (etiqueta `v*` deixa um rascunho; à mão, só os artefatos). Escrito, sem execução. `tests.yml` passa no WSL.
 - [x] Histórico conferido (145 commits): nenhum arquivo do jogo; as imagens em `docs/images` são as do projeto de origem, já públicas.
-- [ ] No dia: copiar o site (`site-UFC4MONS`, com READMEs) para a raiz e ligar o GitHub Pages em `main`.
+- [x] Feito em 31/12/2026: copiar o site (`site-UFC4MONS`, com READMEs) para a raiz e ligar o GitHub Pages em `main`.
 
 Testes: `tests/test_recomplauncher.py` e `tests/test_recomplauncher_channel.c`.

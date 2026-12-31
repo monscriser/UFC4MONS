@@ -1,5 +1,15 @@
 # STATUS — diário de execução
 
+## Publicado no GitHub (31/12/2026, 03h15)
+
+- **Autorização:** "Pode publicar" (repositório, código, site e build 163).
+- **Endereços:** https://github.com/monscriser/UFC4MONS (público), site https://monscriser.github.io/UFC4MONS/ (Pages, `main`, raiz), release `build-163` com `UFC4MONS-Windows-x64.zip`, `UFC4MONS-Linux-x64.AppImage` e `SHA256SUMS.txt`, iguais aos arquivos testados.
+- **Ramo de trabalho agora é `main`.** É o mesmo conteúdo de `ufc4mons/auditoria`, com o e-mail do autor trocado pelo anônimo do GitHub; por isso os códigos dos commits mudaram (`1e7becc` é `0106609`). Os códigos citados abaixo desta seção são os do ramo local antigo, guardado e não publicado: **nunca subir os outros ramos locais**. `origin` é o UFC4MONS; `upstream` é o UFC4-Native-Plus.
+- **Site:** a cópia que vale é a da raiz deste repositório (`tools/build_site.py`, `tools/build_readme.py`).
+- **Conferido:** histórico inteiro sem arquivos do jogo, chaves ou e-mail pessoal; todos os links internos; `tests.yml` passou no GitHub.
+- **Em andamento:** `release.yml` à mão (execução 52914151543), a primeira compilação a partir de um clone limpo. Só gera arquivos temporários.
+- **Reversão:** tornar o repositório privado ou apagar a release; nada local depende deles.
+
 ## Medição do Ally, build 163, 20 W (31/12/2026, 03h10)
 
 - **Arquivos:** `Downloads/ufc2/UFC4MONS-medicao-20261231-024201.zip` (720p, 674 s) e `-025516.zip` (1080p, 320 s). Uma sessão por condição, lutas diferentes: tendência, não prova.
