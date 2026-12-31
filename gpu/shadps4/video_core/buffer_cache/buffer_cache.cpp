@@ -593,7 +593,7 @@ std::optional<u32> FindMemoryType(const vk::PhysicalDeviceMemoryProperties& prop
     return std::nullopt;
 }
 
-u64 BufferCache::SparseBlockSize(const Vulkan::Instance& instance) {
+vk::MemoryRequirements BufferCache::ArenaRequirements(const Vulkan::Instance& instance) {
     const std::array<u32, 2> families = {instance.GetGraphicsQueueFamilyIndex(),
                                          instance.GetReadbackQueueFamilyIndex()};
     const bool shared = bool(instance.GetReadbackQueue()); // as Buffer creates the arenas
@@ -610,8 +610,9 @@ u64 BufferCache::SparseBlockSize(const Vulkan::Instance& instance) {
         .pCreateInfo = &probe_ci,
     };
     const auto device = instance.GetDevice();
-    const auto reqs = device.getBufferMemoryRequirements(req_info).memoryRequirements;
-    return Common::AlignUp(std::max<u64>(reqs.alignment, MIN_BLOCK_SIZE), reqs.alignment);
+    auto reqs = device.getBufferMemoryRequirements(req_info).memoryRequirements;
+    reqs.alignment = Common::AlignUp(std::max<u64>(reqs.alignment, MIN_BLOCK_SIZE), reqs.alignment);
+    return reqs;
 }
 
 BufferCache::BufferCache(const Vulkan::Instance& instance_, Vulkan::Scheduler& scheduler_,
@@ -643,7 +644,8 @@ BufferCache::BufferCache(const Vulkan::Instance& instance_, Vulkan::Scheduler& s
         static BufferCache* hooked_cache = this;
         BbGuestHooks::Install([](u64 address, u64 size) { hooked_cache->NoteFreshRange(address, size); });
     }
-    block_size = SparseBlockSize(instance);
+    const auto reqs = ArenaRequirements(instance);
+    block_size = reqs.alignment;
     ASSERT_MSG(std::popcount(block_size) == 1, "Sparse block size {} is not a power of 2",
                block_size);
     block_shift = std::bit_width(block_size) - 1;

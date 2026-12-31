@@ -106,8 +106,9 @@ public:
         return stream_buffer;
     }
 
-    /// ufc4mons: that granularity in bytes, for a device without a buffer cache too (PrepareShaders).
-    static u64 SparseBlockSize(const Vulkan::Instance& instance);
+    /// ufc4mons: memory requirements of an arena; `alignment` is that granularity in bytes. Also for a
+    /// device without a buffer cache (PrepareShaders).
+    static vk::MemoryRequirements ArenaRequirements(const Vulkan::Instance& instance);
 
     /// Returns minimum granularity of a sparse memory bind.
     u32 GetSparsePageShift() const noexcept {

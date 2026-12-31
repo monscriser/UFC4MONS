@@ -340,7 +340,7 @@ extern "C" void bbgpu_prepare_shaders(const BbGpuConfig* config, const char* gam
     const auto scheduler = std::make_unique<Vulkan::Scheduler>(*instance);
     const auto motion = std::make_unique<Vulkan::ObjectMotion>(*instance, *scheduler);
     const auto liverpool = std::make_unique<AmdGpu::Liverpool>();
-    const u32 page_shift = std::bit_width(VideoCore::BufferCache::SparseBlockSize(*instance)) - 1;
+    const u32 page_shift = std::bit_width(u64(VideoCore::BufferCache::ArenaRequirements(*instance).alignment)) - 1;
     const auto cache = std::make_unique<Vulkan::PipelineCache>(*instance, *scheduler, liverpool.get(), page_shift);
     const bool ok = cache->PrepareShaders(game);
     std::fflush(stdout);
