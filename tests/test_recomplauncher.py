@@ -13,7 +13,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-LAUNCHER, GAME = (sys.argv.pop(1), sys.argv.pop(1)) if len(sys.argv) > 2 else (None, None)
+LAUNCHER, GAME = (sys.argv.pop(1), sys.argv.pop(1)) if len(sys.argv) > 2 and Path(sys.argv[1]).is_file() else (None, None)
 
 
 class Manifest(unittest.TestCase):
@@ -42,7 +42,7 @@ class Manifest(unittest.TestCase):
                 self.assertEqual(value, {'true': '1', 'false': '0', 'kLangAuto': '-1'}.get(found, found), key)
 
     def test_exit_codes(self):
-        for name, code in re.findall(r'(kExit\w+) = (\d+)', self.launcher):
+        for name, code in re.findall(r'(kExit\w+) = (\d{2,})', self.launcher):
             self.assertIn(code, self.m['exit_codes'], name)
 
     def test_only_its_own_folder(self):

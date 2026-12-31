@@ -24,12 +24,13 @@ De fora de propósito: a platina (o RecompLauncher tem o "Mastered") e os trofé
 
 O RecompLauncher só lista projeto com o código próprio público no Git e que compile a partir dele (pedido feito ao UFC3MONS em monscriser/UFC3MONS#52). Situação em 30/12/2026, a resolver **antes** de publicar o UFC4MONS:
 
-- [ ] `launcher/ufc4mons/recipes.bin` está fora do Git (regra `*.bin`). Conferir de onde vem cada campo: se for só estado de pipeline e hashes, incluir; se levar código do jogo, publicar só o script que o gera (`tools/ufc4_recipes.py`).
-- [ ] Capas e fundo do launcher (`cover_*.png`, `fight.png`, `steam_icon.png`) estão fora do Git: são arte do jogo ou do dono. Decidir, e a build tem de funcionar sem eles.
-- [ ] `gpu/third_party/imgui`, `gpu/third_party/fsr-vulkan` e `third_party/LibAtrac9` estão em `.gitmodules`, mas sem commit registrado: um clone não os recebe. Registrar os submódulos no commit usado.
-- [ ] Caminhos deste PC em `scripts/build-appimage-pgo.sh`, `packaging/linux/COMPILAR.sh`, `tools/bench_ally_20w.py`, `tools/qa_ufc4_career.py`, `tools/release_scanner.py`. O perfil PGO (`out/linux/pgo_ally_gcc.tar.gz`) também só existe aqui: publicar o perfil ou documentar a build sem ele.
-- [ ] Um clone limpo tem de compilar Windows e Linux só com o que está no repositório, e isso tem de ser provado.
-- [ ] Releases feitas pelo GitHub Actions a partir do repositório, não enviadas do PC. `tests.yml` e `windows-cross.yml` vêm do projeto de origem e não geram os pacotes do UFC4MONS.
-- [ ] Nada do jogo no Git, nem no histórico: conferir o histórico inteiro antes do primeiro push.
+- [x] `launcher/ufc4mons/recipes.bin` no Git: só hashes e registradores da placa, sem código de shader (`tests/test_ufc4_recipes.py`).
+- [ ] Capas e fundo do launcher (`cover_*.png`, `fight.png`, `steam_icon.png`) fora do Git: arte do jogo. O dono decide; sem elas o launcher abre com fundo liso e o atalho da Steam fica sem capa.
+- [x] Submódulos `imgui`, `fsr-vulkan` e `LibAtrac9` registrados no commit usado.
+- [x] Sem caminhos deste PC nos scripts. A pasta `/home/monscriser/...` de `build-appimage-pgo.sh` é o nome gravado no perfil, criado só durante a build. Perfil em `packaging/linux/pgo_ally_gcc.tar.gz`; compilador por `scripts/build-gcc16.sh`.
+- [ ] Clone limpo compilando Windows e Linux: provado pelo próprio `release.yml` na primeira execução (não rodou ainda).
+- [ ] Releases por `.github/workflows/release.yml` (etiqueta `v*` deixa um rascunho; à mão, só os artefatos). Escrito, sem execução. `tests.yml` passa no WSL.
+- [x] Histórico conferido (145 commits): nenhum arquivo do jogo; as imagens em `docs/images` são as do projeto de origem, já públicas.
+- [ ] No dia: copiar o site (`site-UFC4MONS`, com READMEs) para a raiz e ligar o GitHub Pages em `main`.
 
 Testes: `tests/test_recomplauncher.py` e `tests/test_recomplauncher_channel.c`.

@@ -101,7 +101,10 @@ def shared_data(data):
             shutil.copyfile(source, licences / name)
         else:
             print('no licence file', source)
-    revision = subprocess.run(['git', 'describe', '--always', '--dirty'], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    revision = subprocess.run(['git', 'rev-parse', '--short', 'HEAD'], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    # The build applies its patch inside a submodule: that is no change of this tree.
+    if subprocess.run(['git', 'diff', '--quiet', '--ignore-submodules=dirty', 'HEAD', '--'], cwd=ROOT).returncode:
+        revision += '-dirty'
     (data / 'VERSION').write_text(revision + '\n')
 
 

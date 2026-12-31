@@ -197,6 +197,7 @@ class Metrics(unittest.TestCase):
                 validate_runtime(bad)
 
 class FighterTimes(unittest.TestCase):
+    @unittest.skipUnless(sys.platform == "win32", "drives Windows")
     def test_skipped_fighter(self):
         from qa_ufc4_cutscene import fighter_times
         line='[0:{:06.3f}] UFC4MONS menu: trace-{}-{}\n'

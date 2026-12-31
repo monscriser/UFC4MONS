@@ -1,6 +1,18 @@
 # STATUS — diário de execução
 
-## Preparar shaders sem abrir o jogo: escrito, NÃO compilado (30/12/2026)
+## Build 145 entregue e repositório preparado; nada publicado (30/12/2026, 23h50)
+
+- **AppImage normal** (`2637a21`, build 145) `out/linux/UFC4MONS.AppImage` `6ae95ff5…`, enviado ao usuário. Conferido no WSL: autoteste, 15 telas em 3 idiomas, caixinha desligada, aviso de erro, cópia/exportar/importar save, contador "340 / 692", sem arquivos do jogo. **O jogo não rodou nele.**
+- **Preparar shaders sem abrir o jogo (Windows, cache vazio):** 681 de 681 em 13 s, sem janela. Na sessão seguinte 0 novos para o driver, 54 traduções adiantadas e 1 na hora (1 ms). Botão Jogar durante a preparação e pasta sem shaders (código 3): passaram. **Não provado:** parar no meio (a placa terminou antes); Ally; CUSA14204.
+- **Defeito achado na medição do Ally (build 139):** receitas já no cache do driver eram puladas e 416 de 420 programas foram traduzidos em plena luta. Corrigido (`b36dcc3`).
+- **Lista de shaders:** 692 (15 novas do Ally), 1.018 repetidas retiradas.
+- **Medição do Ally, build 139, 20 W:** 1080p 68,4 FPS (1% 34,0; 968 s); 720p 93,1 FPS (1% 49,4; 419 s). Partidas diferentes.
+- **720p sem GPU em 100%:** uso médio de 94%. Nos trechos com 85 a 91% o FPS é quase o mesmo (92 contra 95) e a cena é mais pesada (910 contra 730 desenhos). A thread mais cheia é `bb:DrawRec` (85% de um núcleo; pico não medido). Hipótese: dividir a gravação dos desenhos renderia até uns 5%; deixado para depois da publicação, pelo risco.
+- **Site e READMEs (3 idiomas):** 1080p contra 720p em 20 W, requisitos mínimos **estimados** a partir do Ally. **Pendente:** o usuário está refazendo o teste em 1080p; trocar os números quando o ZIP chegar.
+- **GitHub:** lista em `docs/RECOMPLAUNCHER.md`. Faltam a decisão das capas, a primeira execução do `release.yml` (prova do clone limpo) e o sim do usuário.
+- **Próxima ação única:** receber o ZIP de 1080p, atualizar os números e pedir o sim para publicar. Reversão: `git revert` dos commits `dd117d4` em diante.
+
+## Preparar shaders sem abrir o jogo (30/12/2026): compilado e provado no build 145, ver acima
 
 - **Pedido do usuário:** "Preparar shaders" abria o jogo; tem de só preparar os arquivos, pelo launcher. Corrigir no código e **não compilar ainda**: ele testa a build 139 no Ally, traz os resultados e tudo entra junto na próxima.
 - **Como fica:** o launcher continua aberto e mostra "Preparando shaders 120 / 681". O programa do jogo roda sem janela e sem código do jogo (`BB_SHADERS_ONLY`, `bbgpu_prepare_shaders`), lê os shaders em `eboot.bin` e `databigs/*.big` (`gpu/shim/ufc4_shader_files.cpp`), monta os pipelines e grava o cache do driver. Jogar ou fechar no meio pede a parada (`user/shaders_stop`) e guarda o que ficou pronto.
