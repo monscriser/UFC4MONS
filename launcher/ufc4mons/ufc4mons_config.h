@@ -750,7 +750,48 @@ inline void WriteFrameSummaryJson(const fs::path& frames_csv, const fs::path& su
         << "}\n";
 }
 
+/// The player's Downloads folder, also where its name is another ("Transferências").
+inline fs::path DownloadsDir() {
+#ifdef _WIN32
+    const char* home = std::getenv("USERPROFILE");
+#else
+    const char* home = std::getenv("HOME");
+    const char* config = std::getenv("XDG_CONFIG_HOME");
+    std::ifstream names((config && *config ? fs::path(config) : fs::path(home ? home : "") / ".config") / "user-dirs.dirs");
+    for (std::string line; std::getline(names, line);) { // XDG_DOWNLOAD_DIR="$HOME/Downloads"
+        const size_t a = line.find('"'), b = line.rfind('"');
+        if (line.rfind("XDG_DOWNLOAD_DIR=", 0) != 0 || a == std::string::npos || b <= a) continue;
+        std::string dir = line.substr(a + 1, b - a - 1);
+        if (dir.rfind("$HOME/", 0) == 0 && home) dir = std::string(home) + dir.substr(5);
+        std::error_code ec;
+        if (dir.size() > 1 && dir[0] == '/' && fs::is_directory(dir, ec)) return dir;
+    }
+#endif
+    return home && *home ? fs::path(home) / "Downloads" : fs::path();
+}
+
+/// Where the measurements' .zip files go: Downloads, else beside the AppImage, else the measurements folder.
+inline fs::path MeasurementsZipDir() {
+    std::error_code ec;
+    std::vector<fs::path> dirs = {DownloadsDir()};
 #ifndef _WIN32
+    if (const char* image = std::getenv("APPIMAGE"); image && *image) dirs.push_back(fs::path(image).parent_path());
+#endif
+    for (const fs::path& dir : dirs) {
+        if (dir.empty()) continue;
+        fs::create_directories(dir, ec);
+#ifdef _WIN32
+        if (fs::is_directory(dir, ec)) return dir;
+#else
+        if (fs::is_directory(dir, ec) && access(dir.c_str(), W_OK) == 0) return dir;
+#endif
+    }
+    return MeasurementsDir();
+}
+
+#ifdef _WIN32
+inline std::string RunTool(const fs::path& exe_dir, const char* name, const std::vector<std::string>& args);
+#else
 inline std::string ReadSysfsOneLine(const fs::path& p) {
     std::ifstream f(p);
     std::string s;
@@ -758,17 +799,13 @@ inline std::string ReadSysfsOneLine(const fs::path& p) {
     return s;
 }
 
-/// Packs the recorded sessions not packed yet into .zip files beside the AppImage (else in the measurements
-/// folder), in a process of its own: it goes on when the launcher closes. With `game`, once that process ends:
+/// Packs the recorded sessions not packed yet into .zip files (MeasurementsZipDir), in a process of its own: it goes on when the launcher closes. With `game`, once that process ends:
 /// Steam closes the launcher together with the game, and the .zip did not come.
 inline void PackMeasurements(const fs::path& support, pid_t game = 0, const fs::path& run = {}) {
     std::error_code ec;
     const fs::path script = support / "tools" / "ally_medicao.py";
     if (support.empty() || !fs::is_regular_file(script, ec)) return;
-    fs::path out = MeasurementsDir();
-    if (const char* image = std::getenv("APPIMAGE"); image && *image && access(fs::path(image).parent_path().c_str(), W_OK) == 0)
-        out = fs::path(image).parent_path();
-    const std::string name = script.string(), from = MeasurementsDir().string(), to = out.string();
+    const std::string name = script.string(), from = MeasurementsDir().string(), to = MeasurementsZipDir().string();
     const std::string of = std::to_string(game), session = run.string();
     const pid_t pid = fork();
     if (pid == 0) {
@@ -1407,7 +1444,16 @@ inline LaunchResult LaunchRuntimeSync(const Config& cfg, const fs::path& runtime
     if (run_dir.empty() && !res.Crashed()) fs::remove(res.log, ec); // no records unless the player asked for them
 #endif
     if (!run_dir.empty()) {
+        if (res.Crashed()) { // the packer removes the session's folder; the error report reads the log after it
+            const fs::path kept = WritableBaseDir() / "runtime.log";
+            fs::copy_file(res.log, kept, fs::copy_options::overwrite_existing, ec);
+            if (!ec) res.log = kept;
+        }
         WriteFrameSummaryJson(run_dir / "frames.csv", run_dir / "summary.json"); // the packer waits for it
+#ifdef _WIN32
+        // Nothing ends the launcher with the game here: packed at once, with any session left from before.
+        RunTool(runtime_bin.parent_path(), "ally_medicao.py", {"pack", MeasurementsDir().string(), MeasurementsZipDir().string()});
+#endif
     }
     return res;
 }
@@ -1683,26 +1729,6 @@ inline std::vector<std::vector<std::string>> ToolRows(const std::string& output)
 inline std::vector<std::vector<std::string>> RunSaveTool(const fs::path& exe_dir, std::vector<std::string> args) {
     args.insert(args.begin(), {(WritableBaseDir() / "user").string(), ActiveTitle()});
     return ToolRows(RunTool(exe_dir, "ufc4_saves.py", args));
-}
-
-/// The player's Downloads folder, also where its name is another ("Transferências").
-inline fs::path DownloadsDir() {
-#ifdef _WIN32
-    const char* home = std::getenv("USERPROFILE");
-#else
-    const char* home = std::getenv("HOME");
-    const char* config = std::getenv("XDG_CONFIG_HOME");
-    std::ifstream names((config && *config ? fs::path(config) : fs::path(home ? home : "") / ".config") / "user-dirs.dirs");
-    for (std::string line; std::getline(names, line);) { // XDG_DOWNLOAD_DIR="$HOME/Downloads"
-        const size_t a = line.find('"'), b = line.rfind('"');
-        if (line.rfind("XDG_DOWNLOAD_DIR=", 0) != 0 || a == std::string::npos || b <= a) continue;
-        std::string dir = line.substr(a + 1, b - a - 1);
-        if (dir.rfind("$HOME/", 0) == 0 && home) dir = std::string(home) + dir.substr(5);
-        std::error_code ec;
-        if (dir.size() > 1 && dir[0] == '/' && fs::is_directory(dir, ec)) return dir;
-    }
-#endif
-    return home && *home ? fs::path(home) / "Downloads" : fs::path();
 }
 
 /// Where files made for the player go: beside the program, else Downloads, else the data folder.

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Session measurements: one .zip per played session, beside the AppImage, with a summary.
+"""Session measurements: one .zip per played session, in the Downloads folder, with a summary.
 
 The launcher starts `wait` with the game: it packs when the game ends, also when Steam closes the game and
 the launcher together. `pack` runs when the launcher opens and at the next start, for a session that ended with
@@ -17,6 +17,7 @@ import json
 import os
 import re
 import select
+import shutil
 import signal
 import struct
 import sys
@@ -26,7 +27,7 @@ from pathlib import Path
 
 try:
     import fcntl
-except ImportError:  # Windows: only the tests run there
+except ImportError:  # Windows: the launcher packs once the game ended
     fcntl = None
 
 KEEP = (".csv", ".txt", ".log", ".json", ".bin")
@@ -209,8 +210,15 @@ def wait(pid, run):
         held.close()
 
 
+def remove(run, held):
+    """The session's folder: only its .zip stays. Not when a file in it is still open (Windows)."""
+    held.close()
+    shutil.rmtree(run, ignore_errors=True)
+
+
 def pack(folder, out):
-    """Packs each session once, however short; only one without a single measured stretch or error is left out."""
+    """Packs each session, however short, and removes its folder; one without a single measured stretch or error
+    leaves no .zip. A session packed by an earlier version has the mark and stays as it is."""
     made = []
     for run in sorted(p for p in folder.glob("*_*") if p.is_dir() and (p / "frames.csv").is_file()):
         mark = run / "empacotado"
@@ -220,7 +228,7 @@ def pack(folder, out):
             r = report(run)
             if not r["errors"] and not r["all"]:
                 mark.touch()
-                held.close()
+                remove(run, held)
                 continue
         except Exception as e:  # the raw files still go: they are what the analysis needs
             (run / "resumo.txt").write_text(f"O resumo falhou ({type(e).__name__}: {e}); os registros estão completos.\n", encoding="utf-8")
@@ -231,14 +239,22 @@ def pack(folder, out):
                 for f in sorted(run.iterdir()):
                     if f.suffix in KEEP:
                         z.write(f, f"{run.name}/{f.name}")
+            with zipfile.ZipFile(partial) as z:
+                if z.testzip():
+                    raise OSError("the .zip reads back wrong")
             partial.replace(target)
             mark.touch()  # only now: one interrupted before is packed at the next start
             made.append(target)
+            remove(run, held)
         except OSError as e:
             partial.unlink(missing_ok=True)
             print(f"medição: {target}: {e}", file=sys.stderr)
         finally:
             held.close()
+    try:
+        folder.rmdir()  # empty: nothing is left of the recording but the .zip files
+    except OSError:
+        pass
     return made
 
 

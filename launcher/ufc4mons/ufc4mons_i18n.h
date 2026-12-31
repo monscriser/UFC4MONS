@@ -203,7 +203,7 @@ inline const LanguageInfo& ResolveLanguage(int language) {
     X(SkipEntranceDesc, "Vai direto para o octógono, sem a caminhada antes da luta.", "Goes straight to the octagon, without the walk before a fight.", "Va directo al octágono, sin la caminata antes de la pelea.") \
     /* measurement */ \
     X(Records, "Registros de desempenho", "Performance records", "Registros de rendimiento") \
-    X(RecordsDesc, "Grava FPS, processador e GPU de cada sessão e junta tudo em um .zip, para achar lentidões. Não grava vídeo nem envia nada.", "Records the FPS, processor and GPU of each session and packs it in a .zip, to find slowdowns. No video, and nothing is sent.", "Graba los FPS, el procesador y la GPU de cada sesión y lo guarda en un .zip, para encontrar ralentizaciones. No graba vídeo ni envía nada.") \
+    X(RecordsDesc, "Grava FPS, processador e GPU de cada sessão e deixa um .zip na pasta Downloads, para achar lentidões. Não grava vídeo nem envia nada.", "Records the FPS, processor and GPU of each session and leaves a .zip in your Downloads folder, to find slowdowns. No video, and nothing is sent.", "Graba los FPS, el procesador y la GPU de cada sesión y deja un .zip en Descargas, para encontrar ralentizaciones. No graba vídeo ni envía nada.") \
     /* trophies and cheats */ \
     X(NoCareerSave, "Nenhum CAREERSAVE0 encontrado", "No CAREERSAVE0 found", "No se encontró CAREERSAVE0") \
     X(CareerSave, "Save do modo Carreira", "Career mode save", "Partida del modo Carrera") \

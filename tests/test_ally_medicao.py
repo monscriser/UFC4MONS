@@ -49,15 +49,23 @@ class Pack(unittest.TestCase):
             self.assertEqual([p.name for p in made], ["UFC4MONS-medicao-20261230-010203.zip"])
             with zipfile.ZipFile(made[0]) as z:
                 names = {n.split("/")[-1] for n in z.namelist()}
+                r = json.loads(z.read(f"{run.name}/report.json"))
             self.assertLessEqual({"frames.csv", "runtime.log", "resumo.txt", "report.json", "samples.bin", "maps.txt"}, names)
             self.assertNotIn("pad.raw", names)
-            r = json.loads((run / "report.json").read_text(encoding="utf-8"))
             self.assertAlmostEqual(r["fight"]["fps"], 66.6, delta=0.3)
             self.assertEqual(r["hitches"][0]["cause"], "proteção de memória")
             self.assertEqual(r["hitches"][0]["ran"][0][0], "libbbgpu.so+234")
             self.assertEqual(r["machine"]["power_w"]["avg"], 20.5)
             self.assertEqual(r["threads"][0], {"name": "Sim Job", "user_pct": 30.0, "kernel_pct": 10.0, "core_wait_pct": 1.0})
+            self.assertEqual([p.name for p in root.iterdir()], [made[0].name])  # nothing stays but the .zip
             self.assertEqual(m.pack(root / "measurements", root), [])  # once
+
+    def test_the_session_stays_until_its_zip_is_written(self):
+        with tempfile.TemporaryDirectory() as d:
+            run = session(Path(d) / "measurements", 20)
+            self.assertEqual(m.pack(Path(d) / "measurements", Path(d) / "missing"), [])
+            self.assertTrue((run / "frames.csv").is_file())
+            self.assertEqual(len(m.pack(Path(d) / "measurements", Path(d))), 1)
 
     def test_short_session_is_packed_and_empty_one_is_not(self):
         with tempfile.TemporaryDirectory() as d:
@@ -65,7 +73,8 @@ class Pack(unittest.TestCase):
             self.assertEqual(len(m.pack(Path(d) / "measurements", Path(d))), 1)
             run = session(Path(d) / "other", 0)
             self.assertEqual(m.pack(Path(d) / "other", Path(d)), [])
-            (run / "empacotado").unlink()
+            self.assertFalse(run.exists())
+            run = session(Path(d) / "other", 0)
             (run / "runtime.log").write_text("STOP: GPU library assertion failed\n")  # one that crashed is
             self.assertEqual(len(m.pack(Path(d) / "other", Path(d))), 1)
 
@@ -82,7 +91,7 @@ class Pack(unittest.TestCase):
             game.terminate()
             game.wait()
             self.assertEqual(packer.wait(30), 0)
-            self.assertTrue((root / "UFC4MONS-medicao-20261230-010203.zip").is_file())
+            self.assertEqual([p.name for p in root.iterdir()], ["UFC4MONS-medicao-20261230-010203.zip"])
 
 
 if __name__ == "__main__":
