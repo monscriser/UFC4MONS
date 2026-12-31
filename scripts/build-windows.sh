@@ -51,6 +51,8 @@ if [[ $stage == all || $stage == --runtime || $stage == --tests ]]; then
     # The launcher run from bin/ prepares the game with the files of this tree, as the package does.
     if [[ -f "$root/downloads/aerolib.inl" ]]; then mkdir -p share; cp "$root/downloads/aerolib.inl" share/aerolib.inl; fi
     cp "$root/build/sacredfire-game.exe" "$root/build/SacredFire.exe" "$root/build/bb-gpu-capabilities.exe" "$root/build/ufc4mons-launcher.exe" "$root/bin/"
+    # The libraries they load (tools/package_ufc4mons_windows.py packs them).
+    cp "$WINDOWS_TARGET_ROOT/bin/SDL3.dll" "$LLVM_MINGW_ROOT"/x86_64-w64-mingw32/bin/{libc++,libunwind,libwinpthread-1}.dll "$root/bin/"
     # Every executable must be a Windows x86-64 PE.
     for exe in "$root"/bin/{sacredfire-game,SacredFire,bb-gpu-capabilities,ufc4mons-launcher}.exe; do
         "$LLVM_MINGW_ROOT/bin/llvm-readobj" --file-headers "$exe" | grep 'IMAGE_FILE_MACHINE_AMD64' >/dev/null || { echo "build-windows: $exe is not an AMD64 PE" >&2; exit 1; }
