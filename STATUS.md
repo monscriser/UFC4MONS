@@ -3,7 +3,7 @@
 ## Build 145 entregue e repositório preparado; nada publicado (30/12/2026, 23h50)
 
 - **AppImage normal** (`2637a21`, build 145) `out/linux/UFC4MONS.AppImage` `6ae95ff5…`, enviado ao usuário. Conferido no WSL: autoteste, 15 telas em 3 idiomas, caixinha desligada, aviso de erro, cópia/exportar/importar save, contador "340 / 692", sem arquivos do jogo. **O jogo não rodou nele.**
-- **Preparar shaders sem abrir o jogo (Windows, cache vazio):** 681 de 681 em 13 s, sem janela. Na sessão seguinte 0 novos para o driver, 54 traduções adiantadas e 1 na hora (1 ms). Botão Jogar durante a preparação e pasta sem shaders (código 3): passaram. **Não provado:** parar no meio (a placa terminou antes); Ally; CUSA14204.
+- **Preparar shaders sem abrir o jogo (Windows, cache vazio):** 681 de 681 em 13 s, sem janela. Na sessão seguinte 0 novos para o driver, 54 traduções adiantadas e 1 na hora (1 ms). Botão Jogar durante a preparação e pasta sem shaders (código 3): passaram. Parar no meio guarda o que ficou pronto (347, 448 e 647 de 692). Com o pacote final do Windows (build 147, `5c8cb9fc…`): 692 de 692. **Não provado:** Ally; CUSA14204.
 - **Defeito achado na medição do Ally (build 139):** receitas já no cache do driver eram puladas e 416 de 420 programas foram traduzidos em plena luta. Corrigido (`b36dcc3`).
 - **Lista de shaders:** 692 (15 novas do Ally), 1.018 repetidas retiradas.
 - **Medição do Ally, build 139, 20 W:** 1080p 68,4 FPS (1% 34,0; 968 s); 720p 93,1 FPS (1% 49,4; 419 s). Partidas diferentes.
