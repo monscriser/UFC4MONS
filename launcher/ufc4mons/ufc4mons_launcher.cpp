@@ -992,6 +992,9 @@ int main(int argc, char** argv) {
         }
     }
 
+#ifndef _WIN32
+    if (shots_dir.empty()) PackMeasurements(ResolveSupportRoot(exe_dir)); // sessions without their .zip yet
+#endif
     if (!pad_script_list.empty())
         SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1"); // no window has the focus
 #ifndef _WIN32 // Windows has no EGL for the offscreen driver: a hidden window is used instead

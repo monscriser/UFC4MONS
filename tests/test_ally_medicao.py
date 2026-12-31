@@ -2,8 +2,10 @@
 """The session packer: one complete .zip per session, once, with the long frame explained."""
 import json
 import struct
+import subprocess
 import sys
 import tempfile
+import time
 import unittest
 import zipfile
 from pathlib import Path
@@ -57,13 +59,30 @@ class Pack(unittest.TestCase):
             self.assertEqual(r["threads"][0], {"name": "Sim Job", "user_pct": 30.0, "kernel_pct": 10.0, "core_wait_pct": 1.0})
             self.assertEqual(m.pack(root / "measurements", root), [])  # once
 
-    def test_short_session_is_left_out(self):
+    def test_short_session_is_packed_and_empty_one_is_not(self):
         with tempfile.TemporaryDirectory() as d:
-            run = session(Path(d) / "measurements", 20)
-            self.assertEqual(m.pack(Path(d) / "measurements", Path(d)), [])
-            (run / "empacotado").unlink()
-            (run / "runtime.log").write_text("STOP: GPU library assertion failed\n")  # one that crashed is not
+            session(Path(d) / "measurements", 20)
             self.assertEqual(len(m.pack(Path(d) / "measurements", Path(d))), 1)
+            run = session(Path(d) / "other", 0)
+            self.assertEqual(m.pack(Path(d) / "other", Path(d)), [])
+            (run / "empacotado").unlink()
+            (run / "runtime.log").write_text("STOP: GPU library assertion failed\n")  # one that crashed is
+            self.assertEqual(len(m.pack(Path(d) / "other", Path(d))), 1)
+
+    @unittest.skipIf(m.fcntl is None, "Linux only")
+    def test_packs_when_everything_is_closed_with_the_game(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            run = session(root / "measurements", 20)
+            game = subprocess.Popen(["sleep", "60"])
+            packer = subprocess.Popen([sys.executable, "-B", m.__file__, "wait", str(root / "measurements"), d, str(game.pid), str(run)])
+            time.sleep(1)
+            self.assertEqual(m.pack(root / "measurements", root), [])  # another launcher leaves a running session alone
+            packer.terminate()  # as Steam does, with the game
+            game.terminate()
+            game.wait()
+            self.assertEqual(packer.wait(30), 0)
+            self.assertTrue((root / "UFC4MONS-medicao-20261230-010203.zip").is_file())
 
 
 if __name__ == "__main__":

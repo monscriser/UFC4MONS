@@ -1,5 +1,12 @@
 # STATUS — diário de execução
 
+## ZIP de medição que não aparecia e nomes dos AppImages (30/12/2026, 21h10)
+
+- **Relato:** com a caixinha marcada, o ZIP não saiu ao lado do AppImage. **Causa 1:** fechando pela Steam, ela encerra o jogo e o launcher juntos, e era o launcher que chamava o empacotador (sessão `20261230-194039`, "Window closed", sem `summary.json` nem `empacotado`; a `154847`, fechada pelo menu, saiu). **Causa 2:** sessões com menos de 60 s eram deixadas de fora sem aviso. **Causa 3:** a marca `empacotado` era criada antes do ZIP: interrompido, nunca mais era refeito.
+- **Correção:** o empacotador nasce com o jogo, dorme até ele terminar (`ally_medicao.py wait`, sem custo durante o jogo), ignora o encerramento da Steam; o launcher também empacota ao abrir o que ficou pendente; toda sessão com medição entra; marca só no fim, trava por sessão.
+- **Prova:** `tests/test_ally_medicao.py` 3/3 no Linux; o código do launcher com um processo no lugar do jogo, tudo encerrado de uma vez: ZIP da sessão `194039` em 3,4 s, íntegro. **Não visto na Steam do Ally.**
+- **Nomes (pedido do usuário):** normal `UFC4MONS.AppImage`, medição `UFC4MONS-medicao.AppImage`; `MEASURE=1` gera os dois em `out/linux`.
+
 ## Guardar a pele pronta dos lutadores: medido, não compensa (30/12/2026, 21h)
 
 - **Pergunta do usuário:** guardar a textura pronta faria o lutador abrir mais rápido? **No PC, não.** Pulando de propósito a compressão da pele (`BB_SKIP_SHADERS=7a7c2c4c,7099a899,a13f99b3,12b42e89`, imagem errada, só para medir), o tempo ficou igual: 498 ms da escolha até aparecer, carga de 335 ms, troca por troca (`pacote133` e `sempele`).

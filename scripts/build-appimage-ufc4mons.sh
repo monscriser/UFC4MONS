@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# UFC4MONS for Linux (ROG Ally, CachyOS): out/linux/UFC4MONS.AppImage, from the sources
+# UFC4MONS for Linux (ROG Ally, CachyOS): out/linux/UFC4MONS.AppImage (and, with MEASURE=1,
+# UFC4MONS-medicao.AppImage, which records the sessions), from the sources
 # scripts/windows/fetch-deps.sh left in out/windows/deps/src (nothing is downloaded, no Nix).
 #   APPIMAGE_RUNTIME  an AppImage whose start program (type2-runtime, MIT) is reused; needed once,
 #                     then kept in out/linux/appimage-runtime
@@ -122,14 +123,18 @@ R
     printf '[Desktop Entry]\nType=Application\nName=UFC4MONS\nComment=EA SPORTS UFC 4 Native Linux Runtime & Launcher\nExec=ufc4mons-launcher\nIcon=ufc4mons\nCategories=Game;\nTerminal=false\n' > "$app/UFC4MONS.desktop"
     git rev-parse --short HEAD > "$data/VERSION"
     printf '{"name": "UFC4MONS", "platform": "linux", "build": %s, "files": {}}\n' "$(git rev-list --count HEAD)" > "$data/release.json"
-    # MEASURE=1: a package to measure with, which records the sessions unless the player turns it off.
-    rm -f "$data/measurement-build"; [[ ${MEASURE:-0} == 1 ]] && : > "$data/measurement-build"
     # Nothing of the game, of a save or of this computer goes in.
     if find "$app" -iname '*.pkg' -o -iname '*.fself' -o -iname 'eboot*' -o -iname '*.prx' -o -iname 'param.sfo' -o -iname '*.elf' | grep -q .; then echo 'package: game files in the package' >&2; exit 1; fi
-    rm -f "$out/data.squashfs"
-    quiet "$out/squashfs.log" mksquashfs "$app" "$out/data.squashfs" -root-owned -noappend -comp zstd -Xcompression-level 19 -mkfs-time 0
-    cat "$runtime" "$out/data.squashfs" > "$out/UFC4MONS.AppImage"; chmod 755 "$out/UFC4MONS.AppImage"; rm "$out/data.squashfs"
+    image() { # NAME: $out/NAME.AppImage and its sum
+        rm -f "$out/data.squashfs"
+        quiet "$out/squashfs.log" mksquashfs "$app" "$out/data.squashfs" -root-owned -noappend -comp zstd -Xcompression-level 19 -mkfs-time 0
+        cat "$runtime" "$out/data.squashfs" > "$out/$1.AppImage"; chmod 755 "$out/$1.AppImage"; rm "$out/data.squashfs"
+        (cd "$out" && sha256sum "$1.AppImage" | tee "$1.AppImage.sha256")
+        ls -lh "$out/$1.AppImage"
+    }
+    rm -f "$data/measurement-build"
+    image UFC4MONS
     python3 tools/package_ufc4mons_windows.py --linux-zip "$out/UFC4MONS.AppImage" # to update an installed one
-    (cd "$out" && sha256sum UFC4MONS.AppImage | tee UFC4MONS.AppImage.sha256)
-    ls -lh "$out/UFC4MONS.AppImage"
+    # MEASURE=1: also the same package to measure with, which records the sessions unless the player turns it off.
+    if [[ ${MEASURE:-0} == 1 ]]; then : > "$data/measurement-build"; image UFC4MONS-medicao; fi
 fi

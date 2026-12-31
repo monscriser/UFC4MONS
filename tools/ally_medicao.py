@@ -2,22 +2,32 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Session measurements: one .zip per played session, beside the AppImage, with a summary.
 
-The launcher runs `pack` when the game closes (and at the next start, for a session that ended with the
-console switched off). No video, game file, save or shader goes in.
+The launcher starts `wait` with the game: it packs when the game ends, also when Steam closes the game and
+the launcher together. `pack` runs when the launcher opens and at the next start, for a session that ended with
+the console switched off. No video, game file, save or shader goes in.
 
 usage: ally_medicao.py pack MEASUREMENTS_DIR OUT_DIR     every session not packed yet
+       ally_medicao.py wait MEASUREMENTS_DIR OUT_DIR PID RUN_DIR   the same once the process PID ends
        ally_medicao.py report RUN_DIR                    write resumo.txt and report.json again
 """
 import bisect
 import collections
 import csv
 import json
+import os
 import re
+import select
+import signal
 import struct
 import sys
 import time
 import zipfile
 from pathlib import Path
+
+try:
+    import fcntl
+except ImportError:  # Windows: only the tests run there
+    fcntl = None
 
 KEEP = (".csv", ".txt", ".log", ".json", ".bin")
 FIGHT_DRAWS = 500
@@ -171,18 +181,46 @@ def report(run):
     return data
 
 
+def lock(run):
+    """The session's lock, held while it is recorded or packed (the system drops it with the process); None: taken."""
+    f = open(run / "em_uso", "w")
+    try:
+        if fcntl:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return f
+    except OSError:
+        f.close()
+        return None
+
+
+def wait(pid, run):
+    """Returns once the game ended and the launcher, unless it was closed too, wrote its last file."""
+    for s in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):  # Steam ends everything it started with the game
+        signal.signal(s, signal.SIG_IGN)
+    held = lock(run)
+    try:
+        select.select([os.pidfd_open(pid)], [], [])
+    except ProcessLookupError:
+        pass
+    until = time.time() + 3
+    while time.time() < until and not (run / "summary.json").is_file():
+        time.sleep(0.1)
+    if held:
+        held.close()
+
+
 def pack(folder, out):
-    """Packs each session once; a session under a minute is left out unless the game stopped with an error."""
+    """Packs each session once, however short; only one without a single measured stretch or error is left out."""
     made = []
     for run in sorted(p for p in folder.glob("*_*") if p.is_dir() and (p / "frames.csv").is_file()):
         mark = run / "empacotado"
-        try:
-            mark.touch(exist_ok=False)  # also keeps a second launcher off it
-        except FileExistsError:
+        if mark.exists() or not (held := lock(run)):
             continue
         try:
             r = report(run)
-            if not r["errors"] and (not r["all"] or r["all"]["seconds"] < 60):
+            if not r["errors"] and not r["all"]:
+                mark.touch()
+                held.close()
                 continue
         except Exception as e:  # the raw files still go: they are what the analysis needs
             (run / "resumo.txt").write_text(f"O resumo falhou ({type(e).__name__}: {e}); os registros estão completos.\n", encoding="utf-8")
@@ -194,16 +232,21 @@ def pack(folder, out):
                     if f.suffix in KEEP:
                         z.write(f, f"{run.name}/{f.name}")
             partial.replace(target)
+            mark.touch()  # only now: one interrupted before is packed at the next start
             made.append(target)
         except OSError as e:
             partial.unlink(missing_ok=True)
-            mark.unlink(missing_ok=True)  # again at the next start
             print(f"medição: {target}: {e}", file=sys.stderr)
+        finally:
+            held.close()
     return made
 
 
 def main():
-    if len(sys.argv) == 4 and sys.argv[1] == "pack":
+    if len(sys.argv) == 6 and sys.argv[1] == "wait":
+        wait(int(sys.argv[4]), Path(sys.argv[5]))
+        pack(Path(sys.argv[2]), Path(sys.argv[3]))
+    elif len(sys.argv) == 4 and sys.argv[1] == "pack":
         started = time.time()
         for p in pack(Path(sys.argv[2]), Path(sys.argv[3])):
             print(f"medição: {p} ({p.stat().st_size / 1e6:.1f} MB, {time.time() - started:.1f} s)")

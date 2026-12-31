@@ -11,6 +11,7 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <csignal>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -758,8 +759,9 @@ inline std::string ReadSysfsOneLine(const fs::path& p) {
 }
 
 /// Packs the recorded sessions not packed yet into .zip files beside the AppImage (else in the measurements
-/// folder), in a process of its own: it goes on when the launcher closes.
-inline void PackMeasurements(const fs::path& support) {
+/// folder), in a process of its own: it goes on when the launcher closes. With `game`, once that process ends:
+/// Steam closes the launcher together with the game, and the .zip did not come.
+inline void PackMeasurements(const fs::path& support, pid_t game = 0, const fs::path& run = {}) {
     std::error_code ec;
     const fs::path script = support / "tools" / "ally_medicao.py";
     if (support.empty() || !fs::is_regular_file(script, ec)) return;
@@ -767,11 +769,18 @@ inline void PackMeasurements(const fs::path& support) {
     if (const char* image = std::getenv("APPIMAGE"); image && *image && access(fs::path(image).parent_path().c_str(), W_OK) == 0)
         out = fs::path(image).parent_path();
     const std::string name = script.string(), from = MeasurementsDir().string(), to = out.string();
+    const std::string of = std::to_string(game), session = run.string();
     const pid_t pid = fork();
     if (pid == 0) {
+        for (const int s : {SIGTERM, SIGINT, SIGHUP}) signal(s, SIG_IGN); // before Python takes over
         if (fork() != 0) _exit(0); // nobody waits for the grandchild
         setsid();
         nice(10);
+        unsetenv("LD_LIBRARY_PATH"); // points into this AppImage
+        if (chdir("/") != 0) _exit(127);
+        if (game > 0)
+            execlp("python3", "python3", "-B", name.c_str(), "wait", from.c_str(), to.c_str(), of.c_str(), session.c_str(), nullptr);
+        else
         execlp("python3", "python3", "-B", name.c_str(), "pack", from.c_str(), to.c_str(), nullptr);
         _exit(127);
     }
@@ -1234,10 +1243,10 @@ inline LaunchResult LaunchRuntimeSync(const Config& cfg, const fs::path& runtime
     fs::create_directories(user_dir, ec);
 
     fs::path run_dir;
-    if (cfg.measurement_mode) {
 #ifndef _WIN32
-        PackMeasurements(ResolveSupportRoot(runtime_bin.parent_path())); // a session cut short by the console
+    PackMeasurements(ResolveSupportRoot(runtime_bin.parent_path())); // a session cut short by the console
 #endif
+    if (cfg.measurement_mode) {
         const auto now = std::time(nullptr);
         char stamp[32];
         std::strftime(stamp, sizeof(stamp), "%Y%m%d-%H%M%S", std::localtime(&now));
@@ -1349,7 +1358,10 @@ inline LaunchResult LaunchRuntimeSync(const Config& cfg, const fs::path& runtime
         execv(rt.c_str(), argv);
         _exit(127);
     } else if (pid > 0) {
-        if (!run_dir.empty()) recorder.Start(run_dir, pid);
+        if (!run_dir.empty()) {
+            PackMeasurements(ResolveSupportRoot(runtime_bin.parent_path()), pid, run_dir);
+            recorder.Start(run_dir, pid);
+        }
         int status = 0;
         waitpid(pid, &status, 0);
         res.exit_code = WIFEXITED(status) ? WEXITSTATUS(status) : WIFSIGNALED(status) ? 128 + WTERMSIG(status) : -1;
@@ -1360,10 +1372,7 @@ inline LaunchResult LaunchRuntimeSync(const Config& cfg, const fs::path& runtime
     recorder.Stop();
 #endif
     if (!run_dir.empty()) {
-        WriteFrameSummaryJson(run_dir / "frames.csv", run_dir / "summary.json");
-#ifndef _WIN32
-        PackMeasurements(ResolveSupportRoot(runtime_bin.parent_path()));
-#endif
+        WriteFrameSummaryJson(run_dir / "frames.csv", run_dir / "summary.json"); // the packer waits for it
     }
     return res;
 }
