@@ -1118,6 +1118,38 @@ int main(int argc, char** argv) {
         if (!p_semi.empty()) font_semi = io.Fonts->AddFontFromFileTTF(p_semi.string().c_str(), 26.0f, &fc);
         if (!p_reg.empty()) font_reg = io.Fonts->AddFontFromFileTTF(p_reg.string().c_str(), 22.0f, &fc);
         if (!p_bi.empty()) font_bold_it = io.Fonts->AddFontFromFileTTF(p_bi.string().c_str(), 48.0f, &fc);
+        // Barlow has only Latin letters: names and folders in others come from the system's fonts. The large
+        // ones, of Asian languages, only when the player's folder or the game's may need them.
+        std::vector<const char*> others;
+#ifdef _WIN32
+        const char* const home = std::getenv("USERPROFILE");
+        others = {"C:/Windows/Fonts/segoeui.ttf"};
+        const std::vector<const char*> asian = {"C:/Windows/Fonts/msyh.ttc", "C:/Windows/Fonts/malgun.ttf", "C:/Windows/Fonts/YuGothM.ttc"};
+#else
+        const char* const home = std::getenv("HOME");
+        others = {"/usr/share/fonts/noto/NotoSans-Regular.ttf", "/usr/share/fonts/TTF/DejaVuSans.ttf",
+                  "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+                  "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf"};
+        const std::vector<const char*> asian = {"/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc", "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"};
+#endif
+        const std::string folders = std::string(home ? home : "") + cfg.game_dir;
+        if (std::any_of(folders.begin(), folders.end(), [](char c) { return static_cast<unsigned char>(c) >= 0xE1; }))
+            others.insert(others.end(), asian.begin(), asian.end());
+        fc.MergeMode = true;
+        fc.OversampleH = fc.OversampleV = 1;
+        fc.FontDataOwnedByAtlas = false;
+        for (const char* path : others) {
+            std::error_code found;
+            if (!fs::is_regular_file(path, found)) continue;
+            size_t size = 0;
+            void* const data = SDL_LoadFile(path, &size); // one copy for the three, until the launcher ends
+            if (!data) continue;
+            for (auto [font, height] : {std::pair{font_semi, 26.0f}, std::pair{font_reg, 22.0f}, std::pair{font_bold_it, 48.0f}}) {
+                if (!font) continue;
+                fc.DstFont = font;
+                io.Fonts->AddFontFromMemoryTTF(data, static_cast<int>(size), height, &fc);
+            }
+        }
         if (!font_semi) font_semi = io.Fonts->AddFontDefault();
         if (!font_reg) font_reg = font_semi;
         if (!font_bold_it) font_bold_it = font_semi;

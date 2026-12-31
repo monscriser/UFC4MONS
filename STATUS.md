@@ -8,7 +8,7 @@
 - **Preparar shaders** (`BB_SHADERS_ONLY`): o jogo abre, monta a lista e fecha.
 - **Prova no PC (minimizado, cópias do save):** telas pelo controle virtual; save do shadPS4 CUSA14204 aberto e gravado pelo jogo no 14209; queda forçada; shaders 675 de 681 em 43 s com cache vazio, 14 s quando já prontos (os 6 restantes são de modos não carregados na abertura). Testes: `test_ufc4_saves`, `test_ufc4_error_report`, Windows e Linux.
 - **Defeito achado no teste do Linux:** o relatório falharia sempre (`/proc/meminfo`); corrigido.
-- **Issue UFC3MONS#40 (usuário russo):** não precisa de correção aqui, os executáveis já usam UTF-8. Provado com usuário, dados, programa e pasta do jogo em russo: launcher, save, jogo e relatório.
+- **Issue UFC3MONS#40 (usuário russo):** não precisa de correção aqui, os executáveis já usam UTF-8. Provado com usuário, dados, programa e pasta do jogo em russo: launcher, save, jogo e relatório. O launcher mostrava "????" nesses nomes; agora completa as letras com as fontes do sistema (cirílico, chinês, japonês, coreano).
 - **Issue UFC3MONS#52 (código completo no Git):** pendências listadas em `docs/RECOMPLAUNCHER.md`, "O repositório precisa conter o código inteiro". Seguir antes de publicar.
 - **Não conferido:** nada no Ally. Reversão: o commit desta seção.
 
