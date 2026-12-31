@@ -10,23 +10,18 @@
 - **Site:** números não trocados. A próxima build muda o 720p (essa correção e a resolução única), então o teste final é com ela.
 - **A fazer junto:** ver se as `recipes.bin` das duas sessões trazem shaders fora da lista (houve 4 travadas por shader em cada uma).
 
-## Pedido anotado, NÃO implementado nem compilado (31/12/2026): uma resolução só
+## Feito nesta build (31/12/2026, 02h30): busca direta, resolução única, menu Visual
 
-- **Pedido do usuário (foto do menu Visual no Ally):** "Resolução da cena" e "Resolução da tela" viram uma opção só; escolheu 720p, tudo fica em 720p. Ele pediu para **anotar e não compilar ainda**: entra na próxima build, com o que mais vier do teste da 155.
-- **Onde mexer:** jogo `scripts/ufc4_ui/features/ufc4mons/menu.lua` (linhas `scene` e `output`, 3 idiomas) e `src/ufc4_menu.c` (`ufc4_menu_scene`, `ufc4_menu_output`); launcher `ufc4mons_launcher.cpp` (`SceneResolution` e `OutputResolution`), `ufc4mons_config.h` (`scene_1080p`, `internal_width/height`, `BB_WINDOW_SIZE`), textos em `ufc4mons_i18n.h`; `recomplauncher.json` (`output` e `scene_1080p`); `tools/qa_ufc4_menu.py`.
-- **A verificar ao fazer:** a tela hoje só aceita 720p e 1080p, e a cena vai de 540p a 4K. Conferir se a saída aceita 540p, 900p, 1440p e 4K, com interface legível. Configurações salvas com valores diferentes seguem a cena. Prova: menu, launcher e foto do jogo em cada tamanho.
-
-## Pedido anotado, NÃO implementado nem compilado (31/12/2026): página Visual do menu do jogo
-
-- **Pedido do usuário (foto no Ally):** tudo o que está dentro de "Efeitos" (sombras, plateia, luzes, lente) fica direto na página Visual, sem submenu; e a seção "Tela" vem primeiro, antes de "Imagem". Só anotar, sem compilar.
-- **Como entendi a ordem:** Tela, Imagem, Efeitos (seção aberta na própria página), Mais (Visual da luta, Brilho e calibração). Entra junto com a resolução única.
-- **Onde mexer:** `scripts/ufc4_ui/features/ufc4mons/menu.lua` (seções e linhas, 3 idiomas) e a sequência de `tools/qa_ufc4_menu.py`. Conferir por foto que nada se sobrepõe nem sai da tela com a lista maior, e que a navegação passa por todas as linhas. Limite de hoje no arquivo: 3 seções e 11 linhas por página (tabela de 14); a nova página pede 4 seções e umas 17 linhas, então a tela do menu tem de crescer junto.
-
-## Pedido anotado, NÃO implementado nem compilado (31/12/2026): seção "Mais" só com "Voltar"
-
-- **Pedido do usuário:** tirar a seção "Mais" quando ela só tem "Voltar". Acontece em **Controles**, **Jogo** e **Efeitos** (`menu.lua`, `PAGES.controls`, `game`, `effects`; esta última some com o pedido da página Visual). O botão B continua voltando.
-- **Ficam como estão:** "Voltar" em Cheats, Visual da luta e na página principal, onde há outras linhas na mesma seção.
-- **Cuidado:** a arte do menu tem 3 grupos fixos (5, 3 e 3 linhas) e mantém na tela os que não são usados; conferir por foto que o título e a linha do grupo vazio somem, e que o B volta nas duas páginas. Atualizar `tools/qa_ufc4_menu.py`.
+- **Autorização:** "Pode fazer tudo" (correção + os 3 pedidos do menu + build).
+- **Busca direta (`03baf99`):** `Scheduler::WaitHostCopiesFor` acha as anotações por endereço (uma por bloco de 64 KiB, encadeadas por posição) em vez de percorrer todas. PC, 720p, 1 luta, liga e desliga a cada 5 s, blocos de cena parecida: 191,7 contra 160,2 FPS (+19,7%; com 700 a 800 desenhos +18,7%), p99 8,9 contra 8,6 ms, 0 erros. É o ganho das duas partes juntas contra o código antigo; na build 155 a mesma conta dava +18%. Passos por espera evitada: ~120. Desliga com `BB_HOST_COPY_EXACT=0`. **Não provado:** Ally.
+- **Uma resolução (`1e7becc`):** `scene_1080p` manda na cena e na janela, no launcher, no menu e no `recomplauncher.json`; `internal_width/height` saíram da configuração. A saída do console segue 720p (até 720p) ou 1080p, os tamanhos do PS4. Janela maior que o monitor é reduzida.
+- **Página Visual:** Tela, Imagem e Efeitos em sequência. A arte do jogo só tem 3 seções e 11 linhas, então são duas telas ligadas: descer da última linha segue para Efeitos, subir volta. "Brilho e calibração" foi para Tela; "Visual da luta" para o fim.
+- **"Mais" só com "Voltar":** saiu de Controles e Jogo. **Limite:** ficam dois traços sem texto, da arte do jogo; sem título e com o estilo "learn" (testados) continuam lá.
+- **Shaders:** lista 692 -> 699 (as 7 novas do Ally; 1.045 repetidas retiradas).
+- **Pacotes (build 163, `1e7becc`):** `out/linux/UFC4MONS.AppImage` `3d606f2d…`; `dist/UFC4MONS-Windows-x64.zip` `31df127b…`.
+- **Conferido no pacote Windows com o jogo:** percurso do menu com 29 opções, 0 problemas, valores mantidos após reiniciar e save restaurado (`qa/menu-29`; fotos em `qa/menu-28`); 540p, 720p, 900p e 4K abrem até o menu, 0 erros (`qa/res_try.py`, `qa/res-1`). **Linux (WSL):** autoteste, 15 telas, sem dados pessoais, ZIP em Downloads com a caixinha desligada, ligada, travada e fechada pela Steam. O jogo não rodou no AppImage.
+- **QA:** `tools/qa_ufc4_menu.py` lê o ZIP das sessões e usa uma pasta Downloads própria; `--shots` fotografa cada passo. O save de origem é a cópia de `qa/menu-28`: a pasta `Downloads/UFC4MONS_kit_PC` não existe mais ali (não foi removida por esta IA).
+- **Próxima ação única:** teste do usuário no Ally em 1080p e 720p, 20 W, caixinha marcada. Se melhorar, trocar os números do site e dos READMEs (o texto da resolução já foi trocado) e pedir o sim para publicar.
 
 ## Build 155 entregue: duas esperas da CPU cortadas e ZIP em Downloads (`62a2cda`, 31/12/2026, 01h)
 

@@ -50,7 +50,8 @@ def main():
     for f in save.rglob('*'): f.chmod(0o666) if f.is_file() else None
     (base/'ufc4mons_config.ini').write_text(''.join(f'{k}={v}\n' for k, v in dict(CONFIG, game_dir=a.game).items()), encoding='utf8')
     pad = a.out.resolve()/'pad.txt'; pad.write_bytes(b'')
-    env = dict(os.environ, LOCALAPPDATA=str(a.out.resolve()), BB_PAD_FILE=str(pad), BB_VOLUME='0',
+    home = a.out.resolve()/'home'; (home/'Downloads').mkdir(parents=True)  # the .zip of the sessions go there, not to the user's
+    env = dict(os.environ, LOCALAPPDATA=str(a.out.resolve()), USERPROFILE=str(home), BB_PAD_FILE=str(pad), BB_VOLUME='0',
                PATH=str(Path(sys.executable).parent)+os.pathsep+os.environ['PATH'])  # the launcher's preparation
     def log():
         """The newest session's: the launcher keeps one folder per start of the game."""
@@ -89,15 +90,14 @@ def main():
         """What the menu read last: the options, as the runtime has them."""
         files = sorted((base/'user').glob('ufc4mons_menu*.json'), key=lambda f: f.stat().st_mtime)
         return json.loads(files[-1].read_text(encoding='utf8')) if files else {}
-    began, zips = time.time(), {}
+    zips = {}
     def packed():
-        """The logs of this run's ended sessions: the launcher leaves only their .zip, in Downloads. They go away with the run."""
-        for z in (Path.home()/'Downloads').glob('UFC4MONS-medicao-*.zip'):
-            if z.stat().st_mtime < began or z in zips: continue
+        """The logs of this run's ended sessions: the launcher leaves only their .zip, in Downloads."""
+        for z in (home/'Downloads').glob('UFC4MONS-medicao-*.zip'):
+            if z in zips: continue
             try:
                 with zipfile.ZipFile(z) as f:
-                    part = lambda name: ''.join(f.read(n).decode('utf8', 'replace') for n in f.namelist() if n.endswith(name))
-                    if a.out.name in part('effective_env.txt'): zips[z] = part('runtime.log')
+                    zips[z] = ''.join(f.read(n).decode('utf8', 'replace') for n in f.namelist() if n.endswith('runtime.log'))
             except (OSError, zipfile.BadZipFile): pass # still being written
         return ''.join(zips.values())
     result = dict(options={}, problems=[])
@@ -160,8 +160,6 @@ def main():
         pid = game()
         if pid: subprocess.run(['taskkill', '/F', '/PID', str(pid)], capture_output=True)
         time.sleep(1); proc.poll() is None and proc.kill()
-        packed()
-        for z in zips: z.unlink(missing_ok=True)
     if a.kept: # the same key from another start gives another value
         first = json.loads((a.kept/'menu.json').read_text(encoding='utf8'))['options']
         result['problems'] += [f'{k}: the game did not keep {v}' for k, v in first.items()
