@@ -330,6 +330,17 @@ u64 WriteStepMaxGpuBytes() {
     }();
     return max_bytes;
 }
+/// UFC 4: pages past that limit are stepped too while the writes to them are isolated. The game writes
+/// a few words per frame beside 2-3 KiB of GPU data (fighter selection, entrances, some fights), and
+/// each write waited 5-17 ms for the GPU. A page that gets a burst goes back to the download for a
+/// while. BB_WRITE_STEP_BIG=0 (or experiment bit 32): always the download.
+bool WriteStepBig() {
+    static const bool enabled = [] {
+        const char* env = std::getenv("BB_WRITE_STEP_BIG");
+        return !(env && env[0] == '0');
+    }();
+    return enabled && !BbToggle::Experiment(32);
+}
 /// Optional upper bound on GPU-owned bytes in a page for BB_WRITE_WINDOW (0 = unlimited).
 /// Prevents opening write windows on loading/bulk pages full of GPU-owned data while still
 /// covering small false-sharing pages (e.g. 0x1000521000 with 128-160 GPU B).
@@ -751,7 +762,8 @@ bool BufferCache::DecideWriteStep(VAddr device_addr, u64 size, bool assume_locks
         PageManager::RequestWindow();
         return true;
     }
-    if (near || gpu_bytes == 0 || gpu_bytes > WriteStepMaxGpuBytes()) {
+    const bool big = gpu_bytes > WriteStepMaxGpuBytes();
+    if (near || gpu_bytes == 0 || (big && !(from_guest && WriteStepBig()))) {
         (near ? step_no_near : gpu_bytes == 0 ? step_no_other : step_no_big)
             .fetch_add(1, std::memory_order_relaxed);
         why = near ? 2 : gpu_bytes == 0 ? 3 : 1;
@@ -760,17 +772,33 @@ bool BufferCache::DecideWriteStep(VAddr device_addr, u64 size, bool assume_locks
     }
     static std::mutex burst_mutex;
     static std::unordered_map<VAddr, std::pair<u64, u32>> bursts;
+    static std::unordered_map<VAddr, u64> big_bursts; // page -> stepped again from this tick on
     std::scoped_lock lk{burst_mutex};
+    const auto barred = big ? big_bursts.find(page) : big_bursts.end();
+    if (barred != big_bursts.end()) {
+        if (scheduler.CurrentTick() < barred->second) {
+            step_no_big.fetch_add(1, std::memory_order_relaxed);
+            why = 1;
+            out();
+            return false;
+        }
+        big_bursts.erase(barred);
+    }
     auto& burst = bursts[page];
     const u64 tick = scheduler.CurrentTick();
     if (burst.first != tick) {
         burst = {tick, 0};
     }
-    if (burst.second >= 8) {
+    // A step takes microseconds, a download milliseconds: the game writes some of these rows whole.
+    if (burst.second >= (big ? 64u : 8u)) {
         if (window_ok) {
             window_opens.fetch_add(1, std::memory_order_relaxed);
             PageManager::RequestWindow();
             return true;
+        }
+        if (big) {
+            constexpr u64 Rest = 2000; // submissions: a few seconds
+            big_bursts[page] = tick + Rest;
         }
         step_no_burst.fetch_add(1, std::memory_order_relaxed);
         why = 3;
