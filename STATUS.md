@@ -1,5 +1,13 @@
 # STATUS — diário de execução
 
+## Próxima versão: espera da thread de desenhos (ramo `ufc4mons/drawrec`, 31/12/2026, 00h)
+
+- **Causa medida no Ally (build 139, 720p):** 22,7% do tempo parado esperando cópias, 3,5 esperas por quadro (1080p: 18,3% e 3,9). Na `bb:DrawRec` as amostras de espera vêm todas de `RunDmaData`. O "85% ocupada" inclui essa espera. A tabela compara blocos de 64 KiB e a espera cobre todas as cópias da fila.
+- **Implementado (`bcf38ed`, só no ramo):** compara os bytes exatos e espera só a cópia que os lê. `BB_HOST_COPY_EXACT=0` volta ao anterior. Compila no Windows; Linux não compilado.
+- **Teste no PC (`qa/cut-20261230-234413-hc720`), inválido para FPS:** o usuário tinha outros jogos abertos. Só diagnóstico: espera de 22 a 31% nas janelas antigas contra 5 a 11% nas que misturam as duas; a thread seguiu 97% ocupada e o FPS não subiu. Sem ganho provado.
+- **Próxima ação do ramo:** com o PC livre, 3 lutas com `qa/abcopy.py` (alterna a cada 10 s) e `qa/abread.py`, `BB_SECTIONS=1` para achar para onde foi o tempo. Só dividir a thread se ela ainda for o limite.
+- **Cuidado:** `out/windows/bin` está com o executável do ramo. Recompilar em `ufc4mons/auditoria` antes de empacotar. O AppImage 145 e o ZIP 147 estão intactos.
+
 ## Build 145 entregue e repositório preparado; nada publicado (30/12/2026, 23h50)
 
 - **AppImage normal** (`2637a21`, build 145) `out/linux/UFC4MONS.AppImage` `6ae95ff5…`, enviado ao usuário. Conferido no WSL: autoteste, 15 telas em 3 idiomas, caixinha desligada, aviso de erro, cópia/exportar/importar save, contador "340 / 692", sem arquivos do jogo. **O jogo não rodou nele.**
