@@ -814,12 +814,15 @@ void BufferCache::SmallGuestCopy(const BbCopy::Item& item) {
         // GpuComm thread's own batch). Suspected in the vertex explosions with
         // BB_VK_RECORD_THREAD=0 (issue #39).
         item.run(item);
+        return; // done: nothing is left to wait for
     } else if (!BbToggle::Disabled(BbToggle::PoolSmallCopies)) {
         scheduler.RecordHostCopy([item] { item.run(item); });
     } else {
         BbCopy::QueueCopy(item);
+        scheduler.NoteHostCopySource(item.source, item.size);
+        return;
     }
-    scheduler.NoteHostCopySource(item.source, item.size);
+    scheduler.NoteHostCopySource(item.source, item.size, false);
 }
 
 void BufferCache::ExtendWriteFault(VAddr device_addr, u64 guest_rip) {

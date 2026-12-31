@@ -424,7 +424,7 @@ u32 HostCopySlotOf(u64 granule, u32 slots) {
 }
 } // namespace
 
-void Scheduler::NoteHostCopySource(u64 address, u64 size) {
+void Scheduler::NoteHostCopySource(u64 address, u64 size, bool pooled) {
     if (size == 0) {
         return;
     }
@@ -432,6 +432,7 @@ void Scheduler::NoteHostCopySource(u64 address, u64 size) {
     const u64 last = (address + size - 1) >> HostCopyGranuleShift;
     std::scoped_lock lk{host_copy_sources_mutex};
     const u64 seq = ++host_copy_source_seq;
+    host_copy_notes[seq % HostCopyNotes] = {address, address + size, host_copies_issued, pooled};
     if (last - first >= HostCopyMaxGranules) {
         host_copy_big_seq = seq;
         return;
@@ -448,6 +449,12 @@ void Scheduler::NoteHostCopySource(u64 address, u64 size) {
 }
 
 void Scheduler::WaitHostCopiesFor(u64 address, u64 size) {
+    static const bool exact = [] {
+        const char* env = std::getenv("BB_HOST_COPY_EXACT");
+        return !(env && env[0] == '0');
+    }();
+    u64 needed = 0; // the last recorded copy that reads the range
+    bool pooled = false, known = false;
     {
         std::scoped_lock lk{host_copy_sources_mutex};
         bool overlap = host_copy_big_seq > host_copy_sources_done;
@@ -465,8 +472,54 @@ void Scheduler::WaitHostCopiesFor(u64 address, u64 size) {
             BbStats::host_copy_waits_skipped.fetch_add(1, std::memory_order_relaxed);
             return;
         }
+        // The table knows 64 KiB granules: a counter next to constants being copied is found there
+        // too, and waiting for every copy issued so far takes until the recording thread has
+        // caught up (22% of the draw thread's time in UFC 4 at 720p on the Ally).
+        if (exact && !BbToggle::Experiment(16)) {
+            const u64 done = host_copies_done.load(std::memory_order_acquire);
+            // Notes whose copies are done leave the front: the scan stays short.
+            while (host_copy_sources_done < host_copy_source_seq &&
+                   host_copy_source_seq - host_copy_sources_done <= HostCopyNotes) {
+                const auto& note = host_copy_notes[(host_copy_sources_done + 1) % HostCopyNotes];
+                if (note.pooled || note.issued > done) {
+                    break;
+                }
+                ++host_copy_sources_done;
+            }
+            known = host_copy_source_seq - host_copy_sources_done <= HostCopyNotes;
+            const u64 end = address + std::max<u64>(size, 1);
+            for (u64 seq = host_copy_sources_done + 1; known && seq <= host_copy_source_seq; ++seq) {
+                const auto& note = host_copy_notes[seq % HostCopyNotes];
+                if (note.begin < end && address < note.end) {
+                    if (note.pooled) {
+                        pooled = true;
+                    } else {
+                        needed = std::max(needed, note.issued);
+                    }
+                }
+            }
+            if (known && !pooled && needed <= done) {
+                BbStats::host_copy_waits_exact.fetch_add(1, std::memory_order_relaxed);
+                return;
+            }
+        }
     }
-    WaitHostCopies();
+    if (!known) {
+        WaitHostCopies();
+        return;
+    }
+    if (host_copies_done.load(std::memory_order_acquire) < needed) {
+        BbStats::WaitTimer timer{BbStats::host_copies_wait_ns};
+        BbStats::host_copy_waits.fetch_add(1, std::memory_order_relaxed);
+        KickRecording(true);
+        while (host_copies_done.load(std::memory_order_acquire) < needed) {
+            std::this_thread::yield();
+        }
+    }
+    if (pooled) {
+        BbStats::WaitTimer timer{BbStats::copy_threads_wait_ns};
+        BbCopy::WaitAsync();
+    }
 }
 
 void Scheduler::WaitHostCopies() {

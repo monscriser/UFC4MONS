@@ -1023,7 +1023,8 @@ public:
 
     /// bbport: guest memory [address, address + size) a host copy issued now will read (the
     /// source of a deferred upload or rename). WaitHostCopiesFor waits only for these.
-    void NoteHostCopySource(u64 address, u64 size);
+    /// `pooled`: the copy threads make the copy; false: the recording thread (RecordHostCopy).
+    void NoteHostCopySource(u64 address, u64 size, bool pooled = true);
     /// Waits for the host copies when one of them may still read [address, address + size): a
     /// write there (the command processor's WRITE_DATA/DMA) must not change what they copy.
     /// Writes elsewhere do not wait (the hardware's command processor writes do not wait for
@@ -1328,6 +1329,15 @@ private:
     u64 host_copy_source_seq = 0;
     u64 host_copy_sources_done = 0;  ///< notes up to this one are copied
     u64 host_copy_big_seq = 0;       ///< last note too large for the table (counts as everywhere)
+    /// The notes themselves (note n at n % HostCopyNotes): what the table finds is checked against the
+    /// bytes, and only the copies that read them are waited for.
+    struct HostCopyNote {
+        u64 begin = 0, end = 0;
+        u64 issued = 0; ///< host_copies_issued with this copy: done once host_copies_done reaches it
+        bool pooled = false;
+    };
+    static constexpr u32 HostCopyNotes = 16384;
+    std::array<HostCopyNote, HostCopyNotes> host_copy_notes{};
     std::atomic<u64> deferred_signals_issued{0}; ///< by the thread recording (A or B)
     std::atomic<u32> producer_tid{0};                 ///< ProducerScope: the thread inside
     std::atomic<const char*> producer_where{nullptr}; ///< and where
