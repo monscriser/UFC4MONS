@@ -253,6 +253,7 @@ private:
     std::atomic<u32> recipes_given{0};
     u32 recipes_total = 0; ///< shown on the screen; 0 once that is over
     std::mutex recipes_mutex;
+    std::unordered_set<u64> recipes_before; ///< in that file when the session started
     std::vector<u64> recipes_done; ///< not in the file beside the driver's cache yet
     struct AheadJob;
     std::unordered_set<u64> early_compute, early_draws; ///< scanner thread only

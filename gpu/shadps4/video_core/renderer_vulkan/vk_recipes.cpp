@@ -193,7 +193,7 @@ struct Watcher::State {
 };
 
 Watcher::Watcher(const std::unordered_set<u64>& known, const std::unordered_set<u64>& built,
-                 std::function<void(u32)> total,
+                 std::function<void(u32, u32)> total,
                  std::function<void(std::shared_ptr<const Recipe>)> ready, bool watch)
     : state{std::make_unique<State>()} {
     const char* path = std::getenv("BB_RECIPES");
@@ -207,7 +207,7 @@ Watcher::Watcher(const std::unordered_set<u64>& known, const std::unordered_set<
     std::fseek(file, 0, SEEK_SET);
     const size_t got = std::fread(data.data(), 4, data.size(), file);
     std::fclose(file);
-    u32 found = 0, damaged = 0;
+    u32 found = 0, damaged = 0, fresh = 0;
     In all{data.data(), data.data() + got};
     if (all.Get() != Magic) {
         return;
@@ -276,9 +276,11 @@ Watcher::Watcher(const std::unordered_set<u64>& known, const std::unordered_set<
             ++damaged;
             continue;
         }
-        if (all_known || built.contains(recipe.id)) {
+        const bool quick = built.contains(recipe.id);
+        if (all_known || (quick && !watch)) {
             continue; // the caches already have it
         }
+        fresh += !quick;
         pending->missing = u32(recipe.stages.size());
         for (size_t s = 0; s < needs.size(); ++s) {
             auto& versions = state->wanted[recipe.stages[s].hash];
@@ -294,9 +296,9 @@ Watcher::Watcher(const std::unordered_set<u64>& known, const std::unordered_set<
         ++state->left;
         state->recipes.push_back(std::move(pending));
     }
-    std::printf("GPU: %u pipeline recipes, %u to build when the game loads their shaders, %u damaged "
-                "(BB_RECIPES)\n", found, state->left, damaged);
-    total(state->left);
+    std::printf("GPU: %u pipeline recipes, %u to build when the game loads their shaders (%u new to the driver), "
+                "%u damaged (BB_RECIPES)\n", found, state->left, fresh, damaged);
+    total(state->left, fresh);
     if (state->left && watch) {
         thread = std::jthread([this](std::stop_token stop) { Run(stop); });
     }

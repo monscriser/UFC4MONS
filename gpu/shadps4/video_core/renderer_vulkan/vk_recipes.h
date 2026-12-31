@@ -56,9 +56,13 @@ void RecordKnown(const std::unordered_set<u64>& programs);
 /// `built` in an earlier session (the driver's cache has them).
 class Watcher {
 public:
-    /// `watch`: false leaves the game's memory alone (the game does not run) and only Look finds programs.
+    /// `known`: the programs in this computer's shader cache. `built`: recipes whose pipelines are in the
+    /// driver's cache; they are translated again all the same, or their first use in play would do it.
+    /// `total` gets how many there are to build, and how many of those the driver's cache lacks.
+    /// `watch`: false leaves the game's memory alone (the game does not run): only Look finds programs, and
+    /// only for recipes not in `built`.
     Watcher(const std::unordered_set<u64>& known, const std::unordered_set<u64>& built,
-            std::function<void(u32)> total, std::function<void(std::shared_ptr<const Recipe>)> ready,
+            std::function<void(u32, u32)> total, std::function<void(std::shared_ptr<const Recipe>)> ready,
             bool watch = true);
     ~Watcher();
 

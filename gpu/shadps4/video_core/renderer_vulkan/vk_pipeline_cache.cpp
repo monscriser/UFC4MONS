@@ -627,8 +627,8 @@ PipelineCache::PipelineCache(const Instance& instance_, Scheduler& scheduler_,
 }
 
 // ufc4mons: BB_SHADERS_ONLY=1, the launcher's "Prepare shaders" (PrepareShaders). The game does not run: the
-// driver's work is kept, in its cache. The translated shaders are not: the next session translates them again
-// while the game loads, which is quick without the driver's part, and shows no message for these.
+// driver's work is kept, in its cache. The translated shaders are not, here or in play, until a draw uses them:
+// each session translates them again while the game loads, quickly without the driver's part and with no message.
 static bool ShadersOnly() {
     static const bool on = [] {
         const char* env = std::getenv("BB_SHADERS_ONLY");
@@ -657,27 +657,18 @@ void PipelineCache::StartRecipes() {
         }
     }
     Recipes::RecordKnown(known);
-    std::unordered_set<u64> built, prepared;
     if (!driver_cache_path.empty() && std::filesystem::exists(driver_cache_path)) {
-        const auto read = [this](const char* name, std::unordered_set<u64>& ids) {
-            const Common::FS::IOFile file{std::filesystem::path{driver_cache_path} += name,
-                                          Common::FS::FileAccessMode::Read};
-            for (u64 id; file.IsOpen() && file.Read(id);) {
-                ids.insert(id);
-            }
-        };
-        read(".recipes", built);
-        read(".prepared", prepared);
-        std::erase_if(prepared, [&](u64 id) { return built.contains(id); });
-        if (ShadersOnly()) {
-            built.merge(prepared);
+        const Common::FS::IOFile file{std::filesystem::path{driver_cache_path} += ".recipes",
+                                      Common::FS::FileAccessMode::Read};
+        for (u64 id; file.IsOpen() && file.Read(id);) {
+            recipes_before.insert(id);
         }
     }
-    recipe_watcher = std::make_unique<Recipes::Watcher>(known, built, [this, quick = u32(prepared.size())](u32 total) {
+    recipe_watcher = std::make_unique<Recipes::Watcher>(known, recipes_before, [this](u32 total, u32 fresh) {
         if (ShadersOnly()) {
             std::printf("shaders: 0 / %u\n", total); // the launcher reads these
             recipes_total = total;
-        } else if (total >= 20 + quick) { // a few left over are not worth a message
+        } else if (fresh >= 20) { // a few left over are not worth a message
             recipes_total = total;
             BbOverlay::ShaderProgress(0, int(total));
         }
@@ -709,7 +700,7 @@ bool PipelineCache::PrepareShaders(const std::filesystem::path& game) {
 void PipelineCache::SaveRecipesDone() {
     SaveDriverCache();
     if (!driver_cache_path.empty()) {
-        const Common::FS::IOFile file{std::filesystem::path{driver_cache_path} += ShadersOnly() ? ".prepared" : ".recipes",
+        const Common::FS::IOFile file{std::filesystem::path{driver_cache_path} += ".recipes",
                                       Common::FS::FileAccessMode::Append};
         if (file.IsOpen() && file.Write(recipes_done) == recipes_done.size()) {
             recipes_done.clear();
@@ -1110,7 +1101,9 @@ void PipelineCache::BuildRecipe(const Recipes::Recipe& recipe) {
     }
     std::scoped_lock lk{recipes_mutex};
     ++(built ? recipes_built : recipes_failed);
-    recipes_done.push_back(recipe.id);
+    if (!recipes_before.contains(recipe.id)) {
+        recipes_done.push_back(recipe.id);
+    }
     const u32 done = recipes_built + recipes_failed;
     if (ShadersOnly()) { // PrepareShaders saves, once
         std::printf("shaders: %u / %u\n", done, recipes_total);
