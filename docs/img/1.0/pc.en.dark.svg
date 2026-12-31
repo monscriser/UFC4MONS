@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="570" viewBox="0 0 760 570" role="img" aria-labelledby="t d"><title id="t">On the PC: each fix, before and after</title><desc id="d">Ryzen 7 5700X, RTX 5060 Ti, Windows 11 · each panel is a measurement of its own</desc><style>text{font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;fill:#f0f6fc}.t{font-size:17px;font-weight:600}.s{font-size:12px;font-weight:400;fill:#9198a1}.p{font-size:13px;font-weight:600}.l{font-size:13px}.v{font-size:12px;font-weight:600}</style>
+<text class="t" x="0" y="22">On the PC: each fix, before and after</text>
+<text class="s" x="0" y="42">Ryzen 7 5700X, RTX 5060 Ti, Windows 11 · each panel is a measurement of its own</text>
+<text class="p" x="0" y="82">Game copies without stopping the frame: average <tspan class="s">· higher is better</tspan></text>
+<line x1="190" y1="90" x2="190" y2="150" stroke="#3d444d"/>
+<text class="l" x="180" y="109" text-anchor="end">Before</text>
+<path d="M190,94 h328.1 a4,4 0 0 1 4,4 v14 a4,4 0 0 1 -4,4 h-328.1 z" fill="#6e7681"/>
+<text class="v" x="532.1" y="109">113.7 FPS</text>
+<text class="l" x="180" y="137" text-anchor="end">After</text>
+<path d="M190,122 h416.0 a4,4 0 0 1 4,4 v14 a4,4 0 0 1 -4,4 h-416.0 z" fill="#7da300"/>
+<text class="v" x="620.0" y="137">143.8 FPS<tspan class="s" dx="8">+26%</tspan></text>
+<text class="p" x="0" y="184">Game copies without stopping the frame: 1% low <tspan class="s">· higher is better</tspan></text>
+<line x1="190" y1="192" x2="190" y2="252" stroke="#3d444d"/>
+<text class="l" x="180" y="211" text-anchor="end">Before</text>
+<path d="M190,196 h316.2 a4,4 0 0 1 4,4 v14 a4,4 0 0 1 -4,4 h-316.2 z" fill="#6e7681"/>
+<text class="v" x="520.2" y="211">62.6 FPS</text>
+<text class="l" x="180" y="239" text-anchor="end">After</text>
+<path d="M190,224 h416.0 a4,4 0 0 1 4,4 v14 a4,4 0 0 1 -4,4 h-416.0 z" fill="#7da300"/>
+<text class="v" x="620.0" y="239">82.1 FPS<tspan class="s" dx="8">+31%</tspan></text>
+<text class="p" x="0" y="286">Draw thread waits only for what it needs, 720p <tspan class="s">· higher is better</tspan></text>
+<line x1="190" y1="294" x2="190" y2="354" stroke="#3d444d"/>
+<text class="l" x="180" y="313" text-anchor="end">Before</text>
+<path d="M190,298 h347.0 a4,4 0 0 1 4,4 v14 a4,4 0 0 1 -4,4 h-347.0 z" fill="#6e7681"/>
+<text class="v" x="551.0" y="313">160.2 FPS</text>
+<text class="l" x="180" y="341" text-anchor="end">After</text>
+<path d="M190,326 h416.0 a4,4 0 0 1 4,4 v14 a4,4 0 0 1 -4,4 h-416.0 z" fill="#7da300"/>
+<text class="v" x="620.0" y="341">191.7 FPS<tspan class="s" dx="8">+20%</tspan></text>
+<text class="p" x="0" y="388">Freeze in the first fight, empty cache <tspan class="s">· lower is better</tspan></text>
+<line x1="190" y1="396" x2="190" y2="456" stroke="#3d444d"/>
+<text class="l" x="180" y="415" text-anchor="end">Before</text>
+<path d="M190,400 h416.0 a4,4 0 0 1 4,4 v14 a4,4 0 0 1 -4,4 h-416.0 z" fill="#6e7681"/>
+<text class="v" x="620.0" y="415">1,534 – 1,638 ms</text>
+<text class="l" x="180" y="443" text-anchor="end">After</text>
+<path d="M190,428 h45.0 a4,4 0 0 1 4,4 v14 a4,4 0 0 1 -4,4 h-45.0 z" fill="#7da300"/>
+<text class="v" x="249.0" y="443">64 – 191 ms</text>
+<text class="p" x="0" y="490">Changing the fighter in the selection <tspan class="s">· lower is better</tspan></text>
+<line x1="190" y1="498" x2="190" y2="558" stroke="#3d444d"/>
+<text class="l" x="180" y="517" text-anchor="end">Before</text>
+<path d="M190,502 h416.0 a4,4 0 0 1 4,4 v14 a4,4 0 0 1 -4,4 h-416.0 z" fill="#6e7681"/>
+<text class="v" x="620.0" y="517">865 ms</text>
+<text class="l" x="180" y="545" text-anchor="end">After</text>
+<path d="M190,530 h189.2 a4,4 0 0 1 4,4 v14 a4,4 0 0 1 -4,4 h-189.2 z" fill="#7da300"/>
+<text class="v" x="393.2" y="545">398 ms<tspan class="s" dx="8">-54%</tspan></text>
+</svg>

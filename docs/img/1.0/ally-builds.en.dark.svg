@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="468" viewBox="0 0 760 468" role="img" aria-labelledby="t d"><title id="t">ROG Ally at 20 W: scenes of the same weight, one day later</title><desc id="d">Builds 116 and 123 · 1080p, high graphics · average FPS by draws in each frame</desc><style>text{font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;fill:#f0f6fc}.t{font-size:17px;font-weight:600}.s{font-size:12px;font-weight:400;fill:#9198a1}.p{font-size:13px;font-weight:600}.l{font-size:13px}.v{font-size:12px;font-weight:600}</style>
+<text class="t" x="0" y="22">ROG Ally at 20 W: scenes of the same weight, one day later</text>
+<text class="s" x="0" y="42">Builds 116 and 123 · 1080p, high graphics · average FPS by draws in each frame</text>
+<text class="p" x="0" y="82">500 to 749 draws <tspan class="s">· higher is better</tspan></text>
+<line x1="190" y1="90" x2="190" y2="150" stroke="#3d444d"/>
+<text class="l" x="180" y="109" text-anchor="end">Build 116</text>
+<path d="M190,94 h390.4 a4,4 0 0 1 4,4 v14 a4,4 0 0 1 -4,4 h-390.4 z" fill="#6e7681"/>
+<text class="v" x="594.4" y="109">69.4 FPS</text>
+<text class="l" x="180" y="137" text-anchor="end">Build 123</text>
+<path d="M190,122 h416.0 a4,4 0 0 1 4,4 v14 a4,4 0 0 1 -4,4 h-416.0 z" fill="#7da300"/>
+<text class="v" x="620.0" y="137">73.9 FPS<tspan class="s" dx="8">+6%</tspan></text>
+<text class="p" x="0" y="184">750 to 999 draws <tspan class="s">· higher is better</tspan></text>
+<line x1="190" y1="192" x2="190" y2="252" stroke="#3d444d"/>
+<text class="l" x="180" y="211" text-anchor="end">Build 116</text>
+<path d="M190,196 h373.9 a4,4 0 0 1 4,4 v14 a4,4 0 0 1 -4,4 h-373.9 z" fill="#6e7681"/>
+<text class="v" x="577.9" y="211">66.5 FPS</text>
+<text class="l" x="180" y="239" text-anchor="end">Build 123</text>
+<path d="M190,224 h384.7 a4,4 0 0 1 4,4 v14 a4,4 0 0 1 -4,4 h-384.7 z" fill="#7da300"/>
+<text class="v" x="588.7" y="239">68.4 FPS<tspan class="s" dx="8">+3%</tspan></text>
+<text class="p" x="0" y="286">1000 to 1249 draws <tspan class="s">· higher is better</tspan></text>
+<line x1="190" y1="294" x2="190" y2="354" stroke="#3d444d"/>
+<text class="l" x="180" y="313" text-anchor="end">Build 116</text>
+<path d="M190,298 h352.9 a4,4 0 0 1 4,4 v14 a4,4 0 0 1 -4,4 h-352.9 z" fill="#6e7681"/>
+<text class="v" x="556.9" y="313">62.8 FPS</text>
+<text class="l" x="180" y="341" text-anchor="end">Build 123</text>
+<path d="M190,326 h374.5 a4,4 0 0 1 4,4 v14 a4,4 0 0 1 -4,4 h-374.5 z" fill="#7da300"/>
+<text class="v" x="578.5" y="341">66.6 FPS<tspan class="s" dx="8">+6%</tspan></text>
+<text class="p" x="0" y="388">1250 to 1499 draws <tspan class="s">· higher is better</tspan></text>
+<line x1="190" y1="396" x2="190" y2="456" stroke="#3d444d"/>
+<text class="l" x="180" y="415" text-anchor="end">Build 116</text>
+<path d="M190,400 h327.9 a4,4 0 0 1 4,4 v14 a4,4 0 0 1 -4,4 h-327.9 z" fill="#6e7681"/>
+<text class="v" x="531.9" y="415">58.4 FPS</text>
+<text class="l" x="180" y="443" text-anchor="end">Build 123</text>
+<path d="M190,428 h360.3 a4,4 0 0 1 4,4 v14 a4,4 0 0 1 -4,4 h-360.3 z" fill="#7da300"/>
+<text class="v" x="564.3" y="443">64.1 FPS<tspan class="s" dx="8">+10%</tspan></text>
+</svg>
