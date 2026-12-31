@@ -12,6 +12,12 @@
 - **Como entendi a ordem:** Tela, Imagem, Efeitos (seção aberta na própria página), Mais (Visual da luta, Brilho e calibração). Entra junto com a resolução única.
 - **Onde mexer:** `scripts/ufc4_ui/features/ufc4mons/menu.lua` (seções e linhas, 3 idiomas) e a sequência de `tools/qa_ufc4_menu.py`. Conferir por foto que nada se sobrepõe nem sai da tela com a lista maior, e que a navegação passa por todas as linhas. Limite de hoje no arquivo: 3 seções e 11 linhas por página (tabela de 14); a nova página pede 4 seções e umas 17 linhas, então a tela do menu tem de crescer junto.
 
+## Pedido anotado, NÃO implementado nem compilado (31/12/2026): seção "Mais" só com "Voltar"
+
+- **Pedido do usuário:** tirar a seção "Mais" quando ela só tem "Voltar". Acontece em **Controles**, **Jogo** e **Efeitos** (`menu.lua`, `PAGES.controls`, `game`, `effects`; esta última some com o pedido da página Visual). O botão B continua voltando.
+- **Ficam como estão:** "Voltar" em Cheats, Visual da luta e na página principal, onde há outras linhas na mesma seção.
+- **Cuidado:** a arte do menu tem 3 grupos fixos (5, 3 e 3 linhas) e mantém na tela os que não são usados; conferir por foto que o título e a linha do grupo vazio somem, e que o B volta nas duas páginas. Atualizar `tools/qa_ufc4_menu.py`.
+
 ## Build 155 entregue: duas esperas da CPU cortadas e ZIP em Downloads (`62a2cda`, 31/12/2026, 01h)
 
 - **Arquivos:** `out/linux/UFC4MONS.AppImage` `c5bbdad9…`; `dist/UFC4MONS-Windows-x64.zip` `eb79dfb8…`.
