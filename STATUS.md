@@ -10,7 +10,7 @@
 
 - **Pedido do usuário (foto no Ally):** tudo o que está dentro de "Efeitos" (sombras, plateia, luzes, lente) fica direto na página Visual, sem submenu; e a seção "Tela" vem primeiro, antes de "Imagem". Só anotar, sem compilar.
 - **Como entendi a ordem:** Tela, Imagem, Efeitos (seção aberta na própria página), Mais (Visual da luta, Brilho e calibração). Entra junto com a resolução única.
-- **Onde mexer:** `scripts/ufc4_ui/features/ufc4mons/menu.lua` (seções e linhas, 3 idiomas) e a sequência de `tools/qa_ufc4_menu.py`. Conferir por foto que nada se sobrepõe nem sai da tela com a lista maior, e que a navegação passa por todas as linhas.
+- **Onde mexer:** `scripts/ufc4_ui/features/ufc4mons/menu.lua` (seções e linhas, 3 idiomas) e a sequência de `tools/qa_ufc4_menu.py`. Conferir por foto que nada se sobrepõe nem sai da tela com a lista maior, e que a navegação passa por todas as linhas. Limite de hoje no arquivo: 3 seções e 11 linhas por página (tabela de 14); a nova página pede 4 seções e umas 17 linhas, então a tela do menu tem de crescer junto.
 
 ## Build 155 entregue: duas esperas da CPU cortadas e ZIP em Downloads (`62a2cda`, 31/12/2026, 01h)
 
