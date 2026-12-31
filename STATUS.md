@@ -1,12 +1,18 @@
 # STATUS — diário de execução
 
-## Próxima versão: espera da thread de desenhos (ramo `ufc4mons/drawrec`, 31/12/2026, 00h)
+## Build 155 entregue: duas esperas da CPU cortadas e ZIP em Downloads (`62a2cda`, 31/12/2026, 01h)
 
-- **Causa medida no Ally (build 139, 720p):** 22,7% do tempo parado esperando cópias, 3,5 esperas por quadro (1080p: 18,3% e 3,9). Na `bb:DrawRec` as amostras de espera vêm todas de `RunDmaData`. O "85% ocupada" inclui essa espera. A tabela compara blocos de 64 KiB e a espera cobre todas as cópias da fila.
-- **Implementado (`bcf38ed`, só no ramo):** compara os bytes exatos e espera só a cópia que os lê. `BB_HOST_COPY_EXACT=0` volta ao anterior. Compila no Windows; Linux não compilado.
-- **Teste no PC (`qa/cut-20261230-234413-hc720`), inválido para FPS:** o usuário tinha outros jogos abertos. Só diagnóstico: espera de 22 a 31% nas janelas antigas contra 5 a 11% nas que misturam as duas; a thread seguiu 97% ocupada e o FPS não subiu. Sem ganho provado.
-- **Próxima ação do ramo:** com o PC livre, 3 lutas com `qa/abcopy.py` (alterna a cada 10 s) e `qa/abread.py`, `BB_SECTIONS=1` para achar para onde foi o tempo. Só dividir a thread se ela ainda for o limite.
-- **Cuidado:** `out/windows/bin` está com o executável do ramo. Recompilar em `ufc4mons/auditoria` antes de empacotar. O AppImage 145 e o ZIP 147 estão intactos.
+- **Arquivos:** `out/linux/UFC4MONS.AppImage` `c5bbdad9…`; `dist/UFC4MONS-Windows-x64.zip` `eb79dfb8…`.
+- **Causa medida no Ally (build 139):** a thread de desenhos parava esperando cópias 22,7% do tempo em 720p (3,5 por quadro) e 18,3% em 1080p, sempre em `RunDmaData`. Dos 587 piores quadros (1%) em 1080p, 446 eram esperas de 5 a 17 ms por escritas do jogo em páginas da GPU, quase todas na seleção e nas entradas.
+- **Correção 1 (`bcf38ed`):** compara os bytes exatos e espera só a cópia que os lê. No PC, 720p, 3 lutas, mesmo peso de cena: 163,5 -> 194,4 FPS (com 700 a 800 desenhos, 162,7 -> 192,0, +18%); espera 33,5% -> 4,5%; p99 igual (8,4 contra 8,7 ms). Desliga com `BB_HOST_COPY_EXACT=0`.
+- **Correção 2 (`8c5c3fa`):** essas escritas são feitas passo a passo, até 64 por envio. Seleção no PC: esperas acima de 2 ms, 795 -> 44 a cada 10 s. Desliga com `BB_WRITE_STEP_BIG=0`. Imagens certas em 38 capturas com as duas.
+- **Medição inválida descartada:** a primeira (`cut-20261230-234413-hc720`) foi com outros jogos abertos. `qa/abread.py` deu um falso -11% (relógio 1 s fora); usar `qa/abblk.py`.
+- **Registros de desempenho (`7d7752a`, `62a2cda`):** com a caixinha marcada, fica só o `.zip` na pasta Downloads, também no Windows. A pasta da sessão é apagada depois do `.zip` gravado e relido; se falhar, fica para a próxima. Sessões já empacotadas por versões antigas não são apagadas.
+- **Defeito achado no teste e corrigido antes da entrega:** o empacotador de sessões antigas nascia junto com o jogo e podia apagar a gravação que começava (e deixar o relatório de erro sem log).
+- **Conferido:** ZIP com a caixinha desligada (nada), ligada, travada e fechada pela Steam no Linux (com um programa no lugar do jogo); no Windows com o jogo real, encerrado à força; autoteste, telas, sem dados pessoais. No Windows o ZIP não traz processador nem GPU, só tempos de quadro.
+- **Não provado:** ganho no Ally (estimativa: até uns 6% em 720p, pouco em 1080p, menos engasgos na seleção e nas entradas); o jogo não rodou no AppImage; CUSA14204.
+- **Incidente:** a troca de ramo escondeu `share/skip_movie.mkv` (sparse checkout) e o empacotamento falhou; resolvido com `git sparse-checkout add share`.
+- **Próxima ação única:** teste do usuário no Ally em 1080p e 720p, 20 W, com a caixinha marcada. Se melhorar, trocar os números do site e dos READMEs e pedir o sim para publicar. Dividir a thread só se ela ainda for o limite.
 
 ## Build 145 entregue e repositório preparado; nada publicado (30/12/2026, 23h50)
 
