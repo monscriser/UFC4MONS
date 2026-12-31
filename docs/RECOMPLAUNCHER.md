@@ -28,8 +28,8 @@ O RecompLauncher só lista projeto com o código próprio público no Git e que 
 - [x] Capas e fundo do launcher (`cover_*.png`, `fight.png`, `steam_icon.png`) no Git por decisão do dono (30/12/2026). São arte do UFC 4, dos seus donos: a GPL do código não vale para elas.
 - [x] Submódulos `imgui`, `fsr-vulkan` e `LibAtrac9` registrados no commit usado.
 - [x] Sem caminhos deste PC nos scripts. A pasta `/home/monscriser/...` de `build-appimage-pgo.sh` é o nome gravado no perfil, criado só durante a build. Perfil em `packaging/linux/pgo_ally_gcc.tar.gz`; compilador por `scripts/build-gcc16.sh`.
-- [ ] Clone limpo compilando Windows e Linux: provado pelo próprio `release.yml` na primeira execução (não rodou ainda).
-- [ ] Releases por `.github/workflows/release.yml` (etiqueta `v*` deixa um rascunho; à mão, só os artefatos). Escrito, sem execução. `tests.yml` passa no WSL.
+- [x] Clone limpo compilando Windows e Linux: `release.yml`, execução 52917059317 (`ad57c48`, 31/12/2026).
+- [x] Releases por `.github/workflows/release.yml` (etiqueta `v*` deixa um rascunho; à mão, só os artefatos). Pacotes provados à mão; o passo do rascunho ainda não rodou. `tests.yml` passa no WSL.
 - [x] Histórico conferido (145 commits): nenhum arquivo do jogo; as imagens em `docs/images` são as do projeto de origem, já públicas.
 - [x] Feito em 31/12/2026: copiar o site (`site-UFC4MONS`, com READMEs) para a raiz e ligar o GitHub Pages em `main`.
 
