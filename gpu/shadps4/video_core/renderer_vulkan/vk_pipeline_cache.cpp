@@ -698,8 +698,10 @@ bool PipelineCache::PrepareShaders(const std::filesystem::path& game) {
 }
 
 void PipelineCache::SaveRecipesDone() {
-    SaveDriverCache();
-    if (!driver_cache_path.empty()) {
+    if (!recipes_done.empty()) { // else the driver's cache had them all
+        SaveDriverCache();
+    }
+    if (!driver_cache_path.empty() && !recipes_done.empty()) {
         const Common::FS::IOFile file{std::filesystem::path{driver_cache_path} += ".recipes",
                                       Common::FS::FileAccessMode::Append};
         if (file.IsOpen() && file.Write(recipes_done) == recipes_done.size()) {
