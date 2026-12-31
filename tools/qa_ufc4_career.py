@@ -20,13 +20,13 @@ import time
 from pathlib import Path
 from PIL import Image
 
-BASE_DIR = Path("/home/monscriser/.local/share/UFC4MONS")
+BASE_DIR = Path.home() / ".local/share/UFC4MONS"
 CACHE_DIR = BASE_DIR / "cache/CUSA14209"
-GAME_DIR = Path("/home/monscriser/Games/CUSA14209")
+GAME_DIR = Path(os.environ.get("UFC4_GAME", Path.home() / "Games/CUSA14209"))
 MAIN_USER_DIR = BASE_DIR / "user"
 QA_CAREER_USER = BASE_DIR / "user_qa_career"
 MEAS_DIR = BASE_DIR / "measurements"
-SKIP_MKV = Path("/home/monscriser/UFC4MONS_WORK/source/share/skip_movie.mkv")
+SKIP_MKV = Path(__file__).resolve().parents[1] / "share/skip_movie.mkv"
 
 
 def require_free_memory(need_mb: int = 4000) -> None:
@@ -323,7 +323,7 @@ def run_career_qa(binary: Path, rblin: str = "a", deferred: bool = True,
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--binary", type=Path, default=Path("/home/monscriser/UFC4MONS_WORK/source/out/sacredfire"))
+    ap.add_argument("--binary", type=Path, default=Path(__file__).resolve().parents[1] / "out/sacredfire")
     ap.add_argument("--rblin", choices=["a", "s"], default="a")
     ap.add_argument("--no-deferred", action="store_true")
     ap.add_argument("--fight-seconds", type=int, default=30)

@@ -1,0 +1,123 @@
+# The UFC4MONS packages, from this repository alone: no game data, nothing uploaded from a computer.
+# A tag v* also leaves a draft release with them; by hand (workflow_dispatch) they are only artifacts.
+name: release
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Linux AppImage and Windows programs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0 # the build number counts the commits
+      - name: Host tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential flex cmake ninja-build pkg-config glslang-tools python3 squashfs-tools zlib1g-dev \
+            libgmp-dev libmpfr-dev libmpc-dev libisl-dev libvulkan-dev libasound2-dev libpulse-dev libpipewire-0.3-dev libjack-jackd2-dev \
+            libsndio-dev libdbus-1-dev libudev-dev libdecor-0-dev libdrm-dev libgbm-dev libegl-dev libgl-dev libwayland-dev libxkbcommon-dev \
+            libx11-dev libx11-xcb-dev libxcb1-dev libxcursor-dev libxext-dev libxfixes-dev libxi-dev libxinerama-dev libxrandr-dev libxrender-dev libxss-dev libxtst-dev
+      - name: Compiler of the Ally's profile (cache)
+        id: gcc
+        uses: actions/cache@v4
+        with:
+          path: /opt/gcc-16.2
+          key: gcc-16.2.0-${{ hashFiles('scripts/build-gcc16.sh') }}
+      - name: Compiler of the Ally's profile
+        run: sudo bash scripts/build-gcc16.sh
+      - name: Cache pinned inputs
+        uses: actions/cache@v4
+        with:
+          path: |
+            out/windows/downloads
+            out/windows/deps/src
+            out/windows/toolchain
+          key: inputs-${{ hashFiles('packaging/windows/deps.lock') }}
+      - name: Fetch and verify inputs
+        run: bash scripts/windows/fetch-deps.sh
+      - name: AppImage start program
+        run: |
+          mkdir -p out/linux
+          curl -fsSL --retry 3 -o out/linux/appimage-runtime https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
+          echo '2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d  out/linux/appimage-runtime' | sha256sum -c -
+      - name: Linux AppImage
+        run: sudo bash scripts/build-appimage-pgo.sh && sudo chown -R "$USER" .
+      - name: Launcher self-test
+        run: APPIMAGE_EXTRACT_AND_RUN=1 out/linux/UFC4MONS.AppImage --self-test
+      - name: Windows programs
+        run: |
+          bash scripts/build-windows.sh
+          out/windows/toolchain/llvm-mingw-*/bin/x86_64-w64-mingw32-strip --strip-debug out/windows/bin/{sacredfire-game,ufc4mons-launcher}.exe
+      - name: Files the Windows package needs
+        run: |
+          tar -czf windows-programs.tar.gz out/windows/bin out/windows/downloads/python-*-embed-amd64.zip out/windows/downloads/aerolib.inl \
+            $(find out/windows/deps/src out/windows/toolchain -maxdepth 4 \( -iname 'LICENSE*' -o -name COPYRIGHT -o -path '*/LICENSES/*.txt' \) -not -path '*/.git/*')
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-programs
+          path: windows-programs.tar.gz
+          retention-days: 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: UFC4MONS-Linux
+          path: |
+            out/linux/UFC4MONS.AppImage
+            out/linux/UFC4MONS-Linux.zip
+
+  windows:
+    name: Windows package
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-programs
+      - name: Package
+        shell: bash
+        run: |
+          tar -xzf windows-programs.tar.gz
+          python tools/package_ufc4mons_windows.py --zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: UFC4MONS-Windows
+          path: dist/UFC4MONS-Windows-x64.zip
+
+  release:
+    name: Draft release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build, windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: UFC4MONS-*
+          merge-multiple: true
+          path: packages
+      - name: Draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd packages
+          find . -mindepth 2 -type f -exec mv -t . {} +
+          sha256sum *.AppImage *.zip | tee SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --title "UFC4MONS $GITHUB_REF_NAME" --notes-file SHA256SUMS.txt \
+            *.AppImage *.zip SHA256SUMS.txt

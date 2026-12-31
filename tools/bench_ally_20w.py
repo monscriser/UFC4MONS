@@ -12,9 +12,9 @@ import sys
 import time
 from pathlib import Path
 
-BASE_DIR = Path("/home/monscriser/.local/share/UFC4MONS")
+BASE_DIR = Path.home() / ".local/share/UFC4MONS"
 CACHE_DIR = BASE_DIR / "cache/CUSA14209"
-GAME_DIR = Path("/home/monscriser/Games/CUSA14209")
+GAME_DIR = Path(os.environ.get("UFC4_GAME", Path.home() / "Games/CUSA14209"))
 # BB_QA_USER: another profile, for a shader cache of its own ("user_qa" shares the player's).
 QA_USER_DIR = BASE_DIR / os.environ.get("BB_QA_USER", "user_qa")
 MAIN_USER_DIR = BASE_DIR / "user"
@@ -445,7 +445,7 @@ def run_one(name: str, binary: Path, extra_env: dict, combat_seconds: int = 40, 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--binary", type=Path, default=Path("/home/monscriser/UFC4MONS_WORK/source/out/sacredfire"))
+    ap.add_argument("--binary", type=Path, default=Path(__file__).resolve().parents[1] / "out/sacredfire")
     ap.add_argument("--presets", nargs="+", default=["B1_opt", "B3_earlyz", "A_control", "B2_prep0", "D720_diag"])
     ap.add_argument("--combat-seconds", type=int, default=240)
     ap.add_argument("--max-wall", type=int, default=420)

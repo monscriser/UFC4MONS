@@ -29,3 +29,9 @@ logs/
 .env
 *_paths.json
 /share/aerolib.inl
+
+# What the build itself needs
+!/launcher/ufc4mons/recipes.bin
+/out/
+/dist/
+__pycache__/
