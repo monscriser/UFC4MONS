@@ -56,14 +56,22 @@ void RecordKnown(const std::unordered_set<u64>& programs);
 /// `built` in an earlier session (the driver's cache has them).
 class Watcher {
 public:
+    /// `watch`: false leaves the game's memory alone (the game does not run) and only Look finds programs.
     Watcher(const std::unordered_set<u64>& known, const std::unordered_set<u64>& built,
-            std::function<void(u32)> total, std::function<void(std::shared_ptr<const Recipe>)> ready);
+            std::function<void(u32)> total, std::function<void(std::shared_ptr<const Recipe>)> ready,
+            bool watch = true);
     ~Watcher();
+
+    /// Takes the programs in a file of the game; `ready` runs on this thread. Not while watching.
+    void Look(std::span<const u8> file);
+    /// Recipes whose programs were not all found.
+    u32 Left() const;
 
 private:
     struct State;
     void Run(std::stop_token stop);
-    void Found(u64 hash, uintptr_t footer);
+    /// `read` copies the program, its footer `offset` bytes after its start; false: it is not there.
+    void Found(u64 hash, const std::function<bool(u32 offset, u8* out, size_t size)>& read);
     std::unique_ptr<State> state;
     std::jthread thread;
 };

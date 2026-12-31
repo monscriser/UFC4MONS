@@ -43,6 +43,7 @@
 #include "video_core/renderer_vulkan/vk_shader_util.h"
 #include "bbport_overlay.h"
 #include "bbport_toggles.h"
+#include "ufc4_shader_files.h"
 
 extern thread_local bool bb_assert_recovers; // shim/common/assert.cpp
 
@@ -625,9 +626,9 @@ PipelineCache::PipelineCache(const Instance& instance_, Scheduler& scheduler_,
     StartRecipes();
 }
 
-extern "C" void bbgpu_request_quit(void);
-// ufc4mons: BB_SHADERS_ONLY=1, the launcher's "Prepare shaders": the game closes when they are built, or when
-// no more came for a while (those of a mode the game has not loaded are built in that mode).
+// ufc4mons: BB_SHADERS_ONLY=1, the launcher's "Prepare shaders" (PrepareShaders). The game does not run: the
+// driver's work is kept, in its cache. The translated shaders are not: the next session translates them again
+// while the game loads, which is quick without the driver's part, and shows no message for these.
 static bool ShadersOnly() {
     static const bool on = [] {
         const char* env = std::getenv("BB_SHADERS_ONLY");
@@ -636,22 +637,14 @@ static bool ShadersOnly() {
     return on;
 }
 
+// The launcher asks for an early end by making this file: what is being built ends and is saved.
+static bool ShadersStop() {
+    static const char* const path = std::getenv("BB_SHADERS_STOP");
+    std::error_code ec;
+    return path && std::filesystem::exists(path, ec);
+}
+
 void PipelineCache::StartRecipes() {
-    if (ShadersOnly()) {
-        shaders_only_timer = std::jthread([this](std::stop_token stop) {
-            for (u32 waited = 0, last = 0; !stop.stop_requested();) {
-                std::this_thread::sleep_for(std::chrono::seconds(1));
-                const u32 done = recipes_built + recipes_failed;
-                waited = done == last ? waited + 1 : 0;
-                last = done;
-                if (waited >= (shaders_only_few ? 3u : done ? 20u : 60u)) {
-                    std::printf("GPU: shaders only: %u ready, closing\n", done);
-                    bbgpu_request_quit();
-                    return;
-                }
-            }
-        });
-    }
     if (!TranslatesAhead()) {
         return;
     }
@@ -664,28 +657,66 @@ void PipelineCache::StartRecipes() {
         }
     }
     Recipes::RecordKnown(known);
-    std::unordered_set<u64> built;
+    std::unordered_set<u64> built, prepared;
     if (!driver_cache_path.empty() && std::filesystem::exists(driver_cache_path)) {
-        const Common::FS::IOFile file{std::filesystem::path{driver_cache_path} += ".recipes",
-                                      Common::FS::FileAccessMode::Read};
-        for (u64 id; file.IsOpen() && file.Read(id);) {
-            built.insert(id);
+        const auto read = [this](const char* name, std::unordered_set<u64>& ids) {
+            const Common::FS::IOFile file{std::filesystem::path{driver_cache_path} += name,
+                                          Common::FS::FileAccessMode::Read};
+            for (u64 id; file.IsOpen() && file.Read(id);) {
+                ids.insert(id);
+            }
+        };
+        read(".recipes", built);
+        read(".prepared", prepared);
+        std::erase_if(prepared, [&](u64 id) { return built.contains(id); });
+        if (ShadersOnly()) {
+            built.merge(prepared);
         }
     }
-    recipe_watcher = std::make_unique<Recipes::Watcher>(known, built, [this](u32 total) {
-        if (total >= 20) { // a few left over are not worth a message
+    recipe_watcher = std::make_unique<Recipes::Watcher>(known, built, [this, quick = u32(prepared.size())](u32 total) {
+        if (ShadersOnly()) {
+            std::printf("shaders: 0 / %u\n", total); // the launcher reads these
+            recipes_total = total;
+        } else if (total >= 20 + quick) { // a few left over are not worth a message
             recipes_total = total;
             BbOverlay::ShaderProgress(0, int(total));
         }
-        shaders_only_few = total < 20; // those of modes not loaded at the start: nothing to wait for
     }, [this](std::shared_ptr<const Recipes::Recipe> recipe) {
         if (!recipe_builders) {
             recipe_builders = std::make_unique<PipelineCompiler>(
-                std::clamp(std::thread::hardware_concurrency() / 4, 1u, 4u));
+                ShadersOnly() ? std::max(std::thread::hardware_concurrency(), 3u) - 2 // nothing else runs
+                              : std::clamp(std::thread::hardware_concurrency() / 4, 1u, 4u));
         }
         ++recipes_given;
         recipe_builders->Submit([this, recipe = std::move(recipe)] { BuildRecipe(*recipe); });
-    });
+    }, !ShadersOnly());
+}
+
+bool PipelineCache::PrepareShaders(const std::filesystem::path& game) {
+    PumpWarmup(true); // the pipelines of earlier sessions, when the driver changed
+    if (!recipe_watcher || !recipe_watcher->Left()) {
+        SaveDriverCache();
+        return true;
+    }
+    const u32 files = Ufc4::ForEachShaderFile(game, [this](std::span<const u8> file) { recipe_watcher->Look(file); });
+    std::printf("GPU: %u files with shaders, %u recipes not found in them\n", files, recipe_watcher->Left());
+    recipe_builders.reset(); // ends when every job is done
+    std::scoped_lock lk{recipes_mutex};
+    SaveRecipesDone();
+    return files > 1; // eboot.bin and a package at least
+}
+
+void PipelineCache::SaveRecipesDone() {
+    SaveDriverCache();
+    if (!driver_cache_path.empty()) {
+        const Common::FS::IOFile file{std::filesystem::path{driver_cache_path} += ShadersOnly() ? ".prepared" : ".recipes",
+                                      Common::FS::FileAccessMode::Append};
+        if (file.IsOpen() && file.Write(recipes_done) == recipes_done.size()) {
+            recipes_done.clear();
+        }
+    }
+    std::printf("GPU: recipes: %u pipelines built ahead, %u not possible, %.0f ms of work\n",
+                recipes_built.load(), recipes_failed.load(), recipes_ns / 1e6);
 }
 
 struct PipelineCache::PendingPipeline {
@@ -698,7 +729,6 @@ struct PipelineCache::PendingPipeline {
 };
 
 PipelineCache::~PipelineCache() {
-    shaders_only_timer = {};
     recipe_watcher.reset();
     recipe_builders.reset();
     translators.reset();
@@ -1008,6 +1038,9 @@ void PipelineCache::SubmitAhead(const AmdGpu::Regs& regs) {
 /// A builder's job: the state of the recipe through the path of a draw, then the driver's work, whose
 /// result stays in its pipeline cache.
 void PipelineCache::BuildRecipe(const Recipes::Recipe& recipe) {
+    if (ShadersOnly() && ShadersStop()) {
+        return;
+    }
     const auto start = std::chrono::steady_clock::now();
     const auto job = std::make_unique<AheadJob>();
     job->sel.regs = &job->regs;
@@ -1048,14 +1081,16 @@ void PipelineCache::BuildRecipe(const Recipes::Recipe& recipe) {
         for (const auto& [first, words] : recipe.regs) {
             std::ranges::copy(words, job->regs.reg_array.begin() + first);
         }
+        bool usable = true;
         for (const auto& stage : recipe.stages) {
             auto* program = const_cast<AmdGpu::ShaderProgram*>(job->regs.ProgramForStage(u32(stage.replay.hw_stage)));
             if (!program) {
-                return;
+                usable = false;
+                break;
             }
             program->address = std::bit_cast<u64>(stage.code.get()) >> 8;
         }
-        if (PrepareGraphicsPipeline(job->sel)) {
+        if (usable && PrepareGraphicsPipeline(job->sel)) {
             key_hash = std::hash<GraphicsPipelineKey>{}(job->sel.graphics_key);
             GraphicsPipeline::SerializationSupport sdata{};
             const GraphicsPipeline pipeline{instance, scheduler, desc_heap, profile, job->sel.graphics_key,
@@ -1077,6 +1112,10 @@ void PipelineCache::BuildRecipe(const Recipes::Recipe& recipe) {
     ++(built ? recipes_built : recipes_failed);
     recipes_done.push_back(recipe.id);
     const u32 done = recipes_built + recipes_failed;
+    if (ShadersOnly()) { // PrepareShaders saves, once
+        std::printf("shaders: %u / %u\n", done, recipes_total);
+        return;
+    }
     // The few that come later (a mode's own) do not bring the message back.
     const bool over = done == recipes_given && done >= recipes_total * 9 / 10;
     if (recipes_total) {
@@ -1084,19 +1123,7 @@ void PipelineCache::BuildRecipe(const Recipes::Recipe& recipe) {
         recipes_total = over ? 0 : recipes_total;
     }
     if (done == recipes_given) { // all that is in memory by now
-        SaveDriverCache();
-        if (!driver_cache_path.empty()) {
-            const Common::FS::IOFile file{std::filesystem::path{driver_cache_path} += ".recipes",
-                                          Common::FS::FileAccessMode::Append};
-            if (file.IsOpen() && file.Write(recipes_done) == recipes_done.size()) {
-                recipes_done.clear();
-            }
-        }
-        std::printf("GPU: recipes: %u pipelines built ahead, %u not possible, %.0f ms of work\n",
-                    recipes_built.load(), recipes_failed.load(), recipes_ns / 1e6);
-        if (over && ShadersOnly()) {
-            bbgpu_request_quit();
-        }
+        SaveRecipesDone();
     }
 }
 

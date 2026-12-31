@@ -22,6 +22,7 @@ source and tool). This file lists what the archive contains besides SacredFire's
 | xxHash | bin/sacredfire-game.exe | BSD-2-Clause | xxHash-LICENSE.txt |
 | Zydis and Zycore | bin/sacredfire-game.exe (TLS site decoding, shader recompiler) | MIT | Zydis-LICENSE.txt, Zycore-LICENSE.txt |
 | miniz | bin/sacredfire-game.exe (window icon PNG) | MIT | miniz-LICENSE.txt |
+| Zstandard 1.5.7 (decompression) | bin/sacredfire-game.exe (the game's shader files) | BSD-3-Clause | zstd-LICENSE.txt |
 | Vulkan-Headers | compiled in | Apache-2.0 / MIT | Vulkan-Headers-LICENSE.md |
 | VulkanMemoryAllocator | compiled in | MIT | VulkanMemoryAllocator-LICENSE.txt |
 | magic_enum | compiled in | MIT | magic_enum-LICENSE.txt |

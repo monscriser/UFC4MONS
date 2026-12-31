@@ -194,7 +194,7 @@ struct Watcher::State {
 
 Watcher::Watcher(const std::unordered_set<u64>& known, const std::unordered_set<u64>& built,
                  std::function<void(u32)> total,
-                 std::function<void(std::shared_ptr<const Recipe>)> ready)
+                 std::function<void(std::shared_ptr<const Recipe>)> ready, bool watch)
     : state{std::make_unique<State>()} {
     const char* path = std::getenv("BB_RECIPES");
     std::FILE* file = path && *path ? std::fopen(path, "rb") : nullptr;
@@ -297,14 +297,35 @@ Watcher::Watcher(const std::unordered_set<u64>& known, const std::unordered_set<
     std::printf("GPU: %u pipeline recipes, %u to build when the game loads their shaders, %u damaged "
                 "(BB_RECIPES)\n", found, state->left, damaged);
     total(state->left);
-    if (state->left) {
+    if (state->left && watch) {
         thread = std::jthread([this](std::stop_token stop) { Run(stop); });
     }
 }
 
 Watcher::~Watcher() = default;
 
-void Watcher::Found(u64 hash, uintptr_t footer) {
+u32 Watcher::Left() const {
+    return state->left;
+}
+
+void Watcher::Look(std::span<const u8> file) {
+    for (size_t at = 0; at + Footer <= file.size() && state->left; at += 4) { // programs are aligned in the files
+        if (std::memcmp(&file[at], "OrbShdr", 7) != 0) {
+            continue;
+        }
+        AmdGpu::BinaryInfo info;
+        std::memcpy(&info, &file[at], Footer);
+        Found(info.shader_hash, [&](u32 offset, u8* out, size_t size) {
+            if (offset > at) {
+                return false;
+            }
+            std::memcpy(out, &file[at - offset], size);
+            return true;
+        });
+    }
+}
+
+void Watcher::Found(u64 hash, const std::function<bool(u32 offset, u8* out, size_t size)>& read) {
     const auto it = state->wanted.find(hash);
     if (it == state->wanted.end()) {
         return;
@@ -315,9 +336,7 @@ void Watcher::Found(u64 hash, uintptr_t footer) {
         const auto code = std::shared_ptr<u8>(
             static_cast<u8*>(::operator new(size, std::align_val_t{256})),
             [](u8* p) { ::operator delete(p, std::align_val_t{256}); });
-        uintptr_t at = footer - want.offset;
-        if ((at & 0xFF) || runtime_memory_scan(&at, code.get(), size) != size ||
-            at != footer - want.offset || XXH3_64bits(code.get(), size) != want.code_hash) {
+        if (!read(want.offset, code.get(), size) || XXH3_64bits(code.get(), size) != want.code_hash) {
             return false;
         }
         for (Pending* user : want.users) {
@@ -379,7 +398,11 @@ void Watcher::Run(std::stop_token stop) {
                 if (buffer[i] == 0x5362724F && i + Footer / 4 <= valid && (buffer[i + 1] & 0xFFFFFF) == 0x726468) {
                     AmdGpu::BinaryInfo info;
                     std::memcpy(&info, &buffer[i], Footer);
-                    Found(info.shader_hash, at + i * 4);
+                    Found(info.shader_hash, [footer = at + i * 4](u32 offset, u8* out, size_t size) {
+                        const uintptr_t start = footer - offset;
+                        uintptr_t from = start;
+                        return !(start & 0xFF) && runtime_memory_scan(&from, out, size) == size && from == start;
+                    });
                 }
             }
             seen += words * 4;

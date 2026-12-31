@@ -18,6 +18,7 @@ Nenhuma build ou release do UFC4MONS distribui arquivos proprietários do jogo (
 | **tsl::robin_map** | `Tessil/robin-map` | `v1.4.0` | MIT | Tabelas hash de baixa latência |
 | **magic_enum** | `Neargye/magic_enum` | `v0.9.7` | MIT | Reflexão de enums C++ |
 | **miniz** | `richgel999/miniz` | `3.1.0` | MIT | Compressão zlib |
+| **Zstandard** | `facebook/zstd` | `v1.5.7` | BSD-3-Clause | Leitura dos shaders nos arquivos do jogo |
 | **Boost (headers)** | `boostorg/boost` | `1.92.0` | BSL-1.0 | Containers e utilitários header-only |
 | **Fontes Barlow** | Google Fonts (`launcher/ufc4mons/assets/Barlow-*.ttf`) | OFL | SIL OFL 1.1 | Tipografia do launcher externo |
 | **DejaVu Sans** | `gpu/third_party/fonts` | embedded | Bitstream Vera / Public Domain | Fonte do overlay in-game |

@@ -78,6 +78,7 @@ if (NOT WIN32)
     pkg_check_modules(X11 REQUIRED IMPORTED_TARGET x11)
 endif()
 find_package(miniz REQUIRED)
+find_package(zstd CONFIG REQUIRED)
 find_package(Zydis REQUIRED)
 find_program(GLSLANG_COMPILER NAMES glslang glslangValidator REQUIRED)
 
@@ -211,10 +212,13 @@ if (NOT WIN32)
     target_compile_options(bbgpu PRIVATE -ftls-model=initial-exec)
     # Runtime symbols (runtime_memory_*, runtime_process_*) resolve against bb-probe.
     target_link_options(bbgpu PRIVATE -Wl,--allow-shlib-undefined)
+    # Mesa's drivers use the system's libzstd: this copy stays out of their symbol lookup.
+    target_link_options(bbgpu PRIVATE -Wl,--exclude-libs,libzstd.a)
 endif()
 target_link_libraries(bbgpu PRIVATE ffx-vulkan::portable ffx-vulkan::fsr4-v07-vulkan)
 target_link_libraries(bbgpu PUBLIC Vulkan::Headers fmt::fmt Boost::headers magic_enum::magic_enum
     tsl::robin_map GPUOpen::VulkanMemoryAllocator PkgConfig::XXHASH PkgConfig::SDL3 miniz::miniz Zydis::Zydis sirit)
+target_link_libraries(bbgpu PRIVATE zstd::libzstd_static)
 if (BB_AVPLAYER)
     target_link_libraries(bbgpu PUBLIC PkgConfig::FFMPEG)
 endif()

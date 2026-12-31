@@ -1,5 +1,15 @@
 # STATUS — diário de execução
 
+## Preparar shaders sem abrir o jogo: escrito, NÃO compilado (30/12/2026)
+
+- **Pedido do usuário:** "Preparar shaders" abria o jogo; tem de só preparar os arquivos, pelo launcher. Corrigir no código e **não compilar ainda**: ele testa a build 139 no Ally, traz os resultados e tudo entra junto na próxima.
+- **Como fica:** o launcher continua aberto e mostra "Preparando shaders 120 / 681". O programa do jogo roda sem janela e sem código do jogo (`BB_SHADERS_ONLY`, `bbgpu_prepare_shaders`), lê os shaders em `eboot.bin` e `databigs/*.big` (`gpu/shim/ufc4_shader_files.cpp`), monta os pipelines e grava o cache do driver. Jogar ou fechar no meio pede a parada (`user/shaders_stop`) e guarda o que ficou pronto.
+- **Primeira sessão depois:** o jogo ainda traduz de novo esses shaders durante a carga (parte rápida, sem o driver) e não mostra o aviso. A lista fica em `.prepared`, ao lado do cache do driver.
+- **Conferido (só leitura, por script):** 681 de 681 receitas e 539 de 539 programas da lista estão nos arquivos do CUSA14209; o formato bate nos 292 `.rsf`, nenhum danificado.
+- **Não conferido:** nada foi compilado nem executado. Hipótese a provar: o cache feito sem janela serve à sessão normal. Na próxima build: cache vazio, preparar, abrir o jogo e ver o tempo por receita e se o aviso não volta; parar no meio; jogar durante; pasta sem shaders (saída 3); Windows e Linux; CUSA14204.
+- **Dependência nova:** Zstandard 1.5.7 (`packaging/windows/deps.lock`, BSD), só a descompressão. A próxima build precisa baixar o código do GitHub oficial: **pedir autorização ao usuário antes**.
+- **Próxima ação:** resultados do usuário no Ally (build 139); corrigir o que vier, baixar o Zstandard com o sim dele, compilar e provar. Reversão: o commit desta seção.
+
 ## Build 139 entregue (`90f5f7b`, 30/12/2026, 22h30)
 
 - **Arquivos:** `UFC4MONS-medicao.AppImage` `4f9a786d…`; `UFC4MONS.AppImage` `f56d6323…`; `dist/UFC4MONS-Windows-x64.zip` `fc792bd4…`. Traz tudo da seção seguinte.

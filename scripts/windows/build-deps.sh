@@ -57,6 +57,7 @@ CMAKE_SUBDIR=build/cmake cmake_install xxHash lib/pkgconfig/libxxhash.pc -DBUILD
 CMAKE_SUBDIR=dependencies/zycore cmake_install zydis lib/cmake/zycore/zycore-config.cmake -DZYAN_DEV_MODE=OFF -DBUILD_SHARED_LIBS=OFF -DZYCORE_BUILD_EXAMPLES=OFF -DZYCORE_BUILD_TESTS=OFF
 cmake_install zydis lib/cmake/zydis/zydis-config.cmake -DZYDIS_BUILD_EXAMPLES=OFF -DZYDIS_BUILD_TOOLS=OFF -DZYDIS_BUILD_DOXYGEN=OFF -DZYAN_SYSTEM_ZYCORE=ON -DBUILD_SHARED_LIBS=OFF "-DCMAKE_C_FLAGS=-I$sysroot/include"
 cmake_install miniz lib/cmake/miniz/minizConfig.cmake -DBUILD_SHARED_LIBS=OFF -DBUILD_EXAMPLES=OFF -DBUILD_FUZZERS=OFF -DBUILD_TESTS=OFF
+CMAKE_SUBDIR=build/cmake cmake_install zstd lib/cmake/zstd/zstdConfig.cmake -DZSTD_BUILD_PROGRAMS=OFF -DZSTD_BUILD_TESTS=OFF -DZSTD_BUILD_SHARED=OFF -DZSTD_BUILD_COMPRESSION=OFF -DZSTD_BUILD_DICTBUILDER=OFF -DZSTD_LEGACY_SUPPORT=OFF -DZSTD_MULTITHREAD_SUPPORT=OFF
 cmake_install VulkanMemoryAllocator include/vk_mem_alloc.h
 cmake_install magic_enum include/magic_enum/magic_enum.hpp -DMAGIC_ENUM_OPT_BUILD_EXAMPLES=OFF -DMAGIC_ENUM_OPT_BUILD_TESTS=OFF -DMAGIC_ENUM_OPT_INSTALL=ON
 cmake_install xbyak include/xbyak/xbyak.h

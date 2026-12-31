@@ -19,6 +19,7 @@ fmt git https://github.com/fmtlib/fmt.git 1be298e1bd68957e4cd352e1f676f00e07dcfb
 xxHash git https://github.com/Cyan4973/xxHash.git c87183a77d67f7d37e3d2d1b7eaac5e7c695e4f0 BSD-2-Clause target
 zydis git https://github.com/zyantific/zydis.git a2278f1d254e492f6a6b39f6cb5d1f5d515659dc MIT target
 miniz git https://github.com/richgel999/miniz.git 77d0dce8627735138c51770d1799a1ef48f2117d MIT target
+zstd git https://github.com/facebook/zstd.git f8745da6ff1ad1e7bab384bd1f9d742439278e99 BSD-3-Clause target
 VulkanMemoryAllocator git https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator.git 1d8f600fd424278486eade7ed3e877c99f0846b1 MIT header
 magic_enum git https://github.com/Neargye/magic_enum.git e046b69a3736d314fad813e159b1c192eaef92cd MIT header
 xbyak git https://github.com/herumi/xbyak.git 9d8ff37306f39c6a71cf998078cbe880ce5dc224 BSD-3-Clause header

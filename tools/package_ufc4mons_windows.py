@@ -84,7 +84,7 @@ def shared_data(data):
                          (ROOT / 'third_party/LibAtrac9/LICENSE', 'LibAtrac9.txt'),
                          (deps / 'SDL/LICENSE.txt', 'SDL3.txt'), (deps / 'fmt/LICENSE', 'fmt.txt'),
                          (deps / 'xxHash/LICENSE', 'xxHash.txt'), (deps / 'zydis/LICENSE', 'Zydis.txt'),
-                         (deps / 'miniz/LICENSE', 'miniz.txt'), (deps / 'magic_enum/LICENSE', 'magic_enum.txt'),
+                         (deps / 'miniz/LICENSE', 'miniz.txt'), (deps / 'zstd/LICENSE', 'zstd.txt'), (deps / 'magic_enum/LICENSE', 'magic_enum.txt'),
                          (deps / 'VulkanMemoryAllocator/LICENSE.txt', 'VulkanMemoryAllocator.txt'),
                          (deps / 'boost-1.92.0/LICENSE_1_0.txt', 'Boost.txt'),
                          (ROOT / 'gpu/third_party/half/LICENSE.txt', 'half.txt'),

@@ -13,11 +13,13 @@
 #include "bbport_toggles.h"
 #include <algorithm>
 #include <atomic>
+#include <bit>
 #include <condition_variable>
 #include <boost/asio/io_context.hpp>
 #include "common/polyfill_thread.h"
 #include "video_core/renderdoc.h"
 #include <cstring>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <chrono>
@@ -35,6 +37,12 @@
 #include "core/signals.h"
 #include "sdl_window.h"
 #include "video_core/renderer_vulkan/vk_rasterizer.h"
+#include "video_core/amdgpu/liverpool.h"
+#include "video_core/buffer_cache/buffer_cache.h"
+#include "video_core/renderer_vulkan/vk_instance.h"
+#include "video_core/renderer_vulkan/vk_object_motion.h"
+#include "video_core/renderer_vulkan/vk_pipeline_cache.h"
+#include "video_core/renderer_vulkan/vk_scheduler.h"
 
 extern "C" {
 // runtime_memory.c
@@ -320,6 +328,23 @@ extern "C" int bbgpu_init(const BbGpuConfig* config) {
     Libraries::GnmDriver::RegisterLib(&resolver);
     Libraries::VideoOut::RegisterLib(&resolver);
     return 0;
+}
+
+extern "C" void bbgpu_prepare_shaders(const BbGpuConfig* config, const char* game) {
+    BbSettings::Load();
+    g_sdk_version = config->sdk_version;
+    if (config->user_dir) setenv("BB_GPU_USER_DIR", config->user_dir, 0);
+    Core::Emulator::FillElfInfo(*config);
+    // What the pipeline cache gets in a session (Presenter, Rasterizer), or its pipelines would be others.
+    const auto instance = std::make_unique<Vulkan::Instance>(EmulatorSettings.GetGpuId(), false);
+    const auto scheduler = std::make_unique<Vulkan::Scheduler>(*instance);
+    const auto motion = std::make_unique<Vulkan::ObjectMotion>(*instance, *scheduler);
+    const auto liverpool = std::make_unique<AmdGpu::Liverpool>();
+    const u32 page_shift = std::bit_width(VideoCore::BufferCache::SparseBlockSize(*instance)) - 1;
+    const auto cache = std::make_unique<Vulkan::PipelineCache>(*instance, *scheduler, liverpool.get(), page_shift);
+    const bool ok = cache->PrepareShaders(game);
+    std::fflush(stdout);
+    std::_Exit(ok ? 0 : 3); // as at the end of a session
 }
 
 namespace Libraries::Kernel { void StartKernelService(); }

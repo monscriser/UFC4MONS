@@ -192,6 +192,10 @@ public:
         return profile;
     }
 
+    /// ufc4mons: builds what is left of the recipes with the programs in the files of `game`, which does not
+    /// run (BB_SHADERS_ONLY=1), and saves the driver's cache. False: the files have no shaders.
+    bool PrepareShaders(const std::filesystem::path& game);
+
     /// D1.2: incrementally persist the driver VkPipelineCache blob as new arenas compile pipelines.
     void MaybeSaveDriverCache();
 
@@ -243,13 +247,12 @@ private:
     /// ufc4mons: pipelines built from recipes before their first draw (vk_recipes.h).
     void StartRecipes();
     void BuildRecipe(const Recipes::Recipe& recipe);
+    void SaveRecipesDone();
     std::atomic<u32> recipes_built{0}, recipes_failed{0};
     std::atomic<u64> recipes_ns{0};
     std::atomic<u32> recipes_given{0};
     u32 recipes_total = 0; ///< shown on the screen; 0 once that is over
     std::mutex recipes_mutex;
-    std::atomic<bool> shaders_only_few{false};
-    std::jthread shaders_only_timer;
     std::vector<u64> recipes_done; ///< not in the file beside the driver's cache yet
     struct AheadJob;
     std::unordered_set<u64> early_compute, early_draws; ///< scanner thread only

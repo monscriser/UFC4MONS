@@ -1257,7 +1257,11 @@ inline void PruneRecordings(size_t keep) {
     }
 }
 
-/// `only_shaders`: the game opens, prepares its shaders and closes (BB_SHADERS_ONLY, vk_pipeline_cache.cpp).
+/// Its presence asks the runtime to end the preparation of the shaders early.
+inline fs::path ShadersStopFile() { return WritableBaseDir() / "user" / "shaders_stop"; }
+enum { kExitNoShaders = 3 }; ///< the runtime's: the game's files have none (bbgpu_prepare_shaders)
+
+/// `only_shaders`: prepares the shaders from the game's files; no window, the game does not run (bbgpu.h).
 inline LaunchResult LaunchRuntimeSync(const Config& cfg, const fs::path& runtime_bin, bool only_shaders = false) {
     LaunchResult res;
     std::error_code ec;
@@ -1289,7 +1293,7 @@ inline LaunchResult LaunchRuntimeSync(const Config& cfg, const fs::path& runtime
     }
     auto env_map = BuildRuntimeEnv(cfg, run_dir);
     env_map["BB_SHADERS_ONLY"] = only_shaders ? "1" : "0";
-    if (only_shaders) env_map["BB_SKIP_MOVIES"] = "1";
+    if (only_shaders) env_map["BB_SHADERS_STOP"] = ShadersStopFile().string();
     // The entries UFC4MONS and Quit game of the game's own menu (src/ufc4_menu.c).
     if (const fs::path support = ResolveSupportRoot(runtime_bin.parent_path()); !support.empty()) {
         env_map["UFC4_UI_DIR"] = (support / "scripts" / "ufc4_ui").string();
@@ -1416,6 +1420,71 @@ inline bool CopySave(const fs::path& exe_dir) {
     const auto rows = RunSaveTool(exe_dir, {"backup"});
     return !rows.empty() && (rows[0][0] == "COPIED" || rows[0][0] == "SAME");
 }
+
+/// "Prepare shaders": the runtime works on its own while the launcher stays open.
+class ShaderPreparer {
+public:
+    ~ShaderPreparer() {
+        Stop();
+        if (worker.joinable()) worker.join();
+    }
+    void Start(const Config& cfg, const fs::path& runtime_bin) {
+        if (running) return;
+        if (worker.joinable()) worker.join();
+        std::error_code ec;
+        fs::remove(ShadersStopFile(), ec);
+        // The answer of an earlier run is not this one's.
+        fs::remove(WritableBaseDir() / "runtime.log", ec);
+        progress.clear();
+        next_look = {};
+        running = true;
+        worker = std::thread([this, cfg, runtime_bin] {
+            result = LaunchRuntimeSync(cfg, runtime_bin, true);
+            done = true;
+            running = false;
+        });
+    }
+    /// It ends in a moment, with what is ready saved.
+    void Stop() {
+        if (running) std::ofstream(ShadersStopFile()) << "1\n";
+    }
+    bool Busy() const { return running; }
+    /// Once after each run, with its result.
+    bool Finished(LaunchResult& out) {
+        if (running || !done.exchange(false)) return false;
+        worker.join();
+        std::error_code ec;
+        fs::remove(ShadersStopFile(), ec);
+        out = result;
+        return true;
+    }
+    /// "120 / 681", from the last line of the runtime's log that says so; empty before the first.
+    const std::string& Progress() {
+        const auto now = std::chrono::steady_clock::now();
+        if (now < next_look) return progress;
+        next_look = now + std::chrono::milliseconds(200);
+        std::ifstream f(WritableBaseDir() / "runtime.log", std::ios::binary | std::ios::ate);
+        if (!f) return progress;
+        const std::streamoff size = f.tellg(), from = std::max<std::streamoff>(0, size - 4096);
+        std::string text(static_cast<size_t>(size - from), '\0');
+        f.seekg(from);
+        f.read(text.data(), static_cast<std::streamsize>(text.size()));
+        const std::string mark = "shaders: ";
+        const size_t end = text.rfind('\n');
+        const size_t at = end == std::string::npos ? end : text.rfind("\n" + mark, end - (end ? 1 : 0));
+        if (at != std::string::npos) {
+            const size_t first = at + 1 + mark.size();
+            progress = text.substr(first, text.find_first_of("\r\n", first) - first);
+        }
+        return progress;
+    }
+private:
+    std::thread worker;
+    std::atomic<bool> running{false}, done{false};
+    LaunchResult result; // the worker's while `running`
+    std::string progress;
+    std::chrono::steady_clock::time_point next_look{};
+};
 
 /// What the game's menu left for when the game is closed (user/on_restart, src/ufc4_menu.c): the career's save.
 /// The answers go to user/on_restart.log.

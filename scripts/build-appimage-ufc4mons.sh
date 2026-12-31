@@ -47,6 +47,7 @@ if [[ $stage == all || $stage == --deps ]]; then
     dep zycore zydis/dependencies/zycore lib/cmake/zycore/zycore-config.cmake -DZYAN_DEV_MODE=OFF -DZYCORE_BUILD_EXAMPLES=OFF -DZYCORE_BUILD_TESTS=OFF
     dep zydis zydis lib/cmake/zydis/zydis-config.cmake -DZYDIS_BUILD_EXAMPLES=OFF -DZYDIS_BUILD_TOOLS=OFF -DZYDIS_BUILD_DOXYGEN=OFF -DZYAN_SYSTEM_ZYCORE=ON "-DCMAKE_C_FLAGS=-I$prefix/include"
     dep miniz miniz lib/cmake/miniz/minizConfig.cmake -DBUILD_EXAMPLES=OFF -DBUILD_FUZZERS=OFF -DBUILD_TESTS=OFF
+    dep zstd zstd/build/cmake lib/cmake/zstd/zstdConfig.cmake -DZSTD_BUILD_PROGRAMS=OFF -DZSTD_BUILD_TESTS=OFF -DZSTD_BUILD_SHARED=OFF -DZSTD_BUILD_COMPRESSION=OFF -DZSTD_BUILD_DICTBUILDER=OFF -DZSTD_LEGACY_SUPPORT=OFF -DZSTD_MULTITHREAD_SUPPORT=OFF
     dep vma VulkanMemoryAllocator include/vk_mem_alloc.h
     dep magic_enum magic_enum include/magic_enum/magic_enum.hpp -DMAGIC_ENUM_OPT_BUILD_EXAMPLES=OFF -DMAGIC_ENUM_OPT_BUILD_TESTS=OFF -DMAGIC_ENUM_OPT_INSTALL=ON
     dep xbyak xbyak include/xbyak/xbyak.h

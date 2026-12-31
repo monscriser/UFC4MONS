@@ -301,7 +301,9 @@ inline const LanguageInfo& ResolveLanguage(int language) {
     X(BackToLauncher, "Voltar ao launcher", "Back to the launcher", "Volver al launcher") \
     /* shaders */ \
     X(PrepareShaders, "Preparar shaders", "Prepare shaders", "Preparar shaders") \
-    X(PrepareShadersDesc, "Abre o jogo só para preparar os shaders e fecha sozinho. Útil após limpar o cache ou atualizar o driver.", "Opens the game only to prepare the shaders and closes it. Useful after clearing the cache or updating the driver.", "Abre el juego solo para preparar los shaders y lo cierra. Útil tras limpiar la caché o actualizar el controlador.") \
+    X(PrepareShadersDesc, "Prepara os shaders aqui no launcher, sem abrir o jogo. Útil após limpar o cache ou atualizar o driver.", "Prepares the shaders here in the launcher, without opening the game. Useful after clearing the cache or updating the driver.", "Prepara los shaders aquí en el launcher, sin abrir el juego. Útil tras limpiar la caché o actualizar el controlador.") \
+    X(PreparingShaders, "Preparando shaders", "Preparing shaders", "Preparando shaders") \
+    X(ShadersNotFound, "Não encontrei os shaders nos arquivos do jogo. Eles serão preparados ao jogar.", "The shaders were not found in the game's files. They will be prepared as you play.", "No se encontraron los shaders en los archivos del juego. Se prepararán al jugar.") \
     X(ShadersDone, "Shaders prontos.", "Shaders ready.", "Shaders listos.") \
     /* helper tools and Steam */ \
     X(ToolLinuxOnly, "Disponível somente no Linux.", "Available on Linux only.", "Disponible solo en Linux.") \

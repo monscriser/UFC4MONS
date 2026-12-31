@@ -93,7 +93,7 @@ cp third_party/LibAtrac9/LICENSE "$stage/licenses/LibAtrac9-LICENSE.txt" 2>/dev/
 cp gpu/third_party/fsr-vulkan/LICENSE* "$stage/licenses/" 2>/dev/null || true
 cp gpu/third_party/sirit/LICENSE.txt "$stage/licenses/sirit-LICENSE.txt"
 cp gpu/third_party/half/LICENSE.txt "$stage/licenses/half-LICENSE.txt" 2>/dev/null || true
-for pair in "SDL:LICENSE.txt:SDL3-LICENSE.txt" "fmt:LICENSE:fmt-LICENSE.txt" "xxHash:LICENSE:xxHash-LICENSE.txt" "zydis:LICENSE:Zydis-LICENSE.txt" "zydis/dependencies/zycore:LICENSE:Zycore-LICENSE.txt" "miniz:LICENSE:miniz-LICENSE.txt" "VulkanMemoryAllocator:LICENSE.txt:VulkanMemoryAllocator-LICENSE.txt" "magic_enum:LICENSE:magic_enum-LICENSE.txt" "xbyak:COPYRIGHT:xbyak-COPYRIGHT.txt" "robin-map:LICENSE:robin-map-LICENSE.txt" "Vulkan-Headers:LICENSE.md:Vulkan-Headers-LICENSE.md"; do
+for pair in "SDL:LICENSE.txt:SDL3-LICENSE.txt" "fmt:LICENSE:fmt-LICENSE.txt" "xxHash:LICENSE:xxHash-LICENSE.txt" "zydis:LICENSE:Zydis-LICENSE.txt" "zydis/dependencies/zycore:LICENSE:Zycore-LICENSE.txt" "miniz:LICENSE:miniz-LICENSE.txt" "zstd:LICENSE:zstd-LICENSE.txt" "VulkanMemoryAllocator:LICENSE.txt:VulkanMemoryAllocator-LICENSE.txt" "magic_enum:LICENSE:magic_enum-LICENSE.txt" "xbyak:COPYRIGHT:xbyak-COPYRIGHT.txt" "robin-map:LICENSE:robin-map-LICENSE.txt" "Vulkan-Headers:LICENSE.md:Vulkan-Headers-LICENSE.md"; do
     IFS=: read -r dir file target <<< "$pair"
     cp "$root/deps/src/$dir/$file" "$stage/licenses/$target" 2>/dev/null || echo "package-windows: no $dir/$file" >&2
 done

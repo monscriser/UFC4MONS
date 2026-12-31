@@ -1191,7 +1191,8 @@ int main(int argc, char** argv) {
     bool running = true;
     int exit_code = 0; // the game's
     bool trigger_launch = false;
-    bool trigger_shaders = false; // the game opens only to prepare its shaders
+    bool trigger_shaders = false;
+    ShaderPreparer shaders;
     GamePreparer preparer;
     bool play_when_prepared = false; // Play was pressed before the preparation ended
 
@@ -1441,7 +1442,18 @@ int main(int argc, char** argv) {
         } else if (preparer.Finished()) {
             status_msg = preparer.Failure().empty() ? T(Text::PrepareDone) : preparer.Failure();
         }
-        if (play_when_prepared && !preparer.Busy()) {
+        if (LaunchResult lr; shaders.Busy()) {
+            status_msg = std::string(T(Text::PreparingShaders)) +
+                         (shaders.Progress().empty() ? std::string(1 + SDL_GetTicks() / 400 % 3, '.') : "  " + shaders.Progress());
+        } else if (shaders.Finished(lr)) {
+            status_msg = !lr.error.empty() ? lr.error : T(lr.exit_code == kExitNoShaders ? Text::ShadersNotFound : Text::ShadersDone);
+            if (lr.exit_code != kExitNoShaders && lr.Crashed()) {
+                status_msg.clear();
+                play_when_prepared = false;
+                explain_crash(lr);
+            }
+        }
+        if (play_when_prepared && !preparer.Busy() && !shaders.Busy()) {
             play_when_prepared = false;
             trigger_launch = preparer.Failure().empty();
         }
@@ -1996,6 +2008,7 @@ int main(int argc, char** argv) {
                         : (std::string(cache_buf) + T(Text::ClearSuffix)),
                     T(Text::ClearCacheDesc),
                     false, [&](int) {
+                        if (shaders.Busy()) return; // it is writing there
                         if (!confirm_clear_cache) {
                             confirm_clear_cache = true;
                             status_msg = T(Text::PressAgainClear);
@@ -2161,7 +2174,8 @@ int main(int argc, char** argv) {
                 browser.Open(cfg.game_dir);
             } else if (rt_bin.empty()) {
                 status_msg = T(Text::RuntimeNotFound);
-            } else if (preparer.Busy()) {
+            } else if (preparer.Busy() || shaders.Busy()) {
+                shaders.Stop(); // the game prepares the rest
                 play_when_prepared = true; // the game opens as soon as it is prepared
             } else {
                 SaveConfigAtomic(cfg);
@@ -2189,16 +2203,7 @@ int main(int argc, char** argv) {
             if (!game_ok || rt_bin.empty() || preparer.Busy()) {
                 status_msg = T(!game_ok ? Text::SelectBeforePlay : rt_bin.empty() ? Text::RuntimeNotFound : Text::Preparing);
             } else {
-                SDL_HideWindow(window);
-                const LaunchResult lr = LaunchRuntimeSync(cfg, rt_bin, true);
-                status_msg = lr.error.empty() ? T(Text::ShadersDone) : lr.error;
-                if (lr.Crashed()) explain_crash(lr);
-                SDL_PumpEvents();
-                SDL_FlushEvents(SDL_EVENT_KEY_DOWN, SDL_EVENT_FINGER_CANCELED);
-                scan_pads();
-                held_dir = 0;
-                SDL_ShowWindow(window);
-                SDL_RaiseWindow(window);
+                shaders.Start(cfg, rt_bin);
             }
         }
 

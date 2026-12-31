@@ -19,6 +19,10 @@ typedef struct {
 void bbgpu_register_kernel(void);
 /* Creates window, Vulkan device, presenter and GPU command processor. */
 int bbgpu_init(const BbGpuConfig *config);
+/* The launcher's "Prepare shaders" (BB_SHADERS_ONLY=1), in place of bbgpu_init: builds the pipelines of
+ * BB_RECIPES from the shaders in the files of `game`, with no window and without running it. Does not
+ * return: exit code 0, or 3 when the files have no shaders. */
+void bbgpu_prepare_shaders(const BbGpuConfig *config, const char *game);
 /* Function for an imported NID ("NID#lib#mod"), or 0 when the GPU library does not provide it. */
 uintptr_t bbgpu_resolve(const char *scoped_nid);
 /* Called first by the loader's SIGSEGV handler: 1 when a GPU page-tracking fault was handled. */
