@@ -263,6 +263,46 @@ inline const LanguageInfo& ResolveLanguage(int language) {
     X(StartFailed, "Não foi possível iniciar o processo", "Could not start the process", "No se pudo iniciar el proceso") \
     X(ClearCacheEmpty, "O cache de shaders já está vazio.", "The shader cache is already empty.", "La caché de shaders ya está vacía.") \
     X(ClearCacheDone, "Cache limpo; saves e troféus intactos. Itens removidos: ", "Cache cleared; saves and trophies untouched. Items removed: ", "Caché limpia; partidas y trofeos intactos. Elementos eliminados: ") \
+    /* saves: copies, export and import (tools/ufc4_saves.py) */ \
+    X(SaveCopies, "Cópias do save", "Save copies", "Copias de la partida") \
+    X(SaveCopiesDesc, "O save é copiado sozinho quando o jogo abre e fecha. Ficam as 5 últimas versões: escolha uma para voltar a ela.", "The save is copied on its own when the game opens and closes. The last 5 versions are kept: choose one to go back to it.", "La partida se copia sola al abrir y cerrar el juego. Se guardan las 5 últimas versiones: elige una para volver a ella.") \
+    X(SaveCopiesTitle, "Voltar o save para qual versão?", "Go back to which version of the save?", "¿A qué versión de la partida quieres volver?") \
+    X(SaveCopiesText, "O save atual é copiado antes. Os troféus continuam como estão.", "The current save is copied first. Trophies stay as they are.", "Antes se copia la partida actual. Los trofeos se quedan como están.") \
+    X(NoSaveCopies, "Ainda não há cópias: jogue uma vez para o save existir.", "No copies yet: play once so that there is a save.", "Aún no hay copias: juega una vez para que exista la partida.") \
+    X(ExportSave, "Exportar save", "Export save", "Exportar partida") \
+    X(ExportSaveDesc, "Junta carreira, lutadores criados e troféus em um arquivo ao lado do UFC4MONS, para levar a outro aparelho.", "Puts career, created fighters and trophies in one file beside UFC4MONS, to take to another device.", "Reúne carrera, luchadores creados y trofeos en un archivo junto a UFC4MONS, para llevarlo a otro dispositivo.") \
+    X(ImportSave, "Importar save", "Import save", "Importar partida") \
+    X(ImportSaveDesc, "Procura saves do shadPS4, do UFC4 Native e arquivos exportados, e pergunta de onde trazer.", "Looks for saves of shadPS4, UFC4 Native and exported files, and asks where to bring it from.", "Busca partidas de shadPS4, UFC4 Native y archivos exportados, y pregunta de dónde traerla.") \
+    X(ImportTitle, "De onde quer importar o save?", "Where do you want to import the save from?", "¿De dónde quieres importar la partida?") \
+    X(ImportText, "O save atual é copiado antes e pode voltar em Cópias do save. O save de origem não muda.", "The current save is copied first and can come back in Save copies. The original one does not change.", "Antes se copia la partida actual y puede volver en Copias de la partida. La de origen no cambia.") \
+    X(ImportNone, "Nenhum save encontrado sozinho. Escolha a pasta do shadPS4 ou do UFC4 Native.", "No save was found automatically. Choose the folder of shadPS4 or UFC4 Native.", "No se encontró ninguna partida. Elige la carpeta de shadPS4 o de UFC4 Native.") \
+    X(ImportOther, "Escolher outra pasta...", "Choose another folder...", "Elegir otra carpeta...") \
+    X(ExportedFile, "Arquivo exportado", "Exported file", "Archivo exportado") \
+    X(NoCareer, "sem carreira", "no career", "sin carrera") \
+    X(Cancel, "Cancelar", "Cancel", "Cancelar") \
+    X(Looking, "Procurando saves...", "Looking for saves...", "Buscando partidas...") \
+    X(SaveRestored, "Save restaurado. ", "Save restored. ", "Partida restaurada. ") \
+    X(SaveImported, "Save importado. ", "Save imported. ", "Partida importada. ") \
+    X(SaveExported, "Save exportado: ", "Save exported: ", "Partida exportada: ") \
+    X(SaveBad, "Esse save está danificado e não foi usado. O seu continua como estava.", "That save is damaged and was not used. Yours is as it was.", "Esa partida está dañada y no se usó. La tuya sigue como estaba.") \
+    X(SaveMissing, "Nenhum save do UFC 4 encontrado nesse lugar.", "No UFC 4 save was found there.", "No se encontró ninguna partida de UFC 4 ahí.") \
+    X(SaveEmpty, "Ainda não há save para exportar.", "There is no save to export yet.", "Aún no hay partida para exportar.") \
+    /* the game ended with an error */ \
+    X(CrashTitle, "O jogo fechou por causa de um erro", "The game closed because of an error", "El juego se cerró por un error") \
+    X(CrashGpu, "O driver da placa de vídeo parou de responder. Feche outros programas que usam a placa e atualize o driver se isso se repetir.", "The graphics driver stopped responding. Close other programs that use the graphics card, and update the driver if this happens again.", "El controlador gráfico dejó de responder. Cierra otros programas que usen la tarjeta gráfica y actualiza el controlador si se repite.") \
+    X(CrashMemory, "O computador ficou sem memória para o jogo. Feche outros programas e tente de novo.", "The computer ran out of memory for the game. Close other programs and try again.", "El equipo se quedó sin memoria para el juego. Cierra otros programas e inténtalo de nuevo.") \
+    X(CrashOther, "Foi um erro inesperado do UFC4MONS. Tente abrir de novo.", "It was an unexpected error of UFC4MONS. Try opening it again.", "Fue un error inesperado de UFC4MONS. Intenta abrirlo de nuevo.") \
+    X(CrashSaveSafe, "O save foi copiado antes de o jogo abrir.", "Your save was copied before the game opened.", "Tu partida se copió antes de abrir el juego.") \
+    X(CrashCode, "Código do erro: ", "Error code: ", "Código del error: ") \
+    X(TryAgain, "Tentar de novo", "Try again", "Intentar de nuevo") \
+    X(ReportSaved, "Um relatório do erro foi salvo em: ", "A report of the error was saved in: ", "Se guardó un informe del error en: ") \
+    X(ReportPrivate, "Para ajudar a corrigir, abra uma issue no GitHub do projeto e anexe esse arquivo: github.com/monscriser/UFC4MONS/issues\nEle não leva seu nome, seu save nem arquivos do jogo, e nada é enviado sozinho.", "To help fix it, open an issue on the project's GitHub and attach this file: github.com/monscriser/UFC4MONS/issues\nIt does not have your name, your save or game files, and nothing is sent on its own.", "Para ayudar a corregirlo, abre una issue en el GitHub del proyecto y adjunta este archivo: github.com/monscriser/UFC4MONS/issues\nNo lleva tu nombre, tu partida ni archivos del juego, y nada se envía solo.") \
+    X(ReportFailed, "Não foi possível salvar o relatório do erro.", "The report of the error could not be saved.", "No se pudo guardar el informe del error.") \
+    X(BackToLauncher, "Voltar ao launcher", "Back to the launcher", "Volver al launcher") \
+    /* shaders */ \
+    X(PrepareShaders, "Preparar shaders", "Prepare shaders", "Preparar shaders") \
+    X(PrepareShadersDesc, "Abre o jogo só para preparar os shaders e fecha sozinho. Útil após limpar o cache ou atualizar o driver.", "Opens the game only to prepare the shaders and closes it. Useful after clearing the cache or updating the driver.", "Abre el juego solo para preparar los shaders y lo cierra. Útil tras limpiar la caché o actualizar el controlador.") \
+    X(ShadersDone, "Shaders prontos.", "Shaders ready.", "Shaders listos.") \
     /* helper tools and Steam */ \
     X(ToolLinuxOnly, "Disponível somente no Linux.", "Available on Linux only.", "Disponible solo en Linux.") \
     X(ToolNotFound, "Arquivo não encontrado: ", "File not found: ", "Archivo no encontrado: ") \

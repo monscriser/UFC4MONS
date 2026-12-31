@@ -27,7 +27,8 @@ WIN = ROOT / 'out/windows'
 ASSEMBLY = ('<assemblyIdentity type="win32" name="data" version="1.0.0.0" processorArchitecture="amd64"/>')
 SCRIPTS = ('content_profile.py', 'game_check.py', 'link_libc.py', 'link_modules.py', 'prepare.py', 'patches.py',
            'mods.py', 'ufc4_profiles.json')
-TOOLS = ('ally_medicao.py', 'gen_import_names.py', 'ufc4_career_cheats.py', 'ufc4_update.py')
+TOOLS = ('ally_medicao.py', 'gen_import_names.py', 'ufc4_career_cheats.py', 'ufc4_error_report.py',
+         'ufc4_saves.py', 'ufc4_update.py')
 FORBIDDEN = ('eboot.bin', '*.prx', '*.sprx', '*.pkg', '*.sav', 'boot*.bin', '*.spv', 'param.sfo')
 
 

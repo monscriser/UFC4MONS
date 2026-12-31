@@ -1,5 +1,17 @@
 # STATUS — diário de execução
 
+## Save, aviso de erro e shaders no launcher (30/12/2026, 22h15)
+
+- **Cópia automática do save** (`tools/ufc4_saves.py`): ao abrir e ao fechar o jogo, só se mudou; ficam as 5 últimas em `user/save_backups`. Sistema > Cópias do save restaura.
+- **Exportar e Importar save** (um botão só): acha arquivo exportado, UFC4 Native e shadPS4, mostra lutador, data e ID e pergunta de onde trazer; "Escolher outra pasta" cobre o resto. O save atual é copiado antes; a origem não muda. Troféus são unidos; os do shadPS4 **não** vêm (formato não conferido).
+- **Aviso quando o jogo cai:** o launcher volta com o motivo em palavras simples, Tentar de novo / Voltar. O relatório `UFC4MONS-erro-*.zip` vai sozinho para Downloads (pedido do usuário), com o local na tela e o endereço das issues do GitHub. Sem nome, save ou arquivo do jogo; nada é enviado. No Linux o registro do jogo é apagado quando ele fecha bem.
+- **Preparar shaders** (`BB_SHADERS_ONLY`): o jogo abre, monta a lista e fecha.
+- **Prova no PC (minimizado, cópias do save):** telas pelo controle virtual; save do shadPS4 CUSA14204 aberto e gravado pelo jogo no 14209; queda forçada; shaders 675 de 681 em 43 s com cache vazio, 14 s quando já prontos (os 6 restantes são de modos não carregados na abertura). Testes: `test_ufc4_saves`, `test_ufc4_error_report`, Windows e Linux.
+- **Defeito achado no teste do Linux:** o relatório falharia sempre (`/proc/meminfo`); corrigido.
+- **Issue UFC3MONS#40 (usuário russo):** não precisa de correção aqui, os executáveis já usam UTF-8. Provado com usuário, dados, programa e pasta do jogo em russo: launcher, save, jogo e relatório.
+- **Issue UFC3MONS#52 (código completo no Git):** pendências listadas em `docs/RECOMPLAUNCHER.md`, "O repositório precisa conter o código inteiro". Seguir antes de publicar.
+- **Não conferido:** nada no Ally. Reversão: o commit desta seção.
+
 ## Build 136 entregue (`2ccbb53`, 30/12/2026, 21h15)
 
 - **Arquivos:** `UFC4MONS-medicao.AppImage` `2a3c0a73…`; `UFC4MONS.AppImage` `1a56ac4a…`; `dist/UFC4MONS-Windows-x64.zip` `c85e6091…`. Traz a correção da pele, a seleção mais rápida e o ZIP novo.

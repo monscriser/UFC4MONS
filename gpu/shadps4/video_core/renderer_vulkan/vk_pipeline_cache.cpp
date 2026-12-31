@@ -625,7 +625,33 @@ PipelineCache::PipelineCache(const Instance& instance_, Scheduler& scheduler_,
     StartRecipes();
 }
 
+extern "C" void bbgpu_request_quit(void);
+// ufc4mons: BB_SHADERS_ONLY=1, the launcher's "Prepare shaders": the game closes when they are built, or when
+// no more came for a while (those of a mode the game has not loaded are built in that mode).
+static bool ShadersOnly() {
+    static const bool on = [] {
+        const char* env = std::getenv("BB_SHADERS_ONLY");
+        return env && *env == '1';
+    }();
+    return on;
+}
+
 void PipelineCache::StartRecipes() {
+    if (ShadersOnly()) {
+        shaders_only_timer = std::jthread([this](std::stop_token stop) {
+            for (u32 waited = 0, last = 0; !stop.stop_requested();) {
+                std::this_thread::sleep_for(std::chrono::seconds(1));
+                const u32 done = recipes_built + recipes_failed;
+                waited = done == last ? waited + 1 : 0;
+                last = done;
+                if (waited >= (shaders_only_few ? 3u : done ? 20u : 60u)) {
+                    std::printf("GPU: shaders only: %u ready, closing\n", done);
+                    bbgpu_request_quit();
+                    return;
+                }
+            }
+        });
+    }
     if (!TranslatesAhead()) {
         return;
     }
@@ -651,6 +677,7 @@ void PipelineCache::StartRecipes() {
             recipes_total = total;
             BbOverlay::ShaderProgress(0, int(total));
         }
+        shaders_only_few = total < 20; // those of modes not loaded at the start: nothing to wait for
     }, [this](std::shared_ptr<const Recipes::Recipe> recipe) {
         if (!recipe_builders) {
             recipe_builders = std::make_unique<PipelineCompiler>(
@@ -671,6 +698,7 @@ struct PipelineCache::PendingPipeline {
 };
 
 PipelineCache::~PipelineCache() {
+    shaders_only_timer = {};
     recipe_watcher.reset();
     recipe_builders.reset();
     translators.reset();
@@ -1066,6 +1094,9 @@ void PipelineCache::BuildRecipe(const Recipes::Recipe& recipe) {
         }
         std::printf("GPU: recipes: %u pipelines built ahead, %u not possible, %.0f ms of work\n",
                     recipes_built.load(), recipes_failed.load(), recipes_ns / 1e6);
+        if (over && ShadersOnly()) {
+            bbgpu_request_quit();
+        }
     }
 }
 

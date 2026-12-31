@@ -248,6 +248,8 @@ private:
     std::atomic<u32> recipes_given{0};
     u32 recipes_total = 0; ///< shown on the screen; 0 once that is over
     std::mutex recipes_mutex;
+    std::atomic<bool> shaders_only_few{false};
+    std::jthread shaders_only_timer;
     std::vector<u64> recipes_done; ///< not in the file beside the driver's cache yet
     struct AheadJob;
     std::unordered_set<u64> early_compute, early_draws; ///< scanner thread only

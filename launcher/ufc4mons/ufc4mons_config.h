@@ -795,7 +795,36 @@ struct LaunchResult {
     int exit_code = -1;
     std::string run_dir;
     std::string error;
+    fs::path log;           // what the game printed; on Linux kept only while it may explain an error
+    bool save_safe = false; // there is a copy of the save from before this start
+    /// The game ended by itself with an error: not closed by the player or the system's own request to end.
+    bool Crashed() const {
+#ifdef _WIN32
+        const bool asked = exit_code == static_cast<int>(0xC000013A); // Ctrl+C, the console closed
+#else
+        const bool asked = exit_code == 128 + SIGINT || exit_code == 128 + SIGTERM || exit_code == 128 + SIGHUP;
+#endif
+        return error.empty() && exit_code != 0 && !asked;
+    }
 };
+
+/// Why the game ended, from its log and exit code, in words for the player.
+inline Text CrashReason(const LaunchResult& res) {
+    std::string end;
+    if (std::ifstream f(res.log, std::ios::binary); f) {
+        f.seekg(0, std::ios::end);
+        f.seekg(std::max<std::streamoff>(0, static_cast<std::streamoff>(f.tellg()) - (256 << 10)));
+        end.assign(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>());
+        for (char& c : end) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    }
+    const auto has = [&](const char* text) { return end.find(text) != std::string::npos; };
+    if (has("devicelost") || has("device_lost") || has("device lost")) return Text::CrashGpu;
+    if (has("out of memory") || has("erroroutof") || has("error_out_of")) return Text::CrashMemory;
+#ifndef _WIN32
+    if (res.exit_code == 128 + SIGKILL) return Text::CrashMemory; // the system ends the largest program
+#endif
+    return Text::CrashOther;
+}
 
 inline fs::path ResolveSupportRoot(const fs::path& exe_dir) {
     std::error_code ec;
@@ -928,7 +957,7 @@ inline std::string RunPythonToolWin(const fs::path& script, const fs::path& supp
     fs::remove(log, ec);
     std::erase(output, '\r');
     while (!output.empty() && output.back() == '\n') output.pop_back();
-    return output.empty() ? T(Text::ToolDone) : TranslateToolOutput(output);
+    return output;
 }
 #endif
 
@@ -1228,7 +1257,8 @@ inline void PruneRecordings(size_t keep) {
     }
 }
 
-inline LaunchResult LaunchRuntimeSync(const Config& cfg, const fs::path& runtime_bin) {
+/// `only_shaders`: the game opens, prepares its shaders and closes (BB_SHADERS_ONLY, vk_pipeline_cache.cpp).
+inline LaunchResult LaunchRuntimeSync(const Config& cfg, const fs::path& runtime_bin, bool only_shaders = false) {
     LaunchResult res;
     std::error_code ec;
     fs::path cache_dir;
@@ -1246,7 +1276,7 @@ inline LaunchResult LaunchRuntimeSync(const Config& cfg, const fs::path& runtime
 #ifndef _WIN32
     PackMeasurements(ResolveSupportRoot(runtime_bin.parent_path())); // a session cut short by the console
 #endif
-    if (cfg.measurement_mode) {
+    if (cfg.measurement_mode && !only_shaders) {
         const auto now = std::time(nullptr);
         char stamp[32];
         std::strftime(stamp, sizeof(stamp), "%Y%m%d-%H%M%S", std::localtime(&now));
@@ -1258,6 +1288,8 @@ inline LaunchResult LaunchRuntimeSync(const Config& cfg, const fs::path& runtime
         res.run_dir = run_dir.string();
     }
     auto env_map = BuildRuntimeEnv(cfg, run_dir);
+    env_map["BB_SHADERS_ONLY"] = only_shaders ? "1" : "0";
+    if (only_shaders) env_map["BB_SKIP_MOVIES"] = "1";
     // The entries UFC4MONS and Quit game of the game's own menu (src/ufc4_menu.c).
     if (const fs::path support = ResolveSupportRoot(runtime_bin.parent_path()); !support.empty()) {
         env_map["UFC4_UI_DIR"] = (support / "scripts" / "ufc4_ui").string();
@@ -1307,6 +1339,7 @@ inline LaunchResult LaunchRuntimeSync(const Config& cfg, const fs::path& runtime
         SetEnvironmentVariableA(k.c_str(), v.c_str());
     }
     const fs::path log = (run_dir.empty() ? WritableBaseDir() : run_dir) / "runtime.log";
+    res.log = log;
     DWORD code = 0, error = 0;
     if (!RunProcessWin({runtime_bin.string(), (cache_dir / "boot-linked.bin").string(), "--app0", cfg.game_dir,
                         "--user", user_dir.string(), "--import-names", (cache_dir / "import_names.txt").string(),
@@ -1320,20 +1353,17 @@ inline LaunchResult LaunchRuntimeSync(const Config& cfg, const fs::path& runtime
     res.exit_code = static_cast<int>(code);
 #else
     SessionRecorder recorder;
+    res.log = (run_dir.empty() ? WritableBaseDir() : run_dir) / "runtime.log";
     if (!run_dir.empty()) {
         std::ifstream version(ResolveSupportRoot(runtime_bin.parent_path()) / "VERSION");
         std::ofstream(run_dir / "version.txt") << version.rdbuf();
     }
     pid_t pid = fork();
     if (pid == 0) {
-        if (!run_dir.empty()) {
-            const std::string log_path = (run_dir / "runtime.log").string();
-            int log_fd = open(log_path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
-            if (log_fd >= 0) {
-                dup2(log_fd, STDOUT_FILENO);
-                dup2(log_fd, STDERR_FILENO);
-                close(log_fd);
-            }
+        if (const int log_fd = open(res.log.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644); log_fd >= 0) {
+            dup2(log_fd, STDOUT_FILENO);
+            dup2(log_fd, STDERR_FILENO);
+            close(log_fd);
         }
         for (const auto& [k, v] : env_map) {
             setenv(k.c_str(), v.c_str(), 1);
@@ -1370,6 +1400,7 @@ inline LaunchResult LaunchRuntimeSync(const Config& cfg, const fs::path& runtime
         res.exit_code = kExitStart;
     }
     recorder.Stop();
+    if (run_dir.empty() && !res.Crashed()) fs::remove(res.log, ec); // no records unless the player asked for them
 #endif
     if (!run_dir.empty()) {
         WriteFrameSummaryJson(run_dir / "frames.csv", run_dir / "summary.json"); // the packer waits for it
@@ -1378,6 +1409,13 @@ inline LaunchResult LaunchRuntimeSync(const Config& cfg, const fs::path& runtime
 }
 
 inline std::string RunCareerCheatToolSync(const fs::path& exe_dir, const std::vector<std::string>& args);
+inline std::vector<std::vector<std::string>> RunSaveTool(const fs::path& exe_dir, std::vector<std::string> args);
+
+/// Copies the save if it changed (tools/ufc4_saves.py, the last 5 stay). False: no save yet, or no copy.
+inline bool CopySave(const fs::path& exe_dir) {
+    const auto rows = RunSaveTool(exe_dir, {"backup"});
+    return !rows.empty() && (rows[0][0] == "COPIED" || rows[0][0] == "SAME");
+}
 
 /// What the game's menu left for when the game is closed (user/on_restart, src/ufc4_menu.c): the career's save.
 /// The answers go to user/on_restart.log.
@@ -1411,11 +1449,15 @@ inline LaunchResult PlayGame(Config& cfg, const fs::path& runtime_bin, const fs:
     LaunchResult res;
     do {
         fs::remove(asked, ec);
+        // Before the game and the menu's tasks change it, and after: Steam may close the launcher with the game.
+        const bool safe = CopySave(exe_dir);
         RunMenuTasks(exe_dir);
         res = LaunchRuntimeSync(cfg, runtime_bin);
+        res.save_safe = safe;
         cfg = LoadConfig();
         cfg.fps_limit = ReadGameSetting("fps_limit", cfg.fps_limit);
     } while (res.error.empty() && fs::exists(asked, ec));
+    CopySave(exe_dir);
     RunMenuTasks(exe_dir);
     return res;
 }
@@ -1513,17 +1555,16 @@ inline fs::path CareerSaveSlotPath() {
     return WritableBaseDir() / "user" / "savedata" / "1" / ActiveTitle() / "CAREERSAVE0";
 }
 
-inline std::string RunCareerCheatToolSync(const fs::path& exe_dir, const std::vector<std::string>& args) {
+/// Runs tools/`name` of the package and waits; what it printed, as it is. Empty: it could not run.
+inline std::string RunTool(const fs::path& exe_dir, const char* name, const std::vector<std::string>& args) {
     const fs::path support = ResolveSupportRoot(exe_dir);
     std::error_code ec;
-    fs::path script = support.empty() ? fs::path() : (support / "tools" / "ufc4_career_cheats.py");
+    const fs::path script = support.empty() ? fs::path() : (support / "tools" / name);
     if (script.empty() || !fs::is_regular_file(script, ec)) {
-        return std::string(T(Text::ToolNotFound)) + "tools/ufc4_career_cheats.py";
+        return std::string(T(Text::ToolNotFound)) + "tools/" + name;
     }
 #ifdef _WIN32
-    std::vector<std::string> tool_args{CareerSaveSlotPath().string()};
-    tool_args.insert(tool_args.end(), args.begin(), args.end());
-    return RunPythonToolWin(script, support, tool_args);
+    return RunPythonToolWin(script, support, args);
 #else
     int pipefd[2];
     if (pipe(pipefd) != 0) return std::string(T(Text::StartFailed)) + " (pipe).";
@@ -1533,10 +1574,8 @@ inline std::string RunCareerCheatToolSync(const fs::path& exe_dir, const std::ve
         dup2(pipefd[1], STDOUT_FILENO);
         dup2(pipefd[1], STDERR_FILENO);
         close(pipefd[1]);
-        std::vector<std::string> storage;
-        storage.push_back("python3");
-        storage.push_back(script.string());
-        storage.push_back(CareerSaveSlotPath().string());
+        unsetenv("LD_LIBRARY_PATH"); // points into this AppImage
+        std::vector<std::string> storage = {"python3", "-B", script.string()};
         for (const auto& a : args) storage.push_back(a);
         std::vector<char*> argv;
         for (auto& s : storage) argv.push_back(s.data());
@@ -1555,8 +1594,67 @@ inline std::string RunCareerCheatToolSync(const fs::path& exe_dir, const std::ve
     int st = 0;
     if (pid > 0) waitpid(pid, &st, 0);
     while (!output.empty() && (output.back() == '\n' || output.back() == '\r')) output.pop_back();
-    return output.empty() ? T(Text::ToolDone) : TranslateToolOutput(output);
+    return output;
 #endif
+}
+
+/// The lines of an answer whose fields are separated by tabs (tools/ufc4_saves.py, tools/ufc4_error_report.py).
+inline std::vector<std::vector<std::string>> ToolRows(const std::string& output) {
+    std::vector<std::vector<std::string>> rows;
+    std::stringstream lines(output);
+    for (std::string line; std::getline(lines, line);) {
+        std::vector<std::string> row;
+        std::stringstream fields(line);
+        for (std::string field; std::getline(fields, field, '\t');) row.push_back(field);
+        if (!row.empty()) rows.push_back(row);
+    }
+    return rows;
+}
+
+inline std::vector<std::vector<std::string>> RunSaveTool(const fs::path& exe_dir, std::vector<std::string> args) {
+    args.insert(args.begin(), {(WritableBaseDir() / "user").string(), ActiveTitle()});
+    return ToolRows(RunTool(exe_dir, "ufc4_saves.py", args));
+}
+
+/// The player's Downloads folder, also where its name is another ("Transferências").
+inline fs::path DownloadsDir() {
+#ifdef _WIN32
+    const char* home = std::getenv("USERPROFILE");
+#else
+    const char* home = std::getenv("HOME");
+    const char* config = std::getenv("XDG_CONFIG_HOME");
+    std::ifstream names((config && *config ? fs::path(config) : fs::path(home ? home : "") / ".config") / "user-dirs.dirs");
+    for (std::string line; std::getline(names, line);) { // XDG_DOWNLOAD_DIR="$HOME/Downloads"
+        const size_t a = line.find('"'), b = line.rfind('"');
+        if (line.rfind("XDG_DOWNLOAD_DIR=", 0) != 0 || a == std::string::npos || b <= a) continue;
+        std::string dir = line.substr(a + 1, b - a - 1);
+        if (dir.rfind("$HOME/", 0) == 0 && home) dir = std::string(home) + dir.substr(5);
+        std::error_code ec;
+        if (dir.size() > 1 && dir[0] == '/' && fs::is_directory(dir, ec)) return dir;
+    }
+#endif
+    return home && *home ? fs::path(home) / "Downloads" : fs::path();
+}
+
+/// Where files made for the player go: beside the program, else Downloads, else the data folder.
+inline std::vector<std::string> ExportFolders(const fs::path& exe_dir) {
+    std::vector<std::string> out;
+#ifdef _WIN32
+    out.push_back(exe_dir.string());
+#else
+    (void)exe_dir;
+    if (const char* image = std::getenv("APPIMAGE"); image && *image) out.push_back(fs::path(image).parent_path().string());
+#endif
+    if (const fs::path downloads = DownloadsDir(); !downloads.empty()) out.push_back(downloads.string());
+    out.push_back(WritableBaseDir().string());
+    return out;
+}
+
+inline std::string RunCareerCheatToolSync(const fs::path& exe_dir, const std::vector<std::string>& args) {
+    std::vector<std::string> tool_args{CareerSaveSlotPath().string()};
+    tool_args.insert(tool_args.end(), args.begin(), args.end());
+    const std::string output = RunTool(exe_dir, "ufc4_career_cheats.py", tool_args);
+    return output.empty() ? T(Text::ToolDone) : TranslateToolOutput(output);
 }
 
 } // namespace ufc4mons

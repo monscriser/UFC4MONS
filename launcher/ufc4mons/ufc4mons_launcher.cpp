@@ -101,8 +101,10 @@ struct InAppFolderBrowser {
     std::vector<fs::path> subdirs;
     int selected = 0;
     std::string error;
+    std::function<void(const fs::path&)> pick; // empty: the game's folder
 
-    void Open(const std::string& initial) {
+    void Open(const std::string& initial, std::function<void(const fs::path&)> use = {}) {
+        pick = std::move(use);
         std::error_code ec;
         if (!initial.empty() && fs::is_directory(initial, ec)) {
             current = fs::path(initial);
@@ -141,6 +143,26 @@ struct InAppFolderBrowser {
             }
         }
 #endif
+    }
+};
+
+/// A question with a list of answers, for controller, touch, mouse and keyboard.
+struct Dialog {
+    struct Item {
+        std::string label, detail;
+        std::function<void()> act; // the dialog is closed before it runs
+    };
+    bool open = false;
+    std::string title, text;
+    std::vector<Item> items;
+    int selected = 0;
+
+    void Ask(std::string question, std::string more, std::vector<Item> answers) {
+        title = std::move(question);
+        text = std::move(more);
+        items = std::move(answers);
+        selected = 0;
+        open = true;
     }
 };
 
@@ -976,13 +998,17 @@ int main(int argc, char** argv) {
     ActiveTextColumn() = ResolveLanguage(cfg.language).column;
     if (self_test) return RunSelfTest(cfg, exe_dir);
     std::string play_error;
+    LaunchResult crashed; // the last game, when it ended with an error: the launcher says why
     if (play) { // straight into the game (the Steam shortcut); the launcher only when it cannot start
         std::string id;
         if (DetectGameStatus(cfg.game_dir, id) == "ready") {
             const LaunchResult lr = PlayGame(cfg, ResolveRuntimeBinary(cfg, exe_dir), exe_dir);
             std::printf("UFC4MONS: exit code %d %s\nrecording: %s\n", lr.exit_code, lr.error.c_str(), lr.run_dir.c_str());
-            if (lr.error.empty() || Managed()) return lr.exit_code; // there it shows the reason (exit_codes)
+            const char* const tests = std::getenv("UFC4MONS_MINIMIZED");
+            const bool explain = lr.Crashed() && !(tests && *tests == '1' && shots_dir.empty());
+            if ((lr.error.empty() && !explain) || Managed()) return lr.exit_code; // there it shows the reason (exit_codes)
             play_error = lr.error;
+            if (explain) crashed = lr;
         } else {
             play_error = T(Text::SelectBeforePlay);
             if (Managed()) {
@@ -1117,6 +1143,8 @@ int main(int argc, char** argv) {
     Tab active_tab = Tab::Home;
     int selected_row[static_cast<int>(Tab::Count)] = {};
     InAppFolderBrowser browser;
+    Dialog dialog;
+    const auto modal = [&] { return browser.open || dialog.open; };
     std::string status_msg = play_error;
     const UpdatePlace update_place = ResolveUpdatePlace(exe_dir);
     if (shots_dir.empty()) {
@@ -1131,8 +1159,77 @@ int main(int argc, char** argv) {
     bool running = true;
     int exit_code = 0; // the game's
     bool trigger_launch = false;
+    bool trigger_shaders = false; // the game opens only to prepare its shaders
     GamePreparer preparer;
     bool play_when_prepared = false; // Play was pressed before the preparation ended
+
+    // An answer of tools/ufc4_saves.py, for the status line.
+    const auto save_answer = [&](const std::vector<std::vector<std::string>>& rows) -> std::string {
+        const std::string kind = rows.empty() ? "" : rows[0][0], what = !rows.empty() && rows[0].size() > 1 ? rows[0][1] : "";
+        editor.loaded = false; // the career shown may be another one now
+        if (kind == "RESTORED") return T(Text::SaveRestored) + what;
+        if (kind == "IMPORTED") return T(Text::SaveImported) + what;
+        if (kind == "EXPORTED") return T(Text::SaveExported) + what;
+        if (kind == "ERROR") {
+            if (what == "bad") return T(Text::SaveBad);
+            if (what == "missing") return T(Text::SaveMissing);
+            if (what == "empty") return T(Text::SaveEmpty);
+            return T(Text::WriteFailed) + (rows[0].size() > 2 ? rows[0][2] : std::string());
+        }
+        return kind.empty() ? T(Text::StartFailed) : kind;
+    };
+    const auto save_work = [&](const char* command, const std::string& what) {
+        status_msg = T(Text::Writing);
+        busy = [&, command, what] { status_msg = save_answer(RunSaveTool(exe_dir, {command, what})); };
+    };
+    const auto name_or_none = [](const std::string& name) { return name == "-" ? std::string(T(Text::NoCareer)) : name; };
+    const auto ask_copies = [&] {
+        std::vector<Dialog::Item> items;
+        const auto rows = RunSaveTool(exe_dir, {"list"});
+        for (const auto& r : rows)
+            if (r[0] == "COPY" && r.size() > 3) items.push_back({r[3], name_or_none(r[2]), [&, name = r[1]] { save_work("restore", name); }});
+        status_msg.clear();
+        if (items.empty()) {
+            status_msg = !rows.empty() && rows[0][0] == "ERROR" ? save_answer(rows) : T(Text::NoSaveCopies);
+            return;
+        }
+        items.push_back({T(Text::Cancel), "", {}});
+        dialog.Ask(T(Text::SaveCopiesTitle), T(Text::SaveCopiesText), items);
+    };
+    const auto ask_import = [&] {
+        std::vector<std::string> args = ExportFolders(exe_dir);
+        args.insert(args.begin(), "sources");
+        std::vector<Dialog::Item> items;
+        for (const auto& r : RunSaveTool(exe_dir, args)) {
+            if (r[0] != "SOURCE" || r.size() < 5) continue;
+            const fs::path at(r[2]);
+            const std::string title = at.filename().string().rfind("CUSA", 0) == 0 ? "  ·  " + at.filename().string() : "";
+            items.push_back({(r[1] == "file" ? T(Text::ExportedFile) : r[1]) + std::string("  ·  ") + name_or_none(r[3]),
+                             r[4] + title, [&, path = r[2]] { save_work("import", path); }});
+        }
+        status_msg.clear();
+        const bool none = items.empty();
+        items.push_back({T(Text::ImportOther), "", [&] {
+            browser.Open("", [&](const fs::path& folder) { save_work("import", folder.string()); });
+        }});
+        items.push_back({T(Text::Cancel), "", {}});
+        dialog.Ask(T(Text::ImportTitle), T(none ? Text::ImportNone : Text::ImportText), items);
+    };
+    const auto explain_crash = [&](const LaunchResult& lr) {
+        char code[32];
+        std::snprintf(code, sizeof(code), lr.exit_code < 0 ? "0x%08X" : "%d", static_cast<unsigned>(lr.exit_code));
+        // The report is made at once, in Downloads: the next start writes over the log.
+        std::vector<std::string> args = {lr.log.string(), code, PackageVersion(ResolveSupportRoot(exe_dir)), ConfigFilePath().string()};
+        if (const fs::path downloads = DownloadsDir(); !downloads.empty()) args.push_back(downloads.string());
+        for (const auto& folder : ExportFolders(exe_dir)) args.push_back(folder);
+        const auto rows = ToolRows(RunTool(exe_dir, "ufc4_error_report.py", args));
+        const bool done = !rows.empty() && rows[0][0] == "REPORT" && rows[0].size() > 1;
+        dialog.Ask(T(Text::CrashTitle),
+                   std::string(T(CrashReason(lr))) + (lr.save_safe ? std::string(" ") + T(Text::CrashSaveSafe) : "") + "\n" + T(Text::CrashCode) + code +
+                       "\n\n" + (done ? T(Text::ReportSaved) + rows[0][1] + "\n" + T(Text::ReportPrivate) : std::string(T(Text::ReportFailed))),
+                   {{T(Text::TryAgain), "", [&] { trigger_launch = true; }}, {T(Text::BackToLauncher), "", {}}});
+    };
+    if (!crashed.log.empty()) explain_crash(crashed); // set only by a game that ran
 
     auto switch_tab = [&](int delta) {
         int next = (static_cast<int>(active_tab) + delta + static_cast<int>(Tab::Count)) % static_cast<int>(Tab::Count);
@@ -1170,8 +1267,8 @@ int main(int argc, char** argv) {
                 editor.StopTyping(window);
             else if (ev.type == SDL_EVENT_KEY_DOWN && !ev.key.repeat) {
                 switch (ev.key.key) {
-                case SDLK_TAB: case SDLK_PAGEDOWN: if (!browser.open) switch_tab(1); break;
-                case SDLK_PAGEUP: if (!browser.open) switch_tab(-1); break;
+                case SDLK_TAB: case SDLK_PAGEDOWN: if (!modal()) switch_tab(1); break;
+                case SDLK_PAGEUP: if (!modal()) switch_tab(-1); break;
                 case SDLK_UP: nav_v = -1; break;
                 case SDLK_DOWN: nav_v = 1; break;
                 case SDLK_LEFT: nav_h = -1; break;
@@ -1179,13 +1276,13 @@ int main(int argc, char** argv) {
                 case SDLK_RETURN: case SDLK_KP_ENTER: nav_ok = true; break;
                 case SDLK_ESCAPE: nav_back = true; break;
                 case SDLK_SPACE: nav_x = true; break;
-                case SDLK_F5: if (!browser.open) trigger_launch = true; break;
+                case SDLK_F5: if (!modal()) trigger_launch = true; break;
                 default: break;
                 }
             } else if (ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
                 switch (ev.gbutton.button) {
-                case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: if (!browser.open) switch_tab(-1); break;
-                case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: if (!browser.open) switch_tab(1); break;
+                case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: if (!modal()) switch_tab(-1); break;
+                case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: if (!modal()) switch_tab(1); break;
                 case SDL_GAMEPAD_BUTTON_DPAD_UP: nav_v = -1; break;
                 case SDL_GAMEPAD_BUTTON_DPAD_DOWN: nav_v = 1; break;
                 case SDL_GAMEPAD_BUTTON_DPAD_LEFT: nav_h = -1; break;
@@ -1193,7 +1290,7 @@ int main(int argc, char** argv) {
                 case SDL_GAMEPAD_BUTTON_SOUTH: nav_ok = true; break;
                 case SDL_GAMEPAD_BUTTON_EAST: nav_back = true; break;
                 case SDL_GAMEPAD_BUTTON_WEST: nav_x = true; break;
-                case SDL_GAMEPAD_BUTTON_NORTH: case SDL_GAMEPAD_BUTTON_START: if (!browser.open) trigger_launch = true; break;
+                case SDL_GAMEPAD_BUTTON_NORTH: case SDL_GAMEPAD_BUTTON_START: if (!modal()) trigger_launch = true; break;
                 default: break;
                 }
             }
@@ -1238,7 +1335,7 @@ int main(int argc, char** argv) {
             last_tab = active_tab;
             top_focus = 0; // A on the new tab must not close the launcher
         }
-        if (!browser.open) {
+        if (!modal()) {
             const bool list_top = active_tab == Tab::Home ? selected_row[0] == 1 : selected_row[static_cast<int>(active_tab)] == 0;
             if (top_focus) {
                 if (nav_h) top_focus = nav_h < 0 ? 1 : 2;
@@ -1254,12 +1351,12 @@ int main(int argc, char** argv) {
         }
         const bool top_press = top_focus && nav_ok;
         if (top_focus) nav_ok = false;
-        if (nav_back && !browser.open) {
+        if (nav_back && !modal()) {
             if (editor.typing >= 0) editor.StopTyping(window);
             else if (active_tab != Tab::Home) active_tab = Tab::Home;
         }
 
-        if (active_tab == Tab::SaveEditor && !browser.open) {
+        if (active_tab == Tab::SaveEditor && !modal()) {
             // Holding left or right keeps changing the number, faster and faster.
             const bool* keys = SDL_GetKeyboardState(nullptr);
             int dir = keys[SDL_SCANCODE_RIGHT] - keys[SDL_SCANCODE_LEFT];
@@ -1272,8 +1369,8 @@ int main(int argc, char** argv) {
             if (nav_v != 0) editor.StopTyping(window);
         }
 
-        if (browser.open && nav_back) {
-            browser.open = false;
+        if (modal() && nav_back) {
+            (browser.open ? browser.open : dialog.open) = false;
             nav_back = false;
         }
 
@@ -1385,10 +1482,14 @@ int main(int argc, char** argv) {
                 if (here_ready) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.45f, 0.62f, 0.05f, 1.0f));
                 if (ImGui::Button(here_ready ? T(Text::BrowserUseReady)
                                              : T(Text::BrowserUse)) || nav_x) {
-                    cfg.game_dir = browser.current.string();
-                    SaveConfigAtomic(cfg);
-                    preparer.Retry();
                     browser.open = false;
+                    if (browser.pick) {
+                        browser.pick(browser.current);
+                    } else {
+                        cfg.game_dir = browser.current.string();
+                        SaveConfigAtomic(cfg);
+                        preparer.Retry();
+                    }
                 }
                 if (here_ready) ImGui::PopStyleColor();
                 ImGui::SameLine();
@@ -1400,6 +1501,56 @@ int main(int argc, char** argv) {
             ImGui::PopFont();
             ImGui::PopStyleVar(2);
             ImGui::PopStyleColor(2);
+        } else if (dialog.open) {
+            // Drawn like the lists of the tabs: the selected answer in lime, its detail at the right.
+            const float w = std::min(vp_w * 0.88f, 980.0f * sc), x = (vp_w - w) * 0.5f, inner = w - 64.0f * sc;
+            const float text_h = font_reg->CalcTextSizeA(19.0f * sc, FLT_MAX, inner, dialog.text.c_str()).y;
+            const float row_h = 54.0f * sc, gap = 5.0f * sc, head = 84.0f * sc + text_h + 20.0f * sc;
+            const int count = static_cast<int>(dialog.items.size());
+            const int visible = std::clamp(static_cast<int>((vp_h - top_h - bot_h - head - 40.0f * sc) / (row_h + gap)), 1, std::max(count, 1));
+            const float h = head + static_cast<float>(visible) * (row_h + gap) + 24.0f * sc;
+            const float y = top_h + (vp_h - top_h - bot_h - h) * 0.5f;
+            if (nav_v != 0 && count > 0) dialog.selected = (dialog.selected + nav_v + count) % count;
+            if (const int moved = touch.Rows(row_h + gap)) dialog.selected = std::clamp(dialog.selected + moved, 0, count - 1);
+            if (const float wheel = ImGui::GetIO().MouseWheel; wheel != 0.0f)
+                dialog.selected = std::clamp(dialog.selected + (wheel > 0.0f ? -1 : 1), 0, count - 1);
+            const int first = std::clamp(dialog.selected - visible + 1, 0, std::max(0, count - visible));
+            bg_dl->AddRectFilled(ImVec2(0, top_h), ImVec2(vp_w, vp_h - bot_h), IM_COL32(6, 7, 12, 150));
+            bg_dl->AddRectFilled(ImVec2(x, y), ImVec2(x + w, y + h), IM_COL32(16, 17, 27, 250));
+            bg_dl->AddRectFilled(ImVec2(x, y), ImVec2(x + w, y + 4.0f * sc), kColLime);
+            const std::string title = FitText(font_bold_it, 38.0f * sc, dialog.title, inner);
+            bg_dl->AddText(font_bold_it, 38.0f * sc, ImVec2(x + 32.0f * sc, y + 24.0f * sc), kColWhite, title.c_str());
+            bg_dl->AddText(font_reg, 19.0f * sc, ImVec2(x + 32.0f * sc, y + 80.0f * sc), kColMuted, dialog.text.c_str(), nullptr, inner);
+            const bool moved = !touch.dragging && (ImGui::GetIO().MouseDelta.x != 0.0f || ImGui::GetIO().MouseDelta.y != 0.0f);
+            int chosen = nav_ok && count > 0 ? dialog.selected : -1;
+            for (int i = first; i < std::min(count, first + visible); ++i) {
+                const Dialog::Item& item = dialog.items[static_cast<size_t>(i)];
+                const ImVec2 a(x + 24.0f * sc, y + head + static_cast<float>(i - first) * (row_h + gap)), b(x + w - 24.0f * sc, a.y + row_h);
+                const bool hov = mp.x >= a.x && mp.x <= b.x && mp.y >= a.y && mp.y <= b.y;
+                if (hov && (moved || mouse_click)) dialog.selected = i;
+                if (hov && mouse_click) chosen = i;
+                const bool sel = i == dialog.selected;
+                bg_dl->AddRectFilled(a, b, sel ? kColLime : hov ? IM_COL32(44, 46, 68, 225) : IM_COL32(28, 30, 46, 255));
+                const float fsz = 21.0f * sc, ty = a.y + (row_h - fsz * 1.2f) * 0.5f;
+                const std::string label = FitText(font_semi, fsz, item.label, b.x - a.x - 36.0f * sc);
+                bg_dl->AddText(font_semi, fsz, ImVec2(a.x + 18.0f * sc, ty), sel ? kColBlack : kColWhite, label.c_str());
+                const float after = a.x + 42.0f * sc + font_semi->CalcTextSizeA(fsz, FLT_MAX, 0.0f, label.c_str()).x;
+                if (const float room = b.x - 18.0f * sc - after; !item.detail.empty() && room > 60.0f * sc) {
+                    const std::string detail = FitText(font_reg, 18.0f * sc, item.detail, room);
+                    const float dw = font_reg->CalcTextSizeA(18.0f * sc, FLT_MAX, 0.0f, detail.c_str()).x;
+                    bg_dl->AddText(font_reg, 18.0f * sc, ImVec2(b.x - 18.0f * sc - dw, ty + 2.0f * sc), sel ? kColBlack : kColMuted, detail.c_str());
+                }
+            }
+            if (count > visible) {
+                const float track = static_cast<float>(visible) * (row_h + gap) - gap, thumb = track * static_cast<float>(visible) / static_cast<float>(count);
+                const float at = y + head + (track - thumb) * static_cast<float>(first) / static_cast<float>(count - visible);
+                bg_dl->AddRectFilled(ImVec2(x + w - 14.0f * sc, at), ImVec2(x + w - 10.0f * sc, at + thumb), kColLime);
+            }
+            if (chosen >= 0) {
+                const Dialog::Item item = dialog.items[static_cast<size_t>(chosen)]; // its action may open another dialog
+                dialog.open = false;
+                if (item.act) item.act();
+            }
         } else if (active_tab == Tab::Home) {
             // Faithful Inicio.png hero layout on left side
             // Measured on Inicio.png (1280x720); taller windows centre the block between the bars.
@@ -1770,6 +1921,38 @@ int main(int argc, char** argv) {
                         SaveConfigAtomic(cfg);
                     }
                 });
+                rows.push_back({
+                    T(Text::SaveCopies), T(Text::Restore), T(Text::SaveCopiesDesc),
+                    false, [&](int) {
+                        if (busy) return;
+                        status_msg = T(Text::Looking);
+                        busy = [&] { ask_copies(); };
+                    }
+                });
+                rows.push_back({
+                    T(Text::ExportSave), T(Text::Run), T(Text::ExportSaveDesc),
+                    false, [&](int) {
+                        if (busy) return;
+                        status_msg = T(Text::Writing);
+                        busy = [&] {
+                            std::vector<std::string> args = ExportFolders(exe_dir);
+                            args.insert(args.begin(), "export");
+                            status_msg = save_answer(RunSaveTool(exe_dir, args));
+                        };
+                    }
+                });
+                rows.push_back({
+                    T(Text::ImportSave), T(Text::SelectEllipsis), T(Text::ImportSaveDesc),
+                    false, [&](int) {
+                        if (busy) return;
+                        status_msg = T(Text::Looking);
+                        busy = [&] { ask_import(); };
+                    }
+                });
+                rows.push_back({
+                    T(Text::PrepareShaders), T(Text::Run), T(Text::PrepareShadersDesc),
+                    false, [&](int) { trigger_shaders = true; }
+                });
                 static bool confirm_clear_cache = false;
                 const double cache_mib = static_cast<double>(MeasureShaderCacheBytes()) / (1024.0 * 1024.0);
                 char cache_buf[64];
@@ -1952,11 +2135,12 @@ int main(int argc, char** argv) {
                 SaveConfigAtomic(cfg);
                 SDL_HideWindow(window);
                 LaunchResult lr = PlayGame(cfg, rt_bin, exe_dir); // with the options changed in the game's menu
-                if (lr.error.empty()) { // the launcher ends with the game; "restart" in its menu is handled above
+                if (lr.error.empty() && !lr.Crashed()) { // the launcher ends with the game; "restart" in its menu is handled above
                     exit_code = lr.exit_code;
                     running = false;
                 } else { // it could not start: say why
                     status_msg = lr.error;
+                    if (lr.Crashed()) explain_crash(lr);
                     nav_reload = true;
                     SDL_PumpEvents();
                     SDL_FlushEvents(SDL_EVENT_KEY_DOWN, SDL_EVENT_FINGER_CANCELED);
@@ -1966,6 +2150,23 @@ int main(int argc, char** argv) {
                     SDL_ShowWindow(window);
                     SDL_RaiseWindow(window);
                 }
+            }
+        }
+
+        if (std::exchange(trigger_shaders, false)) {
+            if (!game_ok || rt_bin.empty() || preparer.Busy()) {
+                status_msg = T(!game_ok ? Text::SelectBeforePlay : rt_bin.empty() ? Text::RuntimeNotFound : Text::Preparing);
+            } else {
+                SDL_HideWindow(window);
+                const LaunchResult lr = LaunchRuntimeSync(cfg, rt_bin, true);
+                status_msg = lr.error.empty() ? T(Text::ShadersDone) : lr.error;
+                if (lr.Crashed()) explain_crash(lr);
+                SDL_PumpEvents();
+                SDL_FlushEvents(SDL_EVENT_KEY_DOWN, SDL_EVENT_FINGER_CANCELED);
+                scan_pads();
+                held_dir = 0;
+                SDL_ShowWindow(window);
+                SDL_RaiseWindow(window);
             }
         }
 
@@ -1980,7 +2181,8 @@ int main(int argc, char** argv) {
             const std::string state = "tab=" + std::to_string(static_cast<int>(active_tab)) + " row=" +
                                       std::to_string(selected_row[static_cast<int>(active_tab)]) + " top=" +
                                       std::to_string(top_focus) + (browser.open ? " browser=" + browser.current.string() + " item=" +
-                                      std::to_string(browser.selected) : std::string());
+                                      std::to_string(browser.selected) : std::string()) + (dialog.open ? " dialog=" + dialog.title + " item=" +
+                                      dialog.items[static_cast<size_t>(dialog.selected)].label : std::string()) + (status_msg.empty() ? "" : " status=" + status_msg);
             if (!running) std::printf("UFC4MONS pad: closed with the controller\n");
             if (!script.shot.empty()) {
                 if (SDL_Surface* shot = SDL_RenderReadPixels(renderer, nullptr)) {
