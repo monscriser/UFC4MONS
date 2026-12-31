@@ -1,5 +1,11 @@
 # STATUS — diário de execução
 
+## Build 136 entregue (`2ccbb53`, 30/12/2026, 21h15)
+
+- **Arquivos:** `UFC4MONS-medicao.AppImage` `2a3c0a73…`; `UFC4MONS.AppImage` `1a56ac4a…`; `dist/UFC4MONS-Windows-x64.zip` `c85e6091…`. Traz a correção da pele, a seleção mais rápida e o ZIP novo.
+- **Conferido no PC/WSL:** somas, 15 telas, caixinha desmarcada na normal e marcada na de medição, sem arquivos do jogo; seleção no pacote do Windows: mediana 397 ms, 0 peles erradas em 8 (`cut-20261230-210705-pacote136`).
+- **Não conferido:** nada disso no Ally. **Próxima ação:** teste do usuário (seleção, ZIP ao fechar pela Steam, luta em 1080p e 720p); depois os números do site.
+
 ## ZIP de medição que não aparecia e nomes dos AppImages (30/12/2026, 21h10)
 
 - **Relato:** com a caixinha marcada, o ZIP não saiu ao lado do AppImage. **Causa 1:** fechando pela Steam, ela encerra o jogo e o launcher juntos, e era o launcher que chamava o empacotador (sessão `20261230-194039`, "Window closed", sem `summary.json` nem `empacotado`; a `154847`, fechada pelo menu, saiu). **Causa 2:** sessões com menos de 60 s eram deixadas de fora sem aviso. **Causa 3:** a marca `empacotado` era criada antes do ZIP: interrompido, nunca mais era refeito.
