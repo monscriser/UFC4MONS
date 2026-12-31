@@ -1,5 +1,11 @@
 # STATUS — diário de execução
 
+## Build 139 entregue (`90f5f7b`, 30/12/2026, 22h30)
+
+- **Arquivos:** `UFC4MONS-medicao.AppImage` `4f9a786d…`; `UFC4MONS.AppImage` `f56d6323…`; `dist/UFC4MONS-Windows-x64.zip` `fc792bd4…`. Traz tudo da seção seguinte.
+- **Conferido no PC/WSL:** autoteste, 15 telas por idioma, caixinha, sem arquivos do jogo, telas de save, queda e relatório nos dois sistemas.
+- **Não conferido:** nada no Ally. **Próxima ação:** teste do usuário (importar save, aviso de erro, seleção de lutador, ZIP ao fechar pela Steam, luta em 1080p e 720p); depois os números do site e a lista de publicação em `docs/RECOMPLAUNCHER.md`.
+
 ## Save, aviso de erro e shaders no launcher (30/12/2026, 22h15)
 
 - **Cópia automática do save** (`tools/ufc4_saves.py`): ao abrir e ao fechar o jogo, só se mudou; ficam as 5 últimas em `user/save_backups`. Sistema > Cópias do save restaura.
