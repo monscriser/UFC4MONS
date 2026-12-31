@@ -1,5 +1,16 @@
 # STATUS — diário de execução
 
+## Medição do Ally, build 163, 20 W (31/12/2026, 03h10)
+
+- **Arquivos:** `Downloads/ufc2/UFC4MONS-medicao-20261231-024201.zip` (720p, 674 s) e `-025516.zip` (1080p, 320 s). Uma sessão por condição, lutas diferentes: tendência, não prova.
+- **1080p:** 69,1 FPS (139: 68,4; 155: 70,6); 1% 36,3 (34,0; 40,6); pior 178 ms (680; 163). Mesma cena: +0,1% contra a 155, +1,3% contra a 139. GPU 98%: é ela o limite.
+- **720p:** 90,7 FPS (93,1; 91,0); 1% 51,6 (49,4; 48,5); pior 141 ms (220; 251). Mesma cena: +1,9% contra a 155, -3,3% contra a 139 (só 27 blocos comparáveis da 139). GPU 93%. A média não subiu; o ganho está no 1% e nas paradas.
+- **A busca direta funcionou:** `WaitHostCopiesFor` na `bb:DrawRec` caiu de 8,7% para 2,7% (720p) e de 6,9% para 2,1% (1080p); a thread foi de 8,36 para 7,85 ms por quadro em 720p. Com a GPU em 93 a 98%, isso quase não vira FPS.
+- **Para onde ir:** um quadro custa 15,5 milhões de ciclos da GPU em 720p e 21,2 em 1080p: com 44% dos pixels, 73% do custo. A maior parte não depende da resolução. Dividir a thread de desenhos renderia pouco; o próximo alvo é esse custo fixo da GPU (medir por passe antes de mexer).
+- **Shaders:** 3 programas novos, lista 699 -> 707 (`recipes.bin`); fora dos pacotes da 163, entra na próxima build.
+- **Erros no log:** só os avisos já conhecidos da Steam (Fossilize e biblioteca de 32 bits).
+- **Site e READMEs:** números trocados pelos da 163 nos 3 idiomas. **Nada publicado.** Próxima ação única: sim do usuário para publicar.
+
 ## Medição do Ally, build 155, 20 W (31/12/2026, 01h40)
 
 - **Arquivos:** `Downloads/ufc/UFC4MONS-medicao-20261231-010635.zip` (1080p, 563 s) e `-012150.zip` (cena 720p, tela 1080p, 406 s), as mesmas resoluções do teste da 139. Uma sessão por condição, lutas diferentes: tendência, não prova. Os ZIPs saíram completos em Downloads.
