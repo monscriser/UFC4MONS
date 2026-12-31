@@ -1,317 +1,213 @@
- <p align="center">
-  <img src="https://img.shields.io/github/downloads/abdullah-tech7/UFC4-Native-Plus/total?style=for-the-badge&logo=github&label=Downloads" />
-  <img src="https://img.shields.io/github/stars/abdullah-tech7/UFC4-Native-Plus?style=for-the-badge&logo=github&label=Stars" />
-  <img src="https://img.shields.io/github/v/release/abdullah-tech7/UFC4-Native-Plus?style=for-the-badge&label=Latest%20Release" />
-  <img src="https://img.shields.io/github/license/abdullah-tech7/UFC4-Native-Plus?style=for-the-badge&label=License" />
+# EA SPORTS UFC 4 - UFC4MONS
+
+**English** · [Português (Brasil)](README.pt-BR.md) · [Español](README.es.md)
+
+### Experimental native project for Windows and Linux, measured on the ROG Ally
+
+<p align="center">
+  <img src="docs/img/banner.jpg" width="100%" alt="UFC4MONS">
 </p>
 
-# 🥊 UFC4 Native Plus
+> 🎯 **Main focus: the ROG Ally.** UFC4MONS is built for the handheld first: every performance change is measured on it, at native 1080p and 20 W. Windows PCs work too.
+
+**UFC4MONS** runs the PS4 version of EA SPORTS UFC 4 as a native program on Windows and Linux. It starts from [UFC4 Native Plus](https://github.com/abdullah-tech7/UFC4-Native-Plus) and adds a menu inside the game itself, a launcher, shaders prepared before the fight and a lot of work to use less CPU and less GPU. It is an unofficial project, and **no game file is included**: you need your own copy.
+
+[Download](https://github.com/monscriser/UFC4MONS/releases) · [Project website](https://monscriser.github.io/UFC4MONS/) · [Report an issue](https://github.com/monscriser/UFC4MONS/issues)
+
+<p align="center">
+  <img src="docs/img/home.jpg" width="49%" alt="UFC 4 main menu with the UFC4MONS entry selected">
+  <img src="docs/img/launcher-cheats.en.jpg" width="49%" alt="UFC4MONS launcher">
+</p>
+<p align="center">
+  <img src="docs/img/walkout.jpg" width="49%" alt="A fighter walks into the arena">
+  <img src="docs/img/kick.jpg" width="49%" alt="Body kick, first round">
+</p>
+<p align="center"><sub>UFC4MONS menu inside the game · Launcher · Arena walkout · Fight. Real captures at 1920×1080.</sub></p>
+
+## Quick overview
+
+| Feature | Status |
+| --- | --- |
+| Systems | Windows 11 (zip) and Linux (AppImage); ROG Ally in Steam Game Mode |
+| Editions | CUSA14209, tested; CUSA14204, accepted and still untested with the game. Version 28.00 |
+| Picture | Resolution at 540p, 720p, 900p, 1080p, 1440p or 4K; SMAA, FXAA, MSAA 2x/4x; texture filtering up to 16x; brightness |
+| Effects | Shadows, crowd, bloom, motion blur, film grain and vignette, one by one or by level |
+| FPS | Unlimited, 60 or 30. The fight keeps its speed at any of them |
+| Shaders | Built on the first start, with progress on screen, from a list without game code |
+| In-game menu | A UFC4MONS entry in the main menu: visual, controls, audio, game, trophies and cheats |
+| Cheats and save | Evolution points, money, unlocked fighters, skipping the opening video and the fighters' entrance, save backup and restore |
+| Trophies | Offline list with notice and sound |
+| Controls | Xbox or PlayStation icons, two players, vibration, keyboard, and the mouse as sticks |
+| Steam | Shortcut with cover, banner, background, logo and icon |
+| RecompLauncher | Supported, with settings, saves and achievements |
+| Out of scope | Frame generation and PKG installer |
+| Game files | Not included |
+
+## Performance
+
+**Tested on the ROG Ally at 1080p and 720p, high graphics.** Ryzen Z1 Extreme and 16 GB, CachyOS, shadows, crowd and effects on, no frame limit, no FSR and no frame generation. Build 163 at 20 W, fight time only.
+
+| In fights | 1080p | 720p |
+| --- | --- | --- |
+| Average in fights | 69.2 FPS | 91.6 FPS |
+| 1% low | 48.6 FPS | 58.8 FPS |
+| Measured power | 20.0 W | 20.0 W |
+| GPU use | 99 % | 94 % |
+| GPU clock | 1,471 MHz | 1,506 MHz |
+| CPU threads busy | 4.6 / 16 | 5.7 / 16 |
+| Game RAM | 5.1 GB | 5.2 GB |
+| Video memory | 2.9 GB | 2.9 GB |
+| GPU temperature | 61 °C | 62 °C |
+
+### The same 20 W, from build 116 to 123
+
+| Draws per frame | Build 116 | Build 123 | Difference |
+| --- | --- | --- | --- |
+| 500 to 749 | 69.4 FPS | 73.9 FPS | +6.5% |
+| 750 to 999 | 66.5 FPS | 68.4 FPS | +2.9% |
+| 1000 to 1249 | 62.8 FPS | 66.6 FPS | +6.1% |
+| 1250 to 1499 | 58.4 FPS | 64.1 FPS | +9.8% |
+
+- These matches were played, not replayed: comparing by draws per frame evens out how heavy the scenes are, and it is still an indication.
+- Ranges with less than a minute of samples were left out. In the heaviest one, with 11 seconds, the average fell from 50.6 to 48.0.
+- That is 253 s of fights at 1080p and 626 s at 720p, in different matches, replays and breaks included. The worst stop was 108 ms at 1080p and 34 ms at 720p. With fighter selection, walkouts and the final scene counted too, the 1% low is 36.3 and 51.6 FPS.
+- At 1080p the GPU is the limit. Going from 20 W to 25 W, on build 123, gave 2% to 13%, depending on the scene.
+
+## What we improved
+
+### Performance
+- Freeze when entering a fight for the first time (PC, empty cache): from 1,534 to 1,638 ms down to 64 to 191 ms.
+- The game's own copies that stopped the frame to wait for the GPU: from 113.7 to 143.8 FPS in fights and from 62.6 to 82.1 in the 1% low (PC, 3 runs of 120 s).
+- Writes to watched memory on Linux: from 129 to 6.8 µs each (isolated test).
+- Game jobs that spun without work: 18% fewer CPU cycles per frame at 60 FPS (PC).
+- Profile-guided build on Linux, with the Ally's own profile: 14% less CPU per draw.
+- Whole memory reads on AMD graphics: 49% fewer reads in fights, by the compiler's estimate.
+- Anti-aliasing written straight to the final image, without a copy in between.
+
+### Inside the game
+- UFC4MONS menu in place of the online mode, in the look of the game, in Portuguese, English and Spanish.
+- Faster fighter selection: from 865 to 498 ms.
+- The career fighter on the home screen, with wins, next fight and their @.
+- Server notices out of the way, including the one that came back after training.
+- Option to skip the opening video and, separately, the fighters' entrance.
+
+### Launcher
+- Prepares the game by itself once you choose the folder.
+- Prepares the shaders without opening the game.
+- Imports the save from shadPS4 or UFC4NATIVE.
+- If the game closes with an error, it leaves a report in Downloads, without your name or save.
+- Works with mouse, touch and controller.
+- Closes when the game opens; "Restart now" goes straight back to it.
+- Updates from the downloaded package, checks it first and returns to the previous version if anything fails.
+- Optional performance recording, off by default, without video.
+
+## Requirements
+
+### Estimated minimum
+
+Worked out from the ROG Ally for an average near 60 FPS in fights, at 720p and high graphics. It is an estimate: apart from the Ally's Radeon 780M, nothing on this list was tested.
+
+|  |  |
+| --- | --- |
+| **Game** | Your own extracted PS4 copy. No game file is included. |
+| **Processor** | 6 cores and 12 threads with AVX2, such as Ryzen 5 3600 or Core i5-10400. |
+| **Graphics card** | Vulkan 1.3 and 4 GB, such as GeForce GTX 1650 or Radeon RX 6400. Integrated: Radeon 780M. |
+| **Memory** | 16 GB of RAM. |
+| **Disk** | SSD with 35 GB free, counting the 30 GB of the extracted game. |
+| **System** | Windows 11, or Linux with glibc 2.38 or newer. |
 
-A community-maintained fork of [UFC4-PC-Port](https://github.com/schans-arg/UFC4-PC-Port), bringing EA SPORTS UFC 4 to Windows with support for both US and EU game editions, performance and stability improvements, an optional DLC and store item unlock (off by default), and a dedicated launcher.
+### Where it has run
 
+|  |  |
+| --- | --- |
+| **Handheld** | ROG Ally: Ryzen Z1 Extreme, Radeon 780M, 16 GB, CachyOS. |
+| **PC** | GeForce RTX 5060 Ti, Windows 11. |
+| **Memory** | On the Ally the game uses about 5 GB of RAM and 3 GB of video memory. |
 
-UFC4 Native Plus reached its first stable release with v1.0.0. Subsequent updates continue to improve compatibility, performance, graphics, and gameplay customization.
+The American edition (CUSA14204) is accepted but still untested with the game.
 
-This is an unofficial community project. It is not affiliated with, endorsed by, or sponsored by EA SPORTS, UFC, Sony, or PlayStation.
+## Getting started
 
-## 🚀 RecompLauncher
+1. Get the Windows zip or the Linux AppImage from [Releases](https://github.com/monscriser/UFC4MONS/releases) and check its SHA-256.
+2. Extract the zip, or make the AppImage executable, and open the launcher.
+3. Point it to the folder of **your** copy, the one with `eboot.bin` and `sce_sys`. It is only read.
+4. Press **Play**. The first start takes longer because it builds the shaders once.
 
-The UFC4MONS packages carry a `recomplauncher.json`, so [RecompLauncher](https://recomplauncher.com) can add the game folder, prepare it, start it with its own settings screen, keep the saves and show the achievements. Details: [docs/RECOMPLAUNCHER.md](docs/RECOMPLAUNCHER.md).
+GitHub's **Download ZIP** button gets the source code, not a playable game.
 
+### For developers
 
-## ✨ Features
+- Windows: `bash scripts/build-windows.sh` in WSL, then `python tools/package_ufc4mons_windows.py --strip --zip`.
+- Linux: `bash scripts/build-appimage-ufc4mons.sh`.
+- Tests: the `tests/` folder; the ones that run inside the game are `tools/qa_ufc4_*.py`.
 
-### 🎮 Game Compatibility
+## Known limitations
 
-- **US and EU Edition Support:** Supports both North American and European game editions.
-- **Game Update v28.00:** Targets the supported v28.00 update for both editions.
-- **DLC Fighters in Career Mode (optional):** With the unlock turned on, use DLC fighters in Career Mode without separate DLC files.
-- **Two-Controller Support:** Play locally with two controllers, with separate configurations for each player.
+- Walkout scenes are heavier than the fight and stay below 60 FPS on the Ally.
+- On the Ally the average is above 60 FPS, but at 1080p the 1% low is still near 49.
+- The controls, calibration, soundtrack and credits screens are still the game's own.
+- When you change pages, the game's menu replays its artwork animation for about half a second.
+- Online play does not work.
 
-### 🛒 Unlock Vanity Clothing & Store Items
-- Optional, off by default: unlocks all in-game vanity clothing and store items, including outfits, hats, tattoos, and accessories, without requiring an active connection to EA Online Store services. Items can be used when creating or customizing fighters, both inside and outside Career Mode.
+## Reporting issues
 
-### 🖥️ Display & Resolution
+Open an [issue](https://github.com/monscriser/UFC4MONS/issues) with the version, device, system, driver, scene and steps. Do not send game files or saves.
 
-- **Multiple Internal Resolutions:** Choose between 480p, 540p, 720p, 900p, 1080p, 1440p, and True 4K.
-- **True 4K Support:** Render the game at native 4K internal resolution.
-- **21:9 Ultrawide Support:** Added support for ultrawide displays.
-- **PS4 Pro Resolution Handling:** Improved resolution handling for supported configurations.
+## Credits and licences
 
-### 🎨 Graphics Customization
+Thank you to the people and projects that gave the base, the ideas and the tools:
 
-Choose from three built-in graphics presets:
+**The base**
 
-- **Low**
-- **Medium**
-- **High**
-- **Custom:** Adjust individual graphics settings according to your preferences.
+- [UFC4 Native Plus](https://github.com/abdullah-tech7/UFC4-Native-Plus): abdullah-tech7. The code UFC4MONS started from, with both editions and the item unlock.
+- [UFC4-PC-Port](https://github.com/schans-arg/UFC4-PC-Port): schans-arg. The original UFC 4 port to PC.
+- SacredFire / bbport: T3CHNOLOG1C. The runtime that runs the PS4 game as a native program.
+- [shadPS4](https://github.com/shadps4-emu/shadPS4): Vulkan renderer, shader translation, and texture and buffer caches.
+- [UFC 3 PS4 Port](https://github.com/GNSB/UFC-3-PS4-PORT-LINUX-WINDOWS): GNSB. Integrated renderer, deferred readbacks and driver pipeline cache.
 
-Available graphics options:
+**Ideas and adapted fixes**
 
-- **Crowd Density:** Low / Off, Medium (Less Details), and High (Full Details).
-- **Shadow Quality:** Low / Off, Medium, and High.
-- **Texture Quality:** Low, Medium, and High.
-- **Motion Blur:** Enable or disable motion blur.
+- [UFC-4-PS4-PORT-LINUX](https://github.com/cgodoi/UFC-4-PS4-PORT-LINUX): cgodoi. Timer waits that do not burn CPU and the console's floating-point state.
+- [PORTHEON](https://github.com/XAndromedaXR/PORTHEON): XAndromedaXR. Origin of the floating-point setting and a usability reference.
+- [UFC4-Native-SteamDeck](https://github.com/DiM3NT0R/UFC4-Native-SteamDeck): DiM3NT0R. Hypotheses for AMD chips with integrated graphics.
+- [GOW3 Rehooked](https://github.com/cuesta4/GOW3rehooked): cuesta4. The project's menu inside the game's own menu, trophies, AppImage and performance study.
+- [bloodborne_pc](https://github.com/deadinside28/bloodborne_pc): deadinside28. Staged drawing, multi-thread recording and profiling method.
+- [UFC3MONS](https://github.com/monscriser/UFC3MONS): Launcher, splitting work between cores and the shape of this page.
+- [RecompLauncher](https://github.com/elripalda/RecompLauncher): elripalda. Install, achievements and saves from the community launcher.
 
-These settings provide more control over visual quality and performance, allowing users to reduce demanding effects based on their hardware.
+**Ports we studied**
 
-### 🎮 Controller Customization
+[ps4_core](https://github.com/HayatoG/ps4_core) · [tlou_pc](https://github.com/HayatoG/tlou_pc) · [tlou-remastered-pc](https://github.com/ravencaio/tlou-remastered-pc) · [gow3_pc](https://github.com/marcussacana/gow3_pc) · GOW3 Linux · [SpartanPort](https://github.com/FelipePrado0/SpartanPort) · [bloodborne-runtime](https://github.com/bloodborne-native/bloodborne-runtime) · [bloodborne-recomp](https://github.com/bloodborne-native/bloodborne-recomp) · [bloodborne_linux](https://github.com/ayozetr/bloodborne_linux) · [shadPS4 Bloodborne DLSS FSR](https://github.com/eFMann/shadPS4-Bloodborne-DLSS-FSR) · [CTR-NitroFueled-PC](https://github.com/GetLostIn/CTR-NitroFueled-PC) · [uncharted_pc](https://github.com/Supermedo/uncharted_pc) · [Uncharted Collection PC port](https://github.com/bc160201983/Uncharted-The-Nathan-Drake-Collection-PC-port) · [driveclub-recomp](https://github.com/overkilllabs3/driveclub-recomp) · [NHL 21 PS4 Port](https://github.com/thegh0sts/NHL-21-PS4-PORT) · [PS4Recomp](https://github.com/wie-project/PS4Recomp)
 
-A complete controller remapping system with separate configurations for Player 1 and Player 2.
+**Libraries and tools**
 
-- **Full Button Remapping:** Customize controller buttons to match your preferred layout.
-- **Independent Player Configurations:** Each player has their own separate button mappings.
-- **In-Game Remapping:** Switch between custom and default mappings while playing, without navigating through the game menus.
-- **Startup Configuration:** Automatically enable custom controller mappings when launching the game.
-- **Button Icon Styles:** Choose between PlayStation and Xbox button icons displayed in-game.
-- **Reset to Defaults:** Restore the original controller mappings.
+- [AMD FidelityFX](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK): sharpening and image scaling.
+- [SMAA](https://github.com/iryoku/smaa): the default anti-aliasing.
+- [Dear ImGui](https://github.com/ocornut/imgui): launcher interface.
+- [SDL](https://github.com/libsdl-org/SDL): window, controllers and sound.
+- [Vulkan Memory Allocator](https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator): graphics memory.
+- [sirit](https://github.com/shadps4-emu/sirit): SPIR-V shader writer.
+- [xbyak](https://github.com/herumi/xbyak): code generation.
+- [Zydis](https://github.com/zyantific/zydis): instruction decoding.
+- [LibAtrac9](https://github.com/Thealexbarney/LibAtrac9): console audio.
+- [minimp3](https://github.com/lieff/minimp3): MP3 audio.
+- Boost, fmt, miniz, robin-map, magic_enum, xxHash, half: the parts that hold up the rest.
+- [Mesa RADV](https://docs.mesa3d.org/drivers/radv.html): the Ally's Vulkan driver and the compiler used for estimates.
+- [CachyOS](https://cachyos.org/): the system of the ROG Ally tests.
+- [GCC](https://gcc.gnu.org/): profile-guided build on Linux.
+- [llvm-mingw](https://github.com/mstorsjo/llvm-mingw): Windows build.
+- [XERJ](https://xerj.org/): local code search.
+- [Barlow](https://github.com/jpt/barlow): typeface of the launcher and of this page.
+- Mano Edits: design of this page, with lessons from @jorgedaweb and guides by Emil Kowalski and Impeccable.
 
-**Local Two-Player Support**
+The code follows the [GPL-2.0](LICENSE), like the projects it comes from. Each third-party component keeps its own licence: see the [third-party notices](THIRD_PARTY_NOTICES.md).
 
-Both controllers must be connected and turned on before launching the game. A second controller connected after the game has started will not be detected by the game engine.
+UFC4MONS is a community project, not affiliated with or endorsed by Electronic Arts, UFC or Sony. The names, marks, art and content of the game belong to their owners, and this repository grants no licence over them.
 
-### ⌨️ Keyboard Customization
+---
 
-A dedicated keyboard remapping system with customizable controls.
+<h2 align="center">🎆 Happy 2027 🥊</h2>
 
-- **Custom Key Bindings:** Customize keys for different combat actions.
-- **In-Game Remapping:** Switch between custom and default keyboard mappings while playing.
-- **Automatic Key Swapping:** Prevent conflicts between strike and modifier keys.
-- **Reset to Defaults:** Restore the original keyboard configuration.
-
-### ⚡ Performance & Graphics Improvements
-
-- **Performance Optimizations:** Improved overall performance and smoother gameplay.
-- **Frame Pacing Improvements:** Reduced stuttering and improved frame pacing during fights.
-- **Smoother Animations:** Improved the smoothness of strikes, hit animations, and visual effects.
-- **Memory Optimization:** Improved memory usage across different GPU and VRAM configurations.
-- **Low-End Hardware Support:** Includes lower internal resolution options and memory optimizations for less powerful systems.
-
-### 🔊 Audio Improvements
-
-- **Dialogue Boost:** Increased the center dialogue channel by +3 dB for clearer commentary, referee announcements, and fighter dialogue.
-- **Adaptive Soft Limiter:** Helps reduce intense audio peaks and prevent digital distortion and clipping.
-- **Controller Navigation:** The whole launcher works from a controller. In the game, a second controller joins when a button is pressed on it.
-
-### 🚀 Dedicated Launcher
-
-- A dedicated launcher for configuring and starting the port.
-- Resolution and graphics presets.
-- Custom graphics settings.
-- Controller and keyboard remapping.
-- Separate controller configurations for Player 1 and Player 2.
-- PlayStation and Xbox button icon selection.
-- Audio volume control.
-- Convenient setup and launch workflow.
-
-## 📦 Release
-
-See the [Releases](https://github.com/abdullah-tech7/UFC4-Native-Plus/releases) page for downloads and complete release notes.
-
-## 📸 Screenshots
-
-### 🎛️ Launcher
-
-![UFC4 Native Plus Launcher](docs/images/n1.png)
-![UFC4 Native Plus Launcher](docs/images/n2.png)
-![UFC4 Native Plus Launcher](docs/images/n3.png)
-![UFC4 Native Plus Launcher](docs/images/n4.png)
-
-### 🥊 In Game
-
-![Fighter selection](docs/images/u2.png)
-
-
-
-![Fighter roster](docs/images/u3.png)
-
-![Fighter comparison](docs/images/u4.png)
-
-![Gameplay](docs/images/u5.png)
-
-![Gameplay](docs/images/n5.jpg)
-
-## 🎯 Supported Game Editions
-
-This project supports the following EA SPORTS UFC 4 Title IDs and game update version:
-
-| Edition | Title ID | Required Update |
-|---|---|---|
-| US (North America) | `CUSA14204` | `v28.00` |
-| EU (Europe) | `CUSA14209` | `v28.00` |
-
-**Important:** Both editions require game update `v28.00`. Other update versions are not supported target configurations and may not work correctly.
-
-## 💻 Requirements
-
-- A legally obtained copy of EA SPORTS UFC 4 that you have extracted yourself.
-- The relevant game executable/entry file requested by the launcher or port (`eboot.bin`).
-- A compatible Windows system.
-- Hardware capable of running the selected resolution and graphics settings.
-
-The game is not included. Users must supply their own game files.
-
-## 📁 Game Files & Optional DLC Unlock
-
-This repository does **not** include or distribute the game, game updates, add-on content packages, PlayStation firmware, save files, or other copyrighted game assets.
-
-You must provide your own extracted copy of the base game.
-
-Graphics options (Performance tab, on by default, applied the next time the game starts): `UFC4_SHADOWS`, `UFC4_CROWD`, `UFC4_BLOOM`, `UFC4_MOTION_BLUR`, `UFC4_FILM_GRAIN` and `UFC4_VIGNETTE`; `=0` turns the effect off inside the game itself (v28.00 executable only).
-
-`UFC4_EXACT_BUFFERS=0` turns off the exact copies in the four loops with which the game fills its GPU buffers (v28.00); without them each one waited for the GPU several times a frame. On the ROG Ally, `python3 tools/ally_cuts.py` compares the settings and prints one table.
-
-`BB_EXACT_COPY=0` goes back to reading GPU data back when the game copies over it. `BB_RELAXED_FP=1` (off by default, gain not measured) lets the driver fuse and simplify pixel and compute shader arithmetic; changing it rebuilds the shader cache.
-
-The optional DLC unlock is off by default ("Unlock DLC and store items" in the launcher, or `UFC4_ROSTER_UNLOCK=1` and `UFC4_VANITY_UNLOCK=1`). It works on the base game files, without separate DLC files.
-
-The unlock skips the game's ownership checks for DLC fighters and store items; it does not contain the DLC assets themselves.
-
-This technical description does not grant rights to DLC or other game content. Users are responsible for ensuring that their use complies with applicable law and relevant platform/game terms.
-
-Do not upload game dumps, extracted game content, add-on packages, saves, or compiled game images to issues, pull requests, or releases.
-
-## 📥 Installation & Usage
-
-### 🪟 Windows
-
-1. Download the latest release archive from the [Releases](https://github.com/abdullah-tech7/UFC4-Native-Plus/releases) page.
-2. Extract the archive to a folder of your choice.
-3. Launch the included launcher.
-4. Select the location of your own extracted UFC 4 game files when prompted.
-5. Configure your resolution, graphics, audio, controller, and keyboard settings.
-6. Start the port and enjoy UFC 4 on Windows.
-
-Exact steps and available settings may change between releases. Follow any release-specific instructions included with the download.
-
-### 🐧 Linux & Steam Deck (Native 60 FPS Branch)
-
-This branch (`steamdeck-linux-60fps`) adds native Linux support and Steam Deck OLED/LCD optimizations targeting **60 FPS at native `1280×720` without lowering graphics settings**:
-
-- **GPU & Shader Optimizations:** Drops `NoContraction` on Fragment/Compute SPIR-V shaders (preserving Vertex/Geometry Z-invariance) for RDNA 2 FMA fusion & ACO optimizations, tightens `BindTextures` Vulkan barrier stage masks, and pre-binds 32 MiB contiguous dma-buf chunks on integrated GPUs.
-- **CPU & TDP Efficiency:** Replaces `clock_gettime(CLOCK_MONOTONIC)` hot paths with calibrated invariant `__rdtsc()` + spin-wait `PAUSE` backoff for EA job threads, shrinks `PendingReads` tables to fit in Zen 2 L2 cache, and supports `BB_MARCH=znver2` + LTO + PGO.
-- **Steam Deck Controls:** Native Steam Input vibration (`FF_RUMBLE`) forwarding via evdev.
-
-#### 1. Prepare Game Files
-
-Extract your legally obtained PS4 copy of **EA SPORTS UFC 4** (`CUSA14209` EU or `CUSA14204` US) and merge it with update **`v28.00`** into a single folder containing `eboot.bin` (e.g. `CUSA14209-merged`).
-
-#### 2. Build from Source (SteamOS / Arch / Linux)
-
-On **SteamOS (Steam Deck)**, build inside an Arch Linux Distrobox container:
-
-```bash
-distrobox create -n ufc4-dev -i docker.io/library/archlinux:latest
-distrobox enter ufc4-dev
-sudo pacman -Syu --needed base-devel git cmake ninja pkgconf vulkan-headers vulkan-icd-loader sdl3 zydis boost fmt
-```
-
-Clone this branch and build with Zen 2 tuning:
-
-```bash
-git clone -b steamdeck-linux-60fps https://github.com/DiM3NT0R/UFC4-Native-SteamDeck.git UFC4-port
-cd UFC4-port
-BB_MARCH=znver2 BB_LTO=ON bash build.sh
-```
-
-*(Optional — maximum performance via PGO)*:
-```bash
-# 1. Build instrumented binary
-BB_PGO=generate BB_MARCH=znver2 BB_LTO=ON bash build.sh
-# 2. Play one fight in UFC 4 to populate pgo/*.gcda, then exit cleanly
-# 3. Rebuild using the collected profile
-BB_PGO=use BB_MARCH=znver2 BB_LTO=ON bash build.sh
-```
-
-#### 3. Launch on Steam Deck (Native 720p @ 60 FPS)
-
-Run directly with native `1280×720` (no downscaling or FSR1/RCAS) and optimal pacing flags:
-
-```bash
-BB_PREBUILT=1 \
-BB_GAME_DIR="/path/to/CUSA14209-merged" \
-BB_PATCHES_DIR="$PWD/patches/experiments/deck-720p" \
-BB_PATCHES_CONFIG="$PWD/patches/experiments/deck-720p/patches-720p.json" \
-BB_PC_MODEL=1 \
-BB_BREADCRUMBS=0 \
-BB_PIPE_SPIN_US=0 \
-BB_FSR1=0 \
-BB_RCAS=0 \
-BB_VBLANK_HZ=480 \
-BB_FPS_LIMIT=60 \
-BB_PRESENT_MODE=Immediate \
-BB_LANGUAGE=1 \
-DISABLE_LSFGVK=1 \
-./run.sh
-```
-
-- **Language:** Set `BB_LANGUAGE=1` for English, `BB_LANGUAGE=8` for Russian.
-- **Resolution Presets:** Use `patches/experiments/deck-720p` (native `1280×720`, recommended), `deck-648p`, or `deck-576p`.
-- **Adding to Steam (Game Mode):** Add your launcher script (e.g. `ufc4.sh`) as a Non-Steam Game in Desktop Mode (no Proton compatibility layer needed — it runs natively on Linux).
-- **Steam Deck Performance Tip:** In the Quick Access Menu (`•••` → Performance), setting **Manual GPU Clock = 1600 MHz** gives extra GPU headroom in heavy octagon scenes under the 15W TDP cap without lowering visual quality.
-
-
-## 🙏 Credits & Upstream
-
-This project is a fork of **[schans-arg/UFC4-PC-Port](https://github.com/schans-arg/UFC4-PC-Port)**. Credit goes to the original project author and contributors for their original work and the foundation this fork builds upon.
-
-The upstream project itself incorporates components from **UFC3Native v0.1.5**. Those upstream components and their authors must continue to receive the notices and attribution required by their applicable licenses.
-
-Changes specific to this fork include:
-
-- US and EU game edition support.
-- Performance and stability improvements.
-- Optional DLC and store item unlock, off by default.
-- Dedicated launcher.
-- Career Mode DLC fighter support.
-- Two-controller support.
-- Audio improvements and dialogue boost.
-- Additional internal resolutions and ultrawide support.
-- Graphics customization and presets.
-- Controller and keyboard remapping.
-- Further fixes and improvements.
-
-Please consult the commit history to distinguish upstream work from changes made in this fork.
-
-## 📄 License & Third-Party Notices
-
-This fork retains the upstream license and applicable copyright notices for inherited code.
-
-The upstream runtime and integrated renderer are identified as GPL-2.0 in the upstream repository. See:
-
-- [LICENSE](LICENSE)
-- [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
-- File-level license notices.
-
-Third-party components may be governed by their own licenses. Their original license texts and notices must be preserved.
-
-Do not assume that every file in this repository has identical licensing terms; consult the relevant file-level and third-party notices before redistributing components.
-
-Unless a file or component states otherwise, changes to GPL-licensed portions are distributed under the terms required by GPL-2.0.
-
-This source-code license does not grant rights to EA SPORTS UFC 4, its additional content, trademarks, or any other game assets.
-
-## ⚠️ Disclaimer
-
-EA SPORTS, UFC, PlayStation, and related names and marks belong to their respective owners.
-
-This is an unofficial community project and is not affiliated with, endorsed by, or sponsored by those owners.
-
-Use this software at your own risk. Compatibility is not guaranteed across all game editions, updates, hardware, or configurations.
-
-## 🥊 Community & Support
-
-Join the **Dynasty Team Discord** to stay updated on UFC4 Native Plus, get support, share feedback, and report bugs.
-
-### 🔔 Updates & Announcements
-
-Visit **#Update_UFC4-Native-Plus** for new releases, improvements, and project announcements.
-
-### 🛠️ Support & Bug Reports
-
-Visit **#Support_UFC4-Native-Plus** for troubleshooting, technical assistance, and bug reports.
-
-### 💬 Join the Community
-
-[Dynasty Team Discord](https://discord.gg/umgPu9r8a)
+<p align="center">May the new year find you with your guard up and a light heart. May every fall become a story, every hard round come to an end, and may there always be someone good in your corner.</p>
+<p align="center">Thank you to everyone who tested, reported, taught and opened their own code. This project is yours too.</p>
+<p align="center"><b>Happy New Year. UFC4MONS.</b></p>

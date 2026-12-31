@@ -1,10 +1,31 @@
 # Third-party notices
 
-- The compatibility runtime is derived from the SacredFire/bbport and shadPS4 code family. Preserve the GPL-2.0 license and all source-file copyright notices.
-- The graphics renderer integrated in UFC4 0.0.10 was taken from GNSB's UFC-3-PS4-PORT-LINUX-WINDOWS, release `ufc3-v0.1.5` ([source and release notes](https://github.com/GNSB/UFC-3-PS4-PORT-LINUX-WINDOWS/releases/tag/ufc3-v0.1.5)). That project publishes under GPL-2.0; its license text is preserved here, and attribution to GNSB and the upstream shadPS4 contributors must remain visible.
-- The UFC4 build is a separate runtime with UFC4-specific service, thread, offline, and content adapters. The donor project states that its release does not include game files; this repository likewise excludes game data.
-- Components under `third_party/` retain their own licenses. Preserve each component's license and notices when changing or redistributing it.
+UFC4MONS is distributed under the GPL-2.0 (see [LICENSE](LICENSE)). It is a derived work and keeps the licence and copyright notices of the projects it comes from.
 
-This notice records source provenance; it does not grant rights to EA/Sony game content or assets.
+## Where the code comes from
+
+- **UFC4 Native Plus** (abdullah-tech7) and **UFC4-PC-Port** (schans-arg): the UFC 4 runtime this project started from.
+- **SacredFire / bbport** (T3CHNOLOG1C) and **shadPS4**: compatibility runtime and Vulkan renderer. GPL-2.0.
+- **UFC-3-PS4-PORT-LINUX-WINDOWS** (GNSB), release `ufc3-v0.1.5`: the integrated graphics renderer.
+- **UFC-4-PS4-PORT-LINUX** (cgodoi) and **PORTHEON** (XAndromedaXR): timer waits and the console's floating-point state.
+
+## Libraries in the packages
+
+The full licence texts travel inside every Windows and Linux package, in the `licenses` folder.
+
+| Component | Licence |
+| --- | --- |
+| Dear ImGui, Vulkan Memory Allocator, Zydis, Zycore, fmt, LibAtrac9, miniz, robin-map, magic_enum, half | MIT |
+| FSR for Vulkan (AMD FidelityFX) | MIT |
+| SMAA | MIT |
+| SDL3 | zlib |
+| sirit, xbyak, xxHash | BSD 3-Clause / BSD 2-Clause |
+| Vulkan-Headers | Apache-2.0 / MIT |
+| Boost | Boost Software License 1.0 |
+| minimp3 | CC0 |
+| libstdc++ | GPL-3.0 with the GCC Runtime Library Exception |
+| Barlow | SIL Open Font License 1.1 |
+
+This notice records where things come from. It grants no rights to EA, UFC or Sony game content, names or marks.
 
 The UFC 4 artwork shown by the launcher and the Steam shortcut (`launcher/ufc4mons/assets/*.png`) and the game captures belong to their owners. They only identify the game, in a free project, and are not covered by the license of the code.

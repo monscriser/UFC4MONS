@@ -1,0 +1,14 @@
+IMAGENS
+arena, cage e banner: arte do launcher do UFC4MONS, enviada pelo dono do projeto.
+docs/img: capturas do jogo rodando no UFC4MONS e telas do próprio launcher. O conteúdo do jogo pertence à EA/UFC.
+Fogos: desenhados em código (assets/site.js).
+
+FONTE
+Barlow, Jeremy Tribby, SIL Open Font License 1.1 (assets/fonts/OFL-Barlow.txt). https://github.com/jpt/barlow
+
+NÚMEROS
+ROG Ally: registros do dono, build 163 (20 W, 1080p e 720p, 31/12/2026) e, na tabela por cena, builds 116 e 123 (20 W, 30/12/2026).
+PC: séries no Windows 11, Ryzen 7 5700X, RTX 5060 Ti; o detalhe está no STATUS.md do projeto.
+
+ESTRUTURA
+https://github.com/monscriser/UFC3MONS (página e README do mesmo autor).

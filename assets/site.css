@@ -1,0 +1,169 @@
+/* UFC4MONS: the page is a fight. Yellow is the brand and the action, ice is data, red and blue are the corners. */
+@font-face { font-family: Barlow; font-weight: 800; font-style: italic; src: url(fonts/Barlow-ExtraBoldItalic.woff) format("woff"); font-display: swap }
+@font-face { font-family: Barlow; font-weight: 600; src: url(fonts/Barlow-SemiBold.woff) format("woff"); font-display: swap }
+@font-face { font-family: Barlow; font-weight: 400; src: url(fonts/Barlow-Regular.woff) format("woff"); font-display: swap }
+:root { --bg: #050b13; --deep: #03070d; --ink: #f3f7fb; --mute: #a8b7c7; --line: #1d2c3d; --acid: #e6ff1f; --ice: #5fd4ff; --red: #ff4a5a; --blue: #4f9bff;
+  --pad: clamp(20px, 5vw, 80px); --gap: clamp(88px, 13vw, 176px); --out: cubic-bezier(.23, 1, .32, 1); color-scheme: dark }
+* { box-sizing: border-box }
+html { background: var(--bg); scroll-padding-top: 72px; -webkit-text-size-adjust: 100% }
+body { margin: 0; color: var(--ink); font: 400 17px/1.55 Barlow, "Segoe UI", sans-serif; overflow-x: clip; padding-bottom: 52px }
+img { display: block; max-width: 100%; height: auto }
+a { color: inherit; text-underline-offset: .2em; text-decoration-color: var(--acid); text-decoration-thickness: 2px }
+@media (hover: hover) { a:hover { color: var(--acid) } }
+:focus-visible { outline: 3px solid var(--acid); outline-offset: 3px }
+h1, h2, h3, p, ul, ol, dl, dd, figure, table { margin: 0; padding: 0 }
+ul, ol { list-style: none }
+p, figcaption { text-wrap: pretty } h3 { text-wrap: balance }
+h2 { font: italic 800 clamp(46px, 9.6vw, 152px)/.92 Barlow, sans-serif; letter-spacing: -.035em; text-transform: uppercase; text-wrap: balance }
+h3 { font: italic 800 clamp(24px, 2.6vw, 36px)/1.05 Barlow, sans-serif; letter-spacing: -.015em; text-transform: uppercase }
+.wrap { padding-inline: var(--pad); max-width: 1560px; margin-inline: auto }
+section { padding-block: var(--gap) }
+.intro { max-width: 60ch; color: var(--mute); font-size: 19px; margin-top: 24px; text-wrap: pretty }
+.skip { position: fixed; left: 12px; top: -80px; z-index: 50; background: var(--acid); color: #000; padding: 12px 18px }
+.skip:focus { top: 12px }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+
+/* top bar */
+.top { position: fixed; inset: 0 0 auto; z-index: 20; background: linear-gradient(#03070de6, #03070d00) } .live .top:not(.over) { background: #050b13 }
+.top .wrap { display: flex; align-items: center; gap: 28px; height: 68px }
+.mark { font: italic 800 26px/1 Barlow, sans-serif; letter-spacing: -.03em; text-decoration: none }
+.mark em, .word em { color: var(--acid) }
+.top nav { margin-left: auto }
+.top nav ul { display: flex; gap: 26px }
+.top nav a, .lang a { text-decoration: none; font-weight: 600; font-size: 15px; display: inline-block; padding: 12px 0 }
+.lang { display: flex; gap: 4px }
+.lang a { min-width: 40px; text-align: center; color: var(--mute) }
+.lang [aria-current] { color: var(--ink); box-shadow: inset 0 -3px var(--acid) }
+
+/* hero: arena, word inside the cage, front of the cage */
+.hero { position: relative; height: max(100svh, 620px); overflow: hidden; background: var(--deep); padding: 0 }
+.stage { --w: max(100vw, 177.78svh, 1102px); position: absolute; left: 50%; top: 50%; width: var(--w); height: calc(var(--w) * .5625); transform: translate(-50%, -50%) scale(calc(1.02 + var(--p, 0) * .22)); transform-origin: 50% 58% }
+.stage img, .beam { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none }
+.word { position: absolute; left: 50%; bottom: 31.6%; margin: 0; transform: translate(-50%, calc(var(--p, 0) * -34%)); font: italic 800 min(calc(var(--w) * .128), 17.4vw)/.72 Barlow, sans-serif; letter-spacing: -.045em; white-space: nowrap; text-shadow: 0 .02em 0 #0b2233, 0 .12em .16em #000a }
+.beam { mix-blend-mode: screen; transform-origin: 50% 0; opacity: .5; left: auto; width: 26%; height: 78%; top: 8%; background: linear-gradient(#7fe0ff80, #2aa8ff1f 55%, transparent); clip-path: polygon(46% 0, 54% 0, 100% 100%, 0 100%); animation: sway 9s ease-in-out infinite alternate }
+.b1 { left: 9% } .b2 { left: 36%; animation-duration: 12s; animation-delay: -5s } .b3 { left: 64%; animation-duration: 10s; animation-delay: -3s }
+@keyframes sway { from { transform: rotate(-15deg); opacity: .28 } to { transform: rotate(16deg); opacity: .62 } }
+.hero::after { content: ""; position: absolute; inset: 62% 0 0; background: linear-gradient(transparent, #050b13e8 62%, var(--bg)) }
+.hero-copy { position: absolute; z-index: 2; inset: auto 0 0; padding-bottom: clamp(24px, 5svh, 52px) }
+.hero-copy .wrap { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px 60px; flex-wrap: wrap }
+.lede { font-size: clamp(18px, 1.7vw, 23px); line-height: 1.4; max-width: 44ch; text-wrap: pretty }
+.btns { display: flex; gap: 14px; flex-wrap: wrap }
+.btn { font: italic 800 20px/1 Barlow, sans-serif; text-transform: uppercase; text-decoration: none; padding: 19px 26px; background: var(--acid); color: #070b04; clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%); transition: transform .16s var(--out) }
+.btn.alt { background: #15283a; color: var(--ink) }
+@media (hover: hover) and (pointer: fine) { .btn:hover { transform: translateY(-3px); color: #070b04 } .btn.alt:hover { color: var(--acid) } }
+.btn:active { transform: scale(.97) }
+
+/* the walk: a strip that runs sideways */
+.reel { height: 340vh; padding: 0; position: relative }
+.reel-pin { position: sticky; top: 0; height: 100svh; overflow: hidden; display: flex; flex-direction: column; justify-content: center }
+.track { display: flex; gap: clamp(14px, 2vw, 30px); padding-inline: var(--pad); width: max-content; transform: translate3d(calc(var(--p, 0) * -1 * var(--run, 0px)), 0, 0) }
+.track figure { position: relative; height: min(66svh, 46vw); aspect-ratio: 16/9 }
+.track img { width: 100%; height: 100%; object-fit: cover }
+.track figcaption { margin-top: 12px; color: var(--mute); font-size: 16px }
+.reel h2 { position: absolute; z-index: 1; left: var(--pad); top: 11svh; pointer-events: none; font-size: clamp(40px, 6vw, 92px) }
+
+/* tale of the tape */
+.tape-set { margin: 14px 0 0; font: italic 800 clamp(22px, 3vw, 40px)/1.1 Barlow, sans-serif; text-wrap: balance }
+.tape { margin-top: clamp(40px, 6vw, 80px); width: 100%; border-collapse: collapse }
+.tape th, .tape td { padding: 15px 0; border-top: 1px solid var(--line); vertical-align: middle }
+.tape thead th { border: 0; font: italic 800 clamp(34px, 6vw, 88px)/1 Barlow, sans-serif; letter-spacing: -.03em; padding-bottom: 22px }
+.tape thead th:first-child { text-align: right; color: var(--red) } .tape thead th:last-child { text-align: left; color: var(--blue) }
+.tape tbody th { font-weight: 600; font-size: 16px; color: var(--mute); width: 24%; padding-inline: 14px; text-align: center; line-height: 1.25 }
+.tape td { width: 38%; font: italic 800 clamp(23px, 3.1vw, 46px)/1 Barlow, sans-serif; font-variant-numeric: tabular-nums }
+.tape td:first-child { text-align: right }
+.tape td span { display: block } .tape td small { font: 400 .5em/1 Barlow, sans-serif; color: var(--mute); margin-left: .25em }
+.tape i { display: block; height: 7px; margin-top: 10px; background: var(--c); transform: scaleX(calc(var(--v) * var(--p, 1))); transform-origin: 0 50% }
+.tape td:first-child { --c: var(--red) } .tape td:last-child { --c: var(--blue) } .tape td:first-child i { transform-origin: 100% 50% }
+.note { color: var(--mute); max-width: 64ch; margin-top: 28px; font-size: 16px }
+
+/* build against build */
+.steps-fps { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 40px clamp(32px, 6vw, 100px); margin-top: var(--gap); align-items: center }
+.bars { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums }
+.bars th { text-align: left; font-weight: 400; color: var(--mute); padding: 9px 18px 9px 0; white-space: nowrap; font-size: 16px }
+.bars td { width: 100% } .bars td div { display: flex; align-items: center; gap: 12px; font-weight: 600; line-height: 1.45 }
+.bars i { flex: none; height: 13px; width: calc(var(--v) * 72%); background: #3a5066; transform: scaleX(var(--p, 1)); transform-origin: 0 50% }
+.bars .now i { background: var(--acid) } .bars .was { color: var(--mute); font-weight: 400 } .bars small { white-space: nowrap; font-size: 15px; font-weight: 400; color: var(--mute) }
+
+/* menu inside the game: a curtain */
+.curtain { padding-block: 0; position: relative }
+.curtain figure { clip-path: inset(calc((1 - var(--p, 1)) * 16%) calc((1 - var(--p, 1)) * 22%)); overflow: hidden }
+.curtain figure img { width: 100%; aspect-ratio: 16/9; object-fit: cover; transform: scale(calc(1.16 - var(--p, 1) * .16)) }
+.curtain .wrap { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 32px clamp(32px, 6vw, 100px); padding-top: 48px; align-items: start }
+.curtain .wrap p { font-size: 19px; color: var(--mute); max-width: 56ch }
+
+/* fight card */
+.card { margin-top: clamp(40px, 6vw, 80px) }
+.bout { display: grid; grid-template-columns: 1fr minmax(180px, 26%) 1fr; align-items: center; gap: 8px 24px; padding-block: clamp(20px, 2.6vw, 34px); border-top: 1px solid var(--line) }
+.bout b { font: italic 800 clamp(28px, 4.2vw, 64px)/1 Barlow, sans-serif; letter-spacing: -.02em; font-variant-numeric: tabular-nums; display: block }
+.bout small { color: var(--mute); font-size: 16px; display: block; margin-top: 6px }
+.bout .old { text-align: right; transform: translateX(calc((1 - var(--p, 1)) * -9vw)) } .bout .old b { color: #7e90a3 }
+.bout .new { transform: translateX(calc((1 - var(--p, 1)) * 9vw)) } .bout .new b { color: var(--acid) }
+.bout h3 { text-align: center; font-size: clamp(18px, 1.7vw, 25px) }
+.bout b small { display: inline; font-style: normal; font-weight: 400 } .bout .name { text-align: center }
+.main-bout b { font-size: clamp(34px, 8vw, 124px) }
+
+/* what comes with it */
+.kit { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 48px clamp(32px, 6vw, 100px); margin-top: clamp(40px, 6vw, 80px); align-items: start }
+.kit figure { position: sticky; top: 96px } .kit figcaption { color: var(--mute); font-size: 16px; margin-top: 12px }
+.kit li { padding-block: 20px; border-top: 1px solid var(--line); transition: transform .25s var(--out) } .kit li:first-child { border: 0; padding-top: 0 }
+.kit li p { color: var(--mute); margin-top: 8px }
+@media (hover: hover) and (pointer: fine) { .kit li:hover { transform: translateX(10px) } .kit li:hover h3 { color: var(--acid) } }
+
+/* start */
+.go { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 36px; margin-top: clamp(40px, 6vw, 80px); counter-reset: s }
+.go li { counter-increment: s; padding-top: 18px; border-top: 4px solid var(--acid) } .go li:nth-child(n+2) { border-color: #33485e }
+.go h3::before { content: counter(s) ". " } .go p { margin-top: 12px; color: var(--mute) }
+.req { width: 100%; border-collapse: collapse; margin-top: 72px } .req th, .req td { text-align: left; padding: 15px 20px 15px 0; border-top: 1px solid var(--line); vertical-align: top } .req th { width: 210px; font-weight: 600 } .req td { color: var(--mute) }
+.warn { margin-top: 40px; font-size: 19px; max-width: 64ch }
+
+/* corner */
+.corner { background: linear-gradient(90deg, #050b13f5 25%, #050b13b3), url(../docs/img/corner.jpg) 70% 30%/cover; position: relative }
+.crew { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 52px clamp(32px, 6vw, 100px); margin-top: clamp(40px, 6vw, 80px) }
+.crew li { padding-block: 9px } .crew h3 { margin-bottom: 14px } .crew li a { font-weight: 600; padding-block: 4px } .crew li span { display: block; color: #b9c6d3; font-size: 16px }
+
+/* decision */
+.year { position: relative; min-height: 108svh; padding: 0; overflow: hidden; display: grid; align-items: end; background: var(--deep) }
+.year > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 100%; opacity: .62; transform: scale(calc(1.18 - var(--p, 1) * .18)) }
+.year canvas { position: absolute; inset: 0; width: 100%; height: 100% }
+.year::after { content: ""; position: absolute; inset: 45% 0 0; background: linear-gradient(transparent, #03070df0 70%) }
+.year .wrap { position: relative; z-index: 1; width: 100%; padding-bottom: 64px }
+.year h2 { font-size: clamp(76px, min(19.5vw, 30svh), 330px); line-height: .8; color: var(--acid); margin-left: -.03em }
+.year p { font-size: clamp(19px, 2vw, 27px); line-height: 1.42; max-width: 46ch; margin-top: 30px; text-wrap: pretty }
+.year .sig { font-weight: 600; font-size: 18px }
+.pause { margin-top: 26px; font: 600 16px/1 Barlow, sans-serif; background: none; color: var(--ink); border: 1px solid #5b6f84; padding: 14px 18px; cursor: pointer } .pause:active { transform: scale(.97) }
+
+footer { padding-block: 44px 28px; color: var(--mute); font-size: 16px; background: var(--deep) } footer p { max-width: 62ch } footer p + p { margin-top: 14px }
+
+/* the broadcast clock: one round from the top of the page to its end */
+.clock { position: fixed; z-index: 30; left: 50%; bottom: 0; transform: translateX(-50%); display: grid; grid-template-columns: 172px 104px 172px; text-align: center; font: 600 15px/38px Barlow, sans-serif; background: #0a121c; pointer-events: none }
+.clock span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding-inline: 10px }
+.clock b { font: italic 800 24px/38px Barlow, sans-serif; font-variant-numeric: tabular-nums; background: #1a2b3c }
+.clock i { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: var(--acid); transform: scaleX(var(--left, 1)); transform-origin: 0 50% }
+.clock.end b { background: var(--acid); color: #070b04 }
+
+@media (max-width: 900px) {
+  .top nav { display: none } .lang { margin-left: auto }
+  .steps-fps, .curtain .wrap, .kit, .crew { grid-template-columns: minmax(0, 1fr) } .kit figure { position: static }
+  .go { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .track figure { height: 52svh; aspect-ratio: auto; width: 82vw }
+}
+@media (max-width: 560px) {
+  body { font-size: 16px }
+  .stage { top: 44% } .word { bottom: 33.2% } .hero::after { inset: 61% 0 0; background: linear-gradient(transparent, var(--bg) 40%) }
+  .bars i { width: calc(var(--v) * 46%) }
+  .btns { width: 100% } .btn { flex: 1; text-align: center; padding-inline: 14px; font-size: 18px }
+  .bout { grid-template-columns: 2fr 3fr; row-gap: 14px } .bout .name { grid-column: 1/-1; grid-row: 1; text-align: left } .bout .name h3 { text-align: left; font-size: 22px } .bout .old { text-align: left } .bout b { white-space: nowrap } .main-bout b { font-size: 11vw }
+  .go { grid-template-columns: minmax(0, 1fr) }
+  .tape tbody th { width: 30%; padding-inline: 6px; font-size: 15px } .tape td { width: 35% }
+  .req th { width: 34% }
+  .clock { width: 100%; grid-template-columns: minmax(0, 1fr) 92px minmax(0, 1fr) }
+}
+@media (max-width: 380px) { .bars th { white-space: normal; padding-right: 10px; font-size: 14px } .bars i { width: calc(var(--v) * 34%) } .top .wrap { gap: 8px } .mark { font-size: 22px } .lang a { min-width: 34px } .btns { gap: 8px } .btn { font-size: 16px } .lede { font-size: 16px } }
+@media (max-width: 560px) and (max-height: 700px) { .stage { top: 36% } .hero::after { inset: 50% 0 0 } }
+@media (prefers-reduced-motion: reduce) {
+  .beam { animation: none } .stage, .word, .curtain figure, .curtain figure img, .bout .old, .bout .new, .year > img, .tape i, .bars i { --p: 1 !important }
+  .stage, .word { --p: 0 !important } .btn, .kit li { transition: none }
+}
+/* without the script, or with less motion, the strip is scrolled by hand */
+html:not(.live) .reel { height: auto; padding-block: var(--gap) } html:not(.live) .reel-pin { position: static; height: auto; overflow-x: auto; padding-top: 140px } html:not(.live) .reel h2 { top: 80px } html:not(.live) .clock { display: none }
+.need { margin-top: 72px } .need h3 { font: italic 800 clamp(1.5rem, 3vw, 2.25rem)/1.1 Barlow, sans-serif; margin: 0 0 12px } .need .req { margin-top: 24px } .need .req + h3 { margin-top: 56px }
