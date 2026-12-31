@@ -1320,7 +1320,7 @@ private:
     /// wildcard (any granule mapping there counts as pending).
     struct HostCopySlot {
         u64 granule = 0;
-        u64 seq = 0;
+        u64 seq = 0; ///< its newest note; the older ones follow by HostCopyNote::older
     };
     static constexpr u32 HostCopySlots = 4096;
     static constexpr u64 HostCopyWildcard = ~u64(0);
@@ -1329,11 +1329,13 @@ private:
     u64 host_copy_source_seq = 0;
     u64 host_copy_sources_done = 0;  ///< notes up to this one are copied
     u64 host_copy_big_seq = 0;       ///< last note too large for the table (counts as everywhere)
-    /// The notes themselves (note n at n % HostCopyNotes): what the table finds is checked against the
-    /// bytes, and only the copies that read them are waited for.
+    u64 host_copy_pooled_done = 0;   ///< notes of the copy threads up to this one are copied
+    /// The notes themselves (note n at n % HostCopyNotes), one for each 64 KiB granule of a copy: what the
+    /// table finds is checked against the bytes, and only the copies that read them are waited for.
     struct HostCopyNote {
         u64 begin = 0, end = 0;
         u64 issued = 0; ///< host_copies_issued with this copy: done once host_copies_done reaches it
+        u64 older = 0;  ///< the note before it in its slot
         bool pooled = false;
     };
     static constexpr u32 HostCopyNotes = 16384;

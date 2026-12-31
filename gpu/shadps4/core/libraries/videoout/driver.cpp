@@ -622,8 +622,9 @@ void VideoOutDriver::Flip(const Request& req) {
                         frames ? double(BbStats::reduced_draws.exchange(0)) / frames : 0.0,
                         frames ? double(BbStats::scene_draws.exchange(0)) / frames : 0.0);
             if (const u64 avoided = BbStats::host_copy_waits_exact.exchange(0)) {
-                std::printf("Host copies: %.1f waits/frame avoided by the exact ranges\n",
-                            frames ? double(avoided) / frames : 0.0);
+                std::printf("Host copies: %.1f waits/frame avoided by the exact ranges, %.0f notes looked at\n",
+                            frames ? double(avoided) / frames : 0.0,
+                            frames ? double(BbStats::host_copy_note_steps.exchange(0)) / frames : 0.0);
             }
             VideoCore::PageManager::ReportFaultSites();
             if (const u64 notes = BbStats::cpu_write_notes.exchange(0)) {

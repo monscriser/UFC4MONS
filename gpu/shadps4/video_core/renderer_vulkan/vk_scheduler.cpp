@@ -431,19 +431,21 @@ void Scheduler::NoteHostCopySource(u64 address, u64 size, bool pooled) {
     const u64 first = address >> HostCopyGranuleShift;
     const u64 last = (address + size - 1) >> HostCopyGranuleShift;
     std::scoped_lock lk{host_copy_sources_mutex};
-    const u64 seq = ++host_copy_source_seq;
-    host_copy_notes[seq % HostCopyNotes] = {address, address + size, host_copies_issued, pooled};
     if (last - first >= HostCopyMaxGranules) {
+        const u64 seq = ++host_copy_source_seq;
+        host_copy_notes[seq % HostCopyNotes] = {address, address + size, host_copies_issued, host_copy_big_seq, pooled};
         host_copy_big_seq = seq;
         return;
     }
     for (u64 g = first; g <= last; ++g) {
+        const u64 seq = ++host_copy_source_seq;
         auto& slot = host_copy_slots[HostCopySlotOf(g, HostCopySlots)];
         if (slot.seq > host_copy_sources_done && slot.granule != g) {
             slot.granule = HostCopyWildcard; // two pending granules share it
         } else if (slot.granule != HostCopyWildcard || slot.seq <= host_copy_sources_done) {
             slot.granule = g;
         }
+        host_copy_notes[seq % HostCopyNotes] = {address, address + size, host_copies_issued, slot.seq, pooled};
         slot.seq = seq;
     }
 }
@@ -454,6 +456,7 @@ void Scheduler::WaitHostCopiesFor(u64 address, u64 size) {
         return !(env && env[0] == '0');
     }();
     u64 needed = 0; // the last recorded copy that reads the range
+    u64 pooled_seen = 0;
     bool pooled = false, known = false;
     {
         std::scoped_lock lk{host_copy_sources_mutex};
@@ -475,29 +478,47 @@ void Scheduler::WaitHostCopiesFor(u64 address, u64 size) {
         // The table knows 64 KiB granules: a counter next to constants being copied is found there
         // too, and waiting for every copy issued so far takes until the recording thread has
         // caught up (22% of the draw thread's time in UFC 4 at 720p on the Ally).
-        if (exact && !BbToggle::Experiment(16)) {
+        if (exact && last - first < HostCopySlots && !BbToggle::Experiment(16)) {
             const u64 done = host_copies_done.load(std::memory_order_acquire);
-            // Notes whose copies are done leave the front: the scan stays short.
+            // Notes whose copies are done leave the front: the slots' lists stay short.
             while (host_copy_sources_done < host_copy_source_seq &&
                    host_copy_source_seq - host_copy_sources_done <= HostCopyNotes) {
-                const auto& note = host_copy_notes[(host_copy_sources_done + 1) % HostCopyNotes];
-                if (note.pooled || note.issued > done) {
+                const u64 seq = host_copy_sources_done + 1;
+                const auto& note = host_copy_notes[seq % HostCopyNotes];
+                if (note.pooled ? seq > host_copy_pooled_done : note.issued > done) {
                     break;
                 }
                 ++host_copy_sources_done;
             }
-            known = host_copy_source_seq - host_copy_sources_done <= HostCopyNotes;
+            // Only the notes of the range's slots and the large ones, newest first. Going through all of them was 9% of the
+            // draw thread's time in UFC 4 at 720p on the Ally.
+            known = true;
             const u64 end = address + std::max<u64>(size, 1);
-            for (u64 seq = host_copy_sources_done + 1; known && seq <= host_copy_source_seq; ++seq) {
-                const auto& note = host_copy_notes[seq % HostCopyNotes];
-                if (note.begin < end && address < note.end) {
-                    if (note.pooled) {
-                        pooled = true;
-                    } else {
-                        needed = std::max(needed, note.issued);
+            u32 steps = 0;
+            const auto look = [&](u64 seq) {
+                while (seq > host_copy_sources_done) {
+                    if (host_copy_source_seq - seq >= HostCopyNotes) {
+                        known = false; // written over
+                        return;
                     }
+                    const auto& note = host_copy_notes[seq % HostCopyNotes];
+                    ++steps;
+                    if (note.begin < end && address < note.end) {
+                        if (!note.pooled) {
+                            needed = std::max(needed, note.issued);
+                        } else if (seq > host_copy_pooled_done) {
+                            pooled = true;
+                        }
+                    }
+                    seq = note.older;
                 }
+            };
+            look(host_copy_big_seq);
+            for (u64 g = first; known && g <= last; ++g) {
+                look(host_copy_slots[HostCopySlotOf(g, HostCopySlots)].seq);
             }
+            BbStats::host_copy_note_steps.fetch_add(steps, std::memory_order_relaxed);
+            pooled_seen = host_copy_source_seq;
             if (known && !pooled && needed <= done) {
                 BbStats::host_copy_waits_exact.fetch_add(1, std::memory_order_relaxed);
                 return;
@@ -519,6 +540,8 @@ void Scheduler::WaitHostCopiesFor(u64 address, u64 size) {
     if (pooled) {
         BbStats::WaitTimer timer{BbStats::copy_threads_wait_ns};
         BbCopy::WaitAsync();
+        std::scoped_lock lk{host_copy_sources_mutex};
+        host_copy_pooled_done = std::max(host_copy_pooled_done, pooled_seen);
     }
 }
 
