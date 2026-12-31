@@ -6,6 +6,12 @@
 - **Onde mexer:** jogo `scripts/ufc4_ui/features/ufc4mons/menu.lua` (linhas `scene` e `output`, 3 idiomas) e `src/ufc4_menu.c` (`ufc4_menu_scene`, `ufc4_menu_output`); launcher `ufc4mons_launcher.cpp` (`SceneResolution` e `OutputResolution`), `ufc4mons_config.h` (`scene_1080p`, `internal_width/height`, `BB_WINDOW_SIZE`), textos em `ufc4mons_i18n.h`; `recomplauncher.json` (`output` e `scene_1080p`); `tools/qa_ufc4_menu.py`.
 - **A verificar ao fazer:** a tela hoje só aceita 720p e 1080p, e a cena vai de 540p a 4K. Conferir se a saída aceita 540p, 900p, 1440p e 4K, com interface legível. Configurações salvas com valores diferentes seguem a cena. Prova: menu, launcher e foto do jogo em cada tamanho.
 
+## Pedido anotado, NÃO implementado nem compilado (31/12/2026): página Visual do menu do jogo
+
+- **Pedido do usuário (foto no Ally):** tudo o que está dentro de "Efeitos" (sombras, plateia, luzes, lente) fica direto na página Visual, sem submenu; e a seção "Tela" vem primeiro, antes de "Imagem". Só anotar, sem compilar.
+- **Como entendi a ordem:** Tela, Imagem, Efeitos (seção aberta na própria página), Mais (Visual da luta, Brilho e calibração). Entra junto com a resolução única.
+- **Onde mexer:** `scripts/ufc4_ui/features/ufc4mons/menu.lua` (seções e linhas, 3 idiomas) e a sequência de `tools/qa_ufc4_menu.py`. Conferir por foto que nada se sobrepõe nem sai da tela com a lista maior, e que a navegação passa por todas as linhas.
+
 ## Build 155 entregue: duas esperas da CPU cortadas e ZIP em Downloads (`62a2cda`, 31/12/2026, 01h)
 
 - **Arquivos:** `out/linux/UFC4MONS.AppImage` `c5bbdad9…`; `dist/UFC4MONS-Windows-x64.zip` `eb79dfb8…`.
