@@ -32,6 +32,7 @@ logs/
 
 # What the build itself needs
 !/launcher/ufc4mons/recipes.bin
+!/launcher/ufc4mons/assets/*.png
 /out/
 /dist/
 __pycache__/

@@ -25,7 +25,7 @@ De fora de propósito: a platina (o RecompLauncher tem o "Mastered") e os trofé
 O RecompLauncher só lista projeto com o código próprio público no Git e que compile a partir dele (pedido feito ao UFC3MONS em monscriser/UFC3MONS#52). Situação em 30/12/2026, a resolver **antes** de publicar o UFC4MONS:
 
 - [x] `launcher/ufc4mons/recipes.bin` no Git: só hashes e registradores da placa, sem código de shader (`tests/test_ufc4_recipes.py`).
-- [ ] Capas e fundo do launcher (`cover_*.png`, `fight.png`, `steam_icon.png`) fora do Git: arte do jogo. O dono decide; sem elas o launcher abre com fundo liso e o atalho da Steam fica sem capa.
+- [x] Capas e fundo do launcher (`cover_*.png`, `fight.png`, `steam_icon.png`) no Git por decisão do dono (30/12/2026). São arte do UFC 4, dos seus donos: a GPL do código não vale para elas.
 - [x] Submódulos `imgui`, `fsr-vulkan` e `LibAtrac9` registrados no commit usado.
 - [x] Sem caminhos deste PC nos scripts. A pasta `/home/monscriser/...` de `build-appimage-pgo.sh` é o nome gravado no perfil, criado só durante a build. Perfil em `packaging/linux/pgo_ally_gcc.tar.gz`; compilador por `scripts/build-gcc16.sh`.
 - [ ] Clone limpo compilando Windows e Linux: provado pelo próprio `release.yml` na primeira execução (não rodou ainda).

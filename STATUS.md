@@ -9,7 +9,7 @@
 - **Medição do Ally, build 139, 20 W:** 1080p 68,4 FPS (1% 34,0; 968 s); 720p 93,1 FPS (1% 49,4; 419 s). Partidas diferentes.
 - **720p sem GPU em 100%:** uso médio de 94%. Nos trechos com 85 a 91% o FPS é quase o mesmo (92 contra 95) e a cena é mais pesada (910 contra 730 desenhos). A thread mais cheia é `bb:DrawRec` (85% de um núcleo; pico não medido). Hipótese: dividir a gravação dos desenhos renderia até uns 5%; deixado para depois da publicação, pelo risco.
 - **Site e READMEs (3 idiomas):** 1080p contra 720p em 20 W, requisitos mínimos **estimados** a partir do Ally. **Pendente:** o usuário está refazendo o teste em 1080p; trocar os números quando o ZIP chegar.
-- **GitHub:** lista em `docs/RECOMPLAUNCHER.md`. Faltam a decisão das capas, a primeira execução do `release.yml` (prova do clone limpo) e o sim do usuário.
+- **GitHub:** lista em `docs/RECOMPLAUNCHER.md`. Capas incluídas por decisão do usuário. Faltam a primeira execução do `release.yml` (prova do clone limpo) e o sim do usuário.
 - **Próxima ação única:** receber o ZIP de 1080p, atualizar os números e pedir o sim para publicar. Reversão: `git revert` dos commits `dd117d4` em diante.
 
 ## Preparar shaders sem abrir o jogo (30/12/2026): compilado e provado no build 145, ver acima

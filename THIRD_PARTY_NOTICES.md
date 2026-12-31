@@ -6,3 +6,5 @@
 - Components under `third_party/` retain their own licenses. Preserve each component's license and notices when changing or redistributing it.
 
 This notice records source provenance; it does not grant rights to EA/Sony game content or assets.
+
+The UFC 4 artwork shown by the launcher and the Steam shortcut (`launcher/ufc4mons/assets/*.png`) and the game captures belong to their owners. They only identify the game, in a free project, and are not covered by the license of the code.
