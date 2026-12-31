@@ -80,6 +80,14 @@ WindowSDL::WindowSDL(s32 width_, s32 height_, const char* title) : width{width_}
         if (std::sscanf(size, "%dx%d", &w, &h) == 2 && w >= 320 && h >= 200 && w <= 7680 && h <= 4320) {
             std::printf("Window: %dx%d (BB_WINDOW_SIZE), the game's output %dx%d scaled to it\n", w, h,
                         width_, height_);
+            // A window larger than the monitor does not fit on it.
+            SDL_Rect screen{};
+            const char* full = std::getenv("BB_FULLSCREEN");
+            if (!(full && full[0] == '1') && SDL_GetDisplayBounds(display, &screen) && (w > screen.w || h > screen.h)) {
+                const double fit = std::min(double(screen.w) / w, double(screen.h) / h);
+                w = int(w * fit);
+                h = int(h * fit);
+            }
             width_ = w;
             height_ = h;
         }

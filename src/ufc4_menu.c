@@ -24,10 +24,10 @@ enum { UFC4_MENU_OPTIONS=sizeof(ufc4_menu_options)/sizeof(ufc4_menu_options[0]),
 /* Done by the launcher while the game is closed (RunMenuTasks), from the file user/on_restart: the career's save is
  * in use here. evo and money are written only when they differ from the save's. */
 static int ufc4_menu_undo;
-static int ufc4_menu_output=-1,ufc4_menu_lang=-1,ufc4_menu_started_output,ufc4_menu_started_lang;
-static int ufc4_menu_scene,ufc4_menu_started_scene; /* scene_1080p of the launcher: 0 900p, 1 1080p, 2 1440p, 3 4K, 4 720p, 5 540p */
+static int ufc4_menu_lang=-1,ufc4_menu_started_lang;
+static int ufc4_menu_scene,ufc4_menu_started_scene; /* scene_1080p of the launcher, the picture and the window: 0 900p, 1 1080p, 2 1440p, 3 4K, 4 720p, 5 540p */
 static void ufc4_menu_load(void) {
-    if (ufc4_menu_output>=0) return;
+    if (ufc4_menu_lang>=0) return;
     for (int i=0;i<UFC4_MENU_OPTIONS;++i) {
         struct Ufc4MenuOption *o=&ufc4_menu_options[i];
         const char *v=getenv(o->env);
@@ -36,8 +36,7 @@ static void ufc4_menu_load(void) {
     const char *neo=getenv("BB_NEO"),*scene=getenv("UFC4_SCENE_HEIGHT");
     ufc4_menu_started_scene=ufc4_menu_scene=!neo || atoi(neo)!=1 ? 0 : !scene ? 1 :
         atoi(scene)==2160 ? 3 : atoi(scene)==1440 ? 2 : atoi(scene)==720 ? 4 : atoi(scene)==540 ? 5 : 1;
-    const char *h=getenv("BB_INTERNAL_HEIGHT"),*l=getenv("BB_LANGUAGE");
-    ufc4_menu_started_output=ufc4_menu_output=h && atoi(h)==720 ? 720 : 1080;
+    const char *l=getenv("BB_LANGUAGE");
     const int n=l ? atoi(l) : 1;
     ufc4_menu_started_lang=ufc4_menu_lang=n==7 || n==17 ? 0 : n==3 || n==20 ? 2 : 1; /* the launcher's Language */
 }
@@ -76,10 +75,6 @@ static void ufc4_menu_next(const char *name,int step) {
         const int level=ufc4_menu_level();
         value=level==3 ? 2 : (level+step+3)%3;
         for (int i=0;i<UFC4_MENU_EFFECTS;++i) ufc4_menu_set(&ufc4_menu_options[i],value>(i<3 ? 0 : 1));
-    } else if (value<0 && !strcmp(name,"output")) {
-        value=ufc4_menu_output=ufc4_menu_output==1080 ? 720 : 1080;
-        ufc4_menu_write("internal_width",value==1080 ? 1920 : 1280);
-        ufc4_menu_write("internal_height",value);
     } else if (value<0 && !strcmp(name,"scene")) {
         static const int order[6]={5,4,0,1,2,3}; /* 540p, 720p, 900p, 1080p, 1440p, 4K */
         int at=0;
@@ -119,7 +114,6 @@ static void ufc4_menu_pending(char *out,size_t size) {
     for (int i=0;i<UFC4_MENU_OPTIONS-UFC4_MENU_LIVE;++i)
         if (ufc4_menu_options[i].value!=ufc4_menu_options[i].started)
             snprintf(out+strlen(out),size-strlen(out)," %s",ufc4_menu_options[i].name);
-    if (ufc4_menu_output!=ufc4_menu_started_output) snprintf(out+strlen(out),size-strlen(out)," output");
     if (ufc4_menu_scene!=ufc4_menu_started_scene) snprintf(out+strlen(out),size-strlen(out)," scene%d",ufc4_menu_scene);
     if (ufc4_menu_lang!=ufc4_menu_started_lang) snprintf(out+strlen(out),size-strlen(out)," lang");
     for (int i=0;i<UFC4_CAREER_FIELDS;++i)
@@ -207,7 +201,7 @@ static int ufc4_menu_open(const char *guest,char *path,size_t size) {
         char pending[200];
         ufc4_menu_pending(pending,sizeof(pending));
         fprintf(f,",\"pending\":\"%s\",\"step\":\"%d\"",pending,runtime_pad_menu_step());
-        fprintf(f,",\"level\":\"%d\",\"output\":\"%d\",\"scene\":\"%d\",\"lang\":\"%d\"}",ufc4_menu_level(),ufc4_menu_output,ufc4_menu_scene,ufc4_menu_lang);
+        fprintf(f,",\"level\":\"%d\",\"scene\":\"%d\",\"lang\":\"%d\"}",ufc4_menu_level(),ufc4_menu_scene,ufc4_menu_lang);
         fclose(f);
     }
     pthread_mutex_unlock(&lock);

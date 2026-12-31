@@ -23,14 +23,14 @@ local TEXT = {
         visual = "VISUAL", controls = "CONTROLS", audio = "AUDIO", game = "GAME", trophies = "TROPHIES",
         options = "OPTIONS", leave = "QUIT",
         restartTitle = "RESTART THE GAME?", restartBody = "Some changes only apply after a restart. Restart the game now?", restartNow = "RESTART NOW", later = "LATER", back = "BACK", backHover = "To the first page of UFC4MONS", image = "IMAGE", display = "DISPLAY", effects = "EFFECTS", extras = "EXTRAS",
-        lens = "LENS", effectsHover = "Shadows, crowd, lights and lens", visualHover = "Image, display and effects", controlsHover = "Controller, keyboard and mouse",
+        lens = "LENS", visualHover = "Display, image and effects", controlsHover = "Controller, keyboard and mouse",
         audioHover = "Volume, music and trophy sound", gameHover = "Gameplay, hints and language",
         trophiesHover = "Your trophies in this game",
         calibration = "BRIGHTNESS AND CALIBRATION", gameControls = "FIGHT CONTROLS", mix = "SOUND PRESETS",
-        fight = "IN THE FIGHT", fightHover = "Camera, indicators and accessibility", hud = "INDICATORS", more = "MORE",
+        match = "FIGHT", fight = "IN THE FIGHT", fightHover = "Camera, indicators and accessibility", hud = "INDICATORS", more = "MORE",
         master = "MAIN VOLUME", volume = "VOLUME", voices = "MUSIC AND COMMENTARY",
         level = "GRAPHICS LEVEL", aa = "ANTI-ALIASING", aniso = "TEXTURE FILTER", limit = "FPS LIMIT", fps = "FPS COUNTER",
-        scene = "SCENE RESOLUTION", output = "SCREEN RESOLUTION", screen = "SCREEN MODE",
+        scene = "RESOLUTION", screen = "SCREEN MODE",
         shadows = "SHADOWS", crowd = "CROWD", bloom = "BLOOM", blur = "MOTION BLUR", grain = "FILM GRAIN", vignette = "VIGNETTE",
         rumble = "VIBRATION", xbox = "BUTTON ICONS", mouse = "MOUSE AS STICKS", sound = "TROPHY SOUND",
         dlc = "UNLOCK FIGHTERS", lang = "LANGUAGE",
@@ -47,14 +47,14 @@ local TEXT = {
         visual = "VISUAL", controls = "CONTROLES", audio = "ÁUDIO", game = "JOGO", trophies = "CONQUISTAS",
         options = "OPÇÕES", leave = "SAIR",
         restartTitle = "REINICIAR O JOGO?", restartBody = "Algumas alterações só valem depois de reiniciar. Reiniciar o jogo agora?", restartNow = "REINICIAR AGORA", later = "DEPOIS", back = "VOLTAR", backHover = "Para o início do UFC4MONS", image = "IMAGEM", display = "TELA", effects = "EFEITOS", extras = "EXTRAS",
-        lens = "LENTE", effectsHover = "Sombras, plateia, luzes e lente", visualHover = "Imagem, tela e efeitos", controlsHover = "Controle, teclado e mouse",
+        lens = "LENTE", visualHover = "Tela, imagem e efeitos", controlsHover = "Controle, teclado e mouse",
         audioHover = "Volume, música e som de conquista", gameHover = "Jogabilidade, dicas e idioma",
         trophiesHover = "Suas conquistas neste jogo",
         calibration = "BRILHO E CALIBRAÇÃO", gameControls = "COMANDOS DA LUTA", mix = "MIXAGENS PRONTAS",
-        fight = "VISUAL DA LUTA", fightHover = "Câmera, indicadores e acessibilidade", hud = "INDICADORES", more = "MAIS",
+        match = "LUTA", fight = "VISUAL DA LUTA", fightHover = "Câmera, indicadores e acessibilidade", hud = "INDICADORES", more = "MAIS",
         master = "VOLUME GERAL", volume = "VOLUME", voices = "MÚSICA E NARRAÇÃO",
         level = "NÍVEL GRÁFICO", aa = "SUAVIZAÇÃO", aniso = "FILTRO DE TEXTURA", limit = "LIMITE DE FPS", fps = "CONTADOR DE FPS",
-        scene = "RESOLUÇÃO DA CENA", output = "RESOLUÇÃO DA TELA", screen = "MODO DE TELA",
+        scene = "RESOLUÇÃO", screen = "MODO DE TELA",
         shadows = "SOMBRAS", crowd = "PLATEIA", bloom = "BRILHO DAS LUZES", blur = "DESFOQUE DE MOVIMENTO", grain = "GRANULADO", vignette = "BORDAS ESCURAS",
         rumble = "VIBRAÇÃO", xbox = "ÍCONES DOS BOTÕES", mouse = "MOUSE COMO ANALÓGICO", sound = "SOM DE CONQUISTA",
         dlc = "LIBERAR LUTADORES", lang = "IDIOMA",
@@ -71,14 +71,14 @@ local TEXT = {
         visual = "VISUAL", controls = "CONTROLES", audio = "AUDIO", game = "JUEGO", trophies = "TROFEOS",
         options = "OPCIONES", leave = "SALIR",
         restartTitle = "¿REINICIAR EL JUEGO?", restartBody = "Algunos cambios solo se aplican al reiniciar. ¿Reiniciar el juego ahora?", restartNow = "REINICIAR AHORA", later = "DESPUÉS", back = "VOLVER", backHover = "Al inicio de UFC4MONS", image = "IMAGEN", display = "PANTALLA", effects = "EFECTOS", extras = "EXTRAS",
-        lens = "LENTE", effectsHover = "Sombras, público, luces y lente", visualHover = "Imagen, pantalla y efectos", controlsHover = "Mando, teclado y ratón",
+        lens = "LENTE", visualHover = "Pantalla, imagen y efectos", controlsHover = "Mando, teclado y ratón",
         audioHover = "Volumen, música y sonido de trofeo", gameHover = "Jugabilidad, consejos e idioma",
         trophiesHover = "Tus trofeos en este juego",
         calibration = "BRILLO Y CALIBRACIÓN", gameControls = "MANDOS DE LA PELEA", mix = "MEZCLAS LISTAS",
-        fight = "VISUAL DE LA PELEA", fightHover = "Cámara, indicadores y accesibilidad", hud = "INDICADORES", more = "MÁS",
+        match = "PELEA", fight = "VISUAL DE LA PELEA", fightHover = "Cámara, indicadores y accesibilidad", hud = "INDICADORES", more = "MÁS",
         master = "VOLUMEN GENERAL", volume = "VOLUMEN", voices = "MÚSICA Y NARRACIÓN",
         level = "NIVEL GRÁFICO", aa = "SUAVIZADO", aniso = "FILTRO DE TEXTURAS", limit = "LÍMITE DE FPS", fps = "CONTADOR DE FPS",
-        scene = "RESOLUCIÓN DE LA ESCENA", output = "RESOLUCIÓN DE PANTALLA", screen = "MODO DE PANTALLA",
+        scene = "RESOLUCIÓN", screen = "MODO DE PANTALLA",
         shadows = "SOMBRAS", crowd = "PÚBLICO", bloom = "BRILLO DE LAS LUCES", blur = "DESENFOQUE DE MOVIMIENTO", grain = "GRANO", vignette = "BORDES OSCUROS",
         rumble = "VIBRACIÓN", xbox = "ICONOS DE BOTONES", mouse = "RATÓN COMO PALANCA", sound = "SONIDO DE TROFEO",
         dlc = "DESBLOQUEAR PELEADORES", lang = "IDIOMA",
@@ -99,38 +99,38 @@ local PAGES = {
     cheats = { "cheats", "save", "",
         "evo", "money", "dlc", "skip", "entrance",
         "undo", "back" },
-    visual = { "image", "display", "more",
-        "level", "aa", "aniso", "limit", "fps",
-        "scene", "output", "screen",
-        "page:effects", "page:fight", "own:settingsVisuals:calibration" },
-    effects = { "effects", "lens", "more",
+    visual = { "display", "image", "effects",
+        "scene", "screen", "limit", "fps", "own:settingsVisuals:calibration",
+        "level", "aa", "aniso" },
+    effects = { "effects", "lens", "match",
         "shadows", "crowd", "bloom", "set:global_momentary_stun_visual_effects_enabled", "brightness",
         "blur", "grain", "vignette",
-        "back" },
+        "page:fight" },
     fight = { "fight", "hud", "more",
         "set:global_camera_style", "set:hudopacity_setting", "set:mainmenu_show_clock",
         "set:render_turn_off_flashes", "set:render_colour_blind",
         "set:mainmenu_show_fighter_hud", "set:mainmenu_show_ground_hud", "set:mainmenu_show_defensive_hud",
         "set:mainmenu_show_advantage_meter_hud", "back" },
-    controls = { "controls", "more", "",
-        "own:settingsControls:gameControls", "rumble", "set:setting_haptic_feedback", "xbox", "mouse",
-        "back" },
+    controls = { "controls", "", "",
+        "own:settingsControls:gameControls", "rumble", "set:setting_haptic_feedback", "xbox", "mouse" },
     audio = { "volume", "voices", "more",
         "set:audio_master_volume", "set:audio_commentary_volume", "set:audio_trainers_volume",
         "set:audio_crowds_volume", "set:audio_sfx_volume",
         "set:audio_music_volume", "set:audio_commentary_language", "set:subtitles_enabled",
         "sound", "own:settingsMusic", "own:settingsAudio:mix" },
-    game = { "game", "more", "",
+    game = { "game", "", "",
         "set:mainmenugameplay_round_length", "set:mainmenu_grapple_assist_type",
-        "set:mainmenu_show_user_recommendations", "lang", "own:settingsLegalAgreements",
-        "back" },
+        "set:mainmenu_show_user_recommendations", "lang", "own:settingsLegalAgreements" },
 }
 local LINES = {} -- of each page, without the empty ones
 for name, page in pairs(PAGES) do
     LINES[name] = #page - 3
     for i = #page + 1, 14 do page[i] = "" end
 end
-local PARENT = { fight = "visual", effects = "visual" }
+local PARENT = { fight = "effects" }
+-- "visual" has more lines than the art: it goes on in "effects", reached by going down past its last line and
+-- left by going up from the first. For the player it is one page.
+local NEXT, BEFORE = { visual = "effects" }, { effects = "visual" }
 -- The categories of the game's own settings that hold the "set:" lines (its service "Settings").
 local CATEGORIES = { "mainmenugamplaysettings", "hudopacity", "render", "audio" }
 local VOLUMES = { "audio_master_volume", "audio_commentary_volume", "audio_trainers_volume",
@@ -167,7 +167,6 @@ local function valueText(name)
     if name == "aa" then return value == "0" and t.off or value end
     if name == "level" then return ({ ["0"] = t.low, ["1"] = t.medium, ["2"] = t.high })[value] or t.custom end
     if name == "scene" then return ({ ["1"] = "1080P", ["2"] = "1440P", ["3"] = "4K", ["4"] = "720P", ["5"] = "540P" })[value] or "900P" end
-    if name == "output" then return value .. "P" end
     if name == "brightness" then return value .. "%" end
     if name == "evo" then return grouped(value) end
     if name == "money" then return "$ " .. grouped(value) end
@@ -321,7 +320,7 @@ local function decorate(menu)
     for i = 4, #page do
         table.insert(list, line(menu, page[i]))
     end
-    settings.title = Menu.page == "root" and "UFC4MONS" or "UFC4MONS / " .. Menu.text[Menu.page]
+    settings.title = Menu.page == "root" and "UFC4MONS" or "UFC4MONS / " .. Menu.text[BEFORE[Menu.page] or Menu.page]
     for i = 1, 3 do settings["tierHeader_" .. (i - 1)] = Menu.text[page[i]] or "" end
     settings.list = list
     top[#top] = quitEntry("settings")
@@ -367,8 +366,8 @@ local function arrows(index)
         if what ~= "back" and what ~= "restart" and what ~= "trophies" and what ~= "quit" and what ~= "undo"
             and (string.find(what, "^set:") or not string.find(what, ":", 1, true)) then flags = 1 end
         local lines, list = LINES[Menu.page], Menu.current and Menu.current.mMenuWidgetData.settingsData.list
-        if lines < 11 and index + 1 == lines then flags = flags + 2 end
-        if lines < 11 and index == 0 then flags = flags + 8 end
+        if lines < 11 and index + 1 == lines and not NEXT[Menu.page] then flags = flags + 2 end
+        if lines < 11 and index == 0 and not BEFORE[Menu.page] then flags = flags + 8 end
         -- a line that is off takes no Cross: there Circle stays the game's
         if Menu.page ~= "root" and list and list[index + 1] and list[index + 1].enabled ~= false then flags = flags + 4 end
     end
@@ -378,9 +377,10 @@ local function arrows(index)
     end
 end
 
--- Opens a page of the submenu, on the line of `from` (a page) or on the first one.
-local function show(menu, page, from)
-    Menu.page, Menu.line = page, 1
+-- Opens a page of the submenu, on the line of `from` (a page), on `at` or on the first one.
+local function show(menu, page, from, at)
+    Menu.page, Menu.line = page, at or 1
+    from = BEFORE[from] or from
     for i = 4, #PAGES[page] do
         if PAGES[page][i] == "page:" .. tostring(from) then Menu.line = i - 3 end
     end
@@ -493,7 +493,10 @@ local function hookMainMenu(class)
             Menu.inside = top and top[(params.index or -1) + 1] and top[params.index + 1].id == "competitive"
         end
         if params.subtier and Menu.inside and PAGES[Menu.page][(params.index or 0) + 4] == "" then
-            Menu.line = LINES[Menu.page] -- past the end of a short page
+            local page = Menu.page
+            if NEXT[page] then return safely(function() show(self, NEXT[page]) end) end
+            if BEFORE[page] then return safely(function() show(self, BEFORE[page], nil, LINES[BEFORE[page]]) end) end
+            Menu.line = LINES[page] -- past the end of a short page
             return safely(function() reopen(self, Menu.line) arrows(Menu.line - 1) end)
         end
         arrows(params.subtier and Menu.inside and params.index or nil)

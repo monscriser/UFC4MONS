@@ -182,34 +182,8 @@
       }
     },
     {
-      "id": "output",
-      "label": "Output resolution",
-      "help": "The size of the final picture.",
-      "group": "Video",
-      "choices": [
-        {
-          "label": "1920x1080",
-          "set": {
-            "internal_width": "1920",
-            "internal_height": "1080"
-          }
-        },
-        {
-          "label": "1280x720",
-          "set": {
-            "internal_width": "1280",
-            "internal_height": "720"
-          }
-        }
-      ],
-      "defaults": {
-        "internal_width": "1920",
-        "internal_height": "1080"
-      }
-    },
-    {
       "id": "scene_1080p",
-      "label": "3D scene resolution",
+      "label": "Resolution",
       "help": "900p (base PS4), 720p and 540p give more FPS and a softer picture. 1440p and 4K are sharper and much heavier.",
       "group": "Video",
       "choices": [

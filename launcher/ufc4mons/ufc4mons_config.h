@@ -63,8 +63,6 @@ struct Config {
     std::string runtime_path; // optional override; auto-detected beside launcher if empty
 
     // Graphics (1080p native High, FG off by default)
-    int internal_width = 1920;
-    int internal_height = 1080;
     bool fullscreen = true;
     int fps_limit = 0; // 0 = uncapped, 30 = fallback, 60
     // Effects of the game (src/ufc4_graphics.c); on: as the game draws them.
@@ -89,7 +87,7 @@ struct Config {
     bool driver_pipeline_cache = true;// BB_DRIVER_PIPELINE_CACHE=1 (GNSB UFC-90)
     bool parallel_warmup = true;      // BB_PARALLEL_WARMUP=1 (GNSB UFC-90)
     bool radv_dcc_opt = true;         // BB_RADV_DCC_OPT=1 + RADV_PERFTEST=dccmsaa (+6.3% 1% low, -1.32 ms P99)
-    int scene_1080p = 1;              // the 3D scene: 0 1600x900 (base PS4), 1 1920x1080 (BB_NEO=1), 2 2560x1440, 3 3840x2160, 4 1280x720, 5 960x540
+    int scene_1080p = 1;              // the resolution of everything: 0 1600x900 (base PS4), 1 1920x1080 (BB_NEO=1), 2 2560x1440, 3 3840x2160, 4 1280x720, 5 960x540
     bool fused_mad = true;            // BB_FUSED_MAD=1: one instruction per GCN mad in pixel/compute shaders
     bool wave32_gfx = false;          // BB_WAVE32_GFX=1 (RDNA3 opt-in, best P99)
     bool early_z_5264 = false;        // BB_BP5264=1 (shadPS4 #5264 opt-in)
@@ -344,8 +342,6 @@ inline bool SaveConfigAtomic(const Config& cfg) {
       << "game_dir=" << cfg.game_dir << "\n"
       << "runtime_path=" << cfg.runtime_path << "\n"
       << "player_name=" << cfg.player_name << "\n"
-      << "internal_width=" << cfg.internal_width << "\n"
-      << "internal_height=" << cfg.internal_height << "\n"
       << "fullscreen=" << (cfg.fullscreen ? 1 : 0) << "\n"
       << "fps_limit=" << cfg.fps_limit << "\n"
       << "shadows=" << (cfg.shadows ? 1 : 0) << "\n"
@@ -431,8 +427,6 @@ inline Config LoadSavedConfig() {
         else if (k == "game_dir") cfg.game_dir = v;
         else if (k == "runtime_path") cfg.runtime_path = v;
         else if (k == "player_name") cfg.player_name = v;
-        else if (k == "internal_width") cfg.internal_width = as_int(1920);
-        else if (k == "internal_height") cfg.internal_height = as_int(1080);
         else if (k == "fullscreen") cfg.fullscreen = as_int(1) != 0;
         else if (k == "schema_version") schema = as_int(1);
         else if (k == "fps_limit") cfg.fps_limit = as_int(0);
@@ -550,9 +544,11 @@ inline std::map<std::string, std::string> BuildRuntimeEnv(const Config& cfg,
     env["BB_USER_NAME"] = cfg.player_name.empty() ? "Player 1" : cfg.player_name;
     env["BB_LANGUAGE"] = std::to_string(ResolveLanguage(cfg.language).game_language);
 
-    env["BB_INTERNAL_WIDTH"] = std::to_string(cfg.internal_width);
-    env["BB_INTERNAL_HEIGHT"] = std::to_string(cfg.internal_height);
-    env["BB_WINDOW_SIZE"] = std::to_string(cfg.internal_width) + "x" + std::to_string(cfg.internal_height);
+    // The console's video output is one of the PS4's own sizes; the window is the resolution itself.
+    const bool small = cfg.scene_1080p >= 4;
+    env["BB_INTERNAL_WIDTH"] = small ? "1280" : "1920";
+    env["BB_INTERNAL_HEIGHT"] = small ? "720" : "1080";
+    env["BB_WINDOW_SIZE"] = std::array{"1600x900", "1920x1080", "2560x1440", "3840x2160", "1280x720", "960x540"}[cfg.scene_1080p];
     const char* managed_mode = std::getenv("RECOMPLAUNCHER_MODE");
     const bool big_picture = managed_mode && std::strcmp(managed_mode, "bigpicture") == 0;
     env["BB_FULLSCREEN"] = cfg.fullscreen || big_picture ? "1" : "0";

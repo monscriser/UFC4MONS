@@ -152,7 +152,7 @@ inline const LanguageInfo& ResolveLanguage(int language) {
     X(Fullscreen, "Tela cheia", "Fullscreen", "Pantalla completa") \
     X(Windowed, "Janela", "Windowed", "Ventana") \
     X(DisplayModeDesc, "Como o jogo ocupa a tela (recomendado Tela cheia no Game Mode).", "How the game fills the display (Fullscreen is recommended in Game Mode).", "Cómo ocupa el juego la pantalla (en Game Mode se recomienda Pantalla completa).") \
-    X(SceneResolution, "Resolução da cena 3D", "3D scene resolution", "Resolución de la escena 3D") \
+    X(SceneResolution, "Resolução", "Resolution", "Resolución") \
     X(Scene1080, "1920x1080 (PS4 Pro)", "1920x1080 (PS4 Pro)", "1920x1080 (PS4 Pro)") \
     X(Scene900, "1600x900 (PS4 base)", "1600x900 (base PS4)", "1600x900 (PS4 base)") \
     X(SceneResolutionDesc, "1080p é o recomendado. 900p (PS4 base), 720p e 540p rendem mais FPS com menos nitidez; 1440p e 4K são mais nítidos e pesam muito na GPU.", "1080p is recommended. 900p (base PS4), 720p and 540p give more FPS and a softer picture; 1440p and 4K are sharper and much heavier for the GPU.", "1080p es lo recomendado. 900p (PS4 base), 720p y 540p dan más FPS con menos nitidez; 1440p y 4K son más nítidos y pesan mucho en la GPU.") \
@@ -167,8 +167,6 @@ inline const LanguageInfo& ResolveLanguage(int language) {
     X(FpsCounter, "Contador de FPS", "FPS counter", "Contador de FPS") \
     X(FpsCounterDesc, "Mostra o FPS no canto da tela durante o jogo.", "Shows the FPS in the corner of the screen while playing.", "Muestra los FPS en la esquina de la pantalla durante el juego.") \
     X(TextureFilterDesc, "Desligado usa o filtro do próprio jogo e rende mais FPS; quanto maior, mais nítidas as superfícies inclinadas.", "Off uses the game's own filter and gives more FPS; higher makes slanted surfaces sharper.", "Desactivado usa el filtro del juego y da más FPS; cuanto mayor, más nítidas las superficies inclinadas.") \
-    X(OutputResolution, "Resolução de saída", "Output resolution", "Resolución de salida") \
-    X(OutputResolutionDesc, "Tamanho da janela e da interface; a cena 3D tem a opção acima.", "Size of the window and the interface; the 3D scene has the option above.", "Tamaño de la ventana y la interfaz; la escena 3D tiene su propia opción más arriba.") \
     X(FrameLimit, "Limite de quadros", "Frame rate limit", "Límite de cuadros") \
     X(Uncapped, "Desbloqueado", "Uncapped", "Sin límite") \
     X(FrameLimitDesc, "60 FPS real ou Desbloqueado; 30 FPS preservado como alternativa.", "Real 60 FPS or Uncapped; 30 FPS is kept as a fallback.", "60 FPS reales o Sin límite; 30 FPS se conserva como alternativa.") \

@@ -1722,16 +1722,6 @@ int main(int argc, char** argv) {
                     true, [&](int) { if (WriteGameSetting("show_fps", !show_fps)) show_fps = !show_fps; }
                 });
                 rows.push_back({
-                    T(Text::OutputResolution),
-                    std::to_string(cfg.internal_width) + "x" + std::to_string(cfg.internal_height),
-                    T(Text::OutputResolutionDesc),
-                    true, [&](int d) {
-                        if (cfg.internal_height == 1080) { cfg.internal_width = 1280; cfg.internal_height = 720; }
-                        else { cfg.internal_width = 1920; cfg.internal_height = 1080; }
-                        (void)d; SaveConfigAtomic(cfg);
-                    }
-                });
-                rows.push_back({
                     T(Text::FrameLimit),
                     cfg.fps_limit == 0 ? T(Text::Uncapped)
                                        : (std::to_string(cfg.fps_limit) + " FPS"),
